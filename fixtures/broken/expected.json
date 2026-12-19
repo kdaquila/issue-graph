@@ -8,6 +8,7 @@
     "changeset-dangling-new.json": [
         "$.ops[1].item: new:2 isn't created in this changeset: a new item needs its create op."
     ],
+    "changeset-no-ops.json": ["$.ops: Required, but missing."],
     "changeset-reserved-op.json": [
         "$.ops[0].op: setStatus is reserved for a later version: changeset@1.0 doesn't accept it."
     ],

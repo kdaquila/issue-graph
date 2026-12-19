@@ -279,7 +279,8 @@ export function validateChangeset(doc: unknown): Validation<Changeset> {
     if (!read.ok) return read;
     const record = doc as Record<string, unknown>;
     const ops = record["ops"];
-    const problems = schemaProblems(Changeset, { ...record, ops: [] });
+    // The ops are checked one by one below, so the envelope is checked with none, unless `ops` isn't a list.
+    const problems = schemaProblems(Changeset, Array.isArray(ops) ? { ...record, ops: [] } : record);
     if (Array.isArray(ops)) {
         ops.forEach((op: unknown, i) => {
             const name = op !== null && typeof op === "object" ? (op as Record<string, unknown>)["op"] : undefined;
