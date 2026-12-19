@@ -49,7 +49,25 @@ const BOX: LayoutOptions = {
 const ROOT_ID = "root";
 const nodeId = (id: string) => `n:${id}`;
 const edgeId = (id: string) => `e:${id}`;
+const gridId = (box: string) => `g:${box}`;
+const isGrid = (elkId: string) => elkId.startsWith("g:");
 const ownId = (elkId: string) => elkId.slice(2);
+
+/** The aspect ratio (width over height) a box's grid of unlinked children aims for. */
+export const GRID_ASPECT_RATIO = 1;
+
+/**
+ * A box's unlinked children, packed into a grid: an ELK node of its own, drawn as nothing, laid out
+ * by rectpacking. ELK ignores wrapping, component packing and aspect ratio on a nested graph under
+ * INCLUDE_CHILDREN (#373), but lays a node with another algorithm out on its own, as one block.
+ */
+const GRID: LayoutOptions = {
+    "elk.algorithm": "rectpacking",
+    "elk.aspectRatio": String(GRID_ASPECT_RATIO),
+    "elk.spacing.nodeNode": "24",
+    "elk.padding": "[top=0,left=0,bottom=0,right=0]",
+    "elk.rectpacking.trybox": "false",
+};
 
 /** The view as an ELK graph; each edge is placed in the innermost box holding both its ends. */
 export function toElk(view: View): ElkNode {
@@ -68,11 +86,39 @@ export function toElk(view: View): ElkNode {
         for (let p = view.byId.get(id)?.parent ?? null; p !== null; p = view.byId.get(p)?.parent ?? null) up.push(p);
         return up;
     };
+    // What a drawn link touches from outside: each end and its boxes below the link's own box.
+    const linked = new Set<string>();
     for (const e of view.edges) {
         const above = new Set(chain(e.source));
         const holder = chain(e.target).find((p) => above.has(p)) ?? null;
         const edge: ElkExtendedEdge = { id: edgeId(e.id), sources: [nodeId(e.source)], targets: [nodeId(e.target)] };
         elk.get(holder)?.edges?.push(edge);
+        for (const end of [e.source, e.target]) {
+            linked.add(end);
+            for (const p of chain(end)) {
+                if (p === holder) break;
+                linked.add(p);
+            }
+        }
+    }
+    // Wrap each box's unlinked children (no drawn link reaches them, or anything in them, from
+    // outside) into a grid; linked siblings keep their layers beside it.
+    for (const n of view.nodes) {
+        if (n.kind !== "box") continue;
+        const box = elk.get(n.id);
+        const loose = n.children.filter((c) => view.byId.has(c) && !linked.has(c));
+        if (box?.children === undefined || loose.length < 2) continue;
+        const ids = new Set(loose.map(nodeId));
+        const grid: ElkNode = { id: gridId(n.id), layoutOptions: GRID, children: [] };
+        const kept: ElkNode[] = [];
+        for (const c of box.children) {
+            if (!ids.has(c.id)) kept.push(c);
+            else {
+                if (grid.children?.length === 0) kept.push(grid);
+                grid.children?.push(c);
+            }
+        }
+        box.children = kept;
     }
     return root;
 }
@@ -102,11 +148,16 @@ export interface Layout {
 export function fromElk(result: ElkNode): Layout {
     const nodes = new Map<string, Box>();
     const edges = new Map<string, Point[]>();
-    const walk = (node: ElkNode): void => {
+    const walk = (node: ElkNode, dx = 0, dy = 0): void => {
         for (const c of node.children ?? []) {
+            if (isGrid(c.id)) {
+                // A grid is drawn as nothing: its children sit in its box, offset by its place.
+                walk(c, dx + (c.x ?? 0), dy + (c.y ?? 0));
+                continue;
+            }
             nodes.set(ownId(c.id), {
-                x: c.x ?? 0,
-                y: c.y ?? 0,
+                x: dx + (c.x ?? 0),
+                y: dy + (c.y ?? 0),
                 width: c.width ?? CARD.width,
                 height: c.height ?? CARD.height,
             });

@@ -8,6 +8,7 @@ import { analyse, type Analysis } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
 import { absolute, CARD, fromElk, toElk, type Layout } from "../src/page/layout.ts";
 import { buildView, openable, type View } from "../src/page/view.ts";
+import { makeInput } from "./build.ts";
 import { readJson } from "./helpers.ts";
 
 function load(path: string): Analysis {
@@ -53,6 +54,58 @@ function leftToRight(view: View, layout: Layout, a: Analysis): string[] {
     return wrong;
 }
 
+/** The nodes not inside their box, and the sibling pairs that overlap. */
+function misplaced(view: View, layout: Layout): string[] {
+    const wrong: string[] = [];
+    const at = (id: string) => {
+        const b = layout.nodes.get(id);
+        if (b === undefined) throw new Error(id);
+        return b;
+    };
+    for (const n of view.nodes) {
+        if (n.parent === null) continue;
+        const c = at(n.id);
+        const p = at(n.parent);
+        if (c.x < 0 || c.y < 0 || c.x + c.width > p.width + 0.5 || c.y + c.height > p.height + 0.5) wrong.push(n.id);
+    }
+    for (const n of view.nodes) {
+        const kids = n.children.filter((k) => view.byId.has(k));
+        for (const [i, a] of kids.entries()) {
+            for (const b of kids.slice(i + 1)) {
+                const p = at(a);
+                const q = at(b);
+                if (p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height)
+                    wrong.push(`${a}/${b}`);
+            }
+        }
+    }
+    return wrong;
+}
+
+/** Whether a point lies on a box, to a pixel. */
+const on = (
+    p: { x: number; y: number } | undefined,
+    b: { x: number; y: number; width: number; height: number } | undefined,
+): boolean =>
+    p !== undefined &&
+    b !== undefined &&
+    p.x >= b.x - 1 &&
+    p.x <= b.x + b.width + 1 &&
+    p.y >= b.y - 1 &&
+    p.y <= b.y + b.height + 1;
+
+/** The edges whose route doesn't start on its source and end on its target. */
+function loose(view: View, layout: Layout): string[] {
+    return view.edges
+        .filter((e) => {
+            const route = layout.edges.get(e.id) ?? [];
+            return (
+                !on(route[0], absolute(layout, view, e.source)) || !on(route.at(-1), absolute(layout, view, e.target))
+            );
+        })
+        .map((e) => e.id);
+}
+
 describe("the layout", () => {
     it("lays the other fixture out in layers along its links, collapsed and open", async () => {
         const collapsed = buildView(other, { expanded: new Set(), showDone: false });
@@ -86,6 +139,66 @@ describe("the layout", () => {
             expect(leftToRight(view, laid, ogp)).toEqual([]);
             for (const e of view.edges) expect(laid.edges.get(e.id)?.length ?? 0).toBeGreaterThanOrEqual(2);
         }
+    });
+
+    it("wraps an open box's unlinked children into a grid no more than twice as tall as it is wide", async () => {
+        // #322 on the live issues: ten sub-issues with no links among them, one column before #373.
+        const view = buildView(ogp, { expanded: new Set(["322"]), showDone: false });
+        const laid = await lay(view);
+        const box = laid.nodes.get("322");
+        if (box === undefined) throw new Error("322");
+        expect(box.height).toBeLessThanOrEqual(2 * box.width);
+        expect(misplaced(view, laid)).toEqual([]);
+        // In the file's order, row by row.
+        const kids = view.byId.get("322")?.children ?? [];
+        const place = kids.map((k) => laid.nodes.get(k) ?? { x: NaN, y: NaN });
+        const rowMajor = place.toSorted((a, b) => a.y - b.y || a.x - b.x);
+        expect(place).toEqual(rowMajor);
+
+        const all = buildView(ogp, { expanded: openable(ogp.model, true), showDone: true });
+        const allLaid = await lay(all);
+        expect(misplaced(all, allLaid)).toEqual([]);
+        expect(loose(all, allLaid)).toEqual([]);
+        const tall = all.nodes.filter((n) => {
+            if (n.kind !== "box" || n.children.length < 2) return false;
+            if (all.edges.some((e) => n.children.includes(e.source) || n.children.includes(e.target))) return false;
+            const b = allLaid.nodes.get(n.id);
+            return b === undefined || b.height > 2 * b.width;
+        });
+        expect(tall.map((n) => n.id)).toEqual([]);
+    });
+
+    it("keeps a box's linked children in layers beside the grid of its unlinked ones", async () => {
+        // P holds A -> B (linked), C, D, E (unlinked cards) and F, an open box with G -> H inside.
+        const doc = makeInput([
+            ["P", "todo", null],
+            ["A", "todo", "P"],
+            ["B", "todo", "P", ["A"]],
+            ["C", "todo", "P"],
+            ["D", "todo", "P"],
+            ["E", "todo", "P"],
+            ["F", "todo", "P"],
+            ["G", "todo", "F"],
+            ["H", "todo", "F", ["G"]],
+            ["Q", "todo", null, ["P"]],
+        ]);
+        const checked = validateInput(doc);
+        if (!checked.ok) throw new Error("refused");
+        const a = analyse(checked.doc);
+        const view = buildView(a, { expanded: new Set(["P", "F"]), showDone: false });
+        const graph = toElk(view);
+        const p = graph.children?.find((c) => c.id === "n:P");
+        expect(p?.children?.map((c) => c.id)).toEqual(["n:A", "n:B", "g:P"]);
+        expect(p?.children?.[2]?.children?.map((c) => c.id)).toEqual(["n:C", "n:D", "n:E", "n:F"]);
+
+        const laid = await lay(view);
+        expect([...laid.nodes.keys()].toSorted()).toEqual(view.nodes.map((n) => n.id).toSorted());
+        expect(misplaced(view, laid)).toEqual([]);
+        expect(leftToRight(view, laid, a)).toEqual([]);
+        expect(loose(view, laid)).toEqual([]);
+        const x = (id: string) => absolute(laid, view, id)?.x ?? NaN;
+        expect(x("A")).toBeLessThan(x("B"));
+        expect(x("G")).toBeLessThan(x("H"));
     });
 
     it("lays out an item whose id is ELK's own root's", async () => {
