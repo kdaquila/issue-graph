@@ -345,7 +345,7 @@ export function changeMarks(edits: readonly Edit[]): Marks {
 /**
  * Why a link from `blocker` to `item` can't be added, judged on the input on screen (`model`), or
  * null if it can: a self-link, or one already there. Cheap, so a drag checks it while it's held
- * (#376); what the link would bring in (a cycle) is judged when it's dropped (`linkVerdict`).
+ * (#376); what the link would bring in (a cycle) is judged when it's dropped (the slice's `link`, with `newErrors`).
  */
 export function linkRefusal(model: Model, blocker: string, item: string): string | null {
     if (blocker === item) return `${label(model, item)} can't block itself.`;
@@ -358,12 +358,18 @@ export function linkRefusal(model: Model, blocker: string, item: string): string
 
 /**
  * The errors an edit list brings in over another's: the new verdict's errors that the old one
- * didn't have, by path and message. A drag-made link that brings one in (a cycle, an ancestor or
- * descendant link) is refused (#376).
+ * didn't have, matched by message, each as many times as it occurs. Not by path: an op's path holds
+ * its index, which shifts when a fold drops an earlier op. A drag-made link that brings one in (a
+ * cycle, an ancestor or descendant link) is refused (#376).
  */
 export function newErrors(before: Verdict, after: Verdict): Problem[] {
-    const had = new Set(before.errors.map((p) => `${p.path} ${p.message}`));
-    return after.errors.filter((p) => !had.has(`${p.path} ${p.message}`));
+    const had = new Map<string, number>();
+    for (const p of before.errors) had.set(p.message, (had.get(p.message) ?? 0) + 1);
+    return after.errors.filter((p) => {
+        const n = had.get(p.message) ?? 0;
+        if (n > 0) had.set(p.message, n - 1);
+        return n === 0;
+    });
 }
 
 /**

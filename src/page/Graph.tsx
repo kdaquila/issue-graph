@@ -10,7 +10,7 @@ import {
     Position,
     ReactFlow,
     ReactFlowProvider,
-    useConnection,
+    useConnectionStore,
     useReactFlow,
     useViewportStore,
     type Connection,
@@ -62,7 +62,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const select = useGraph((s) => s.select);
     const changes = useGraph((s) => s.marks);
     const link = useGraph((s) => s.link);
-    const connecting = useConnection((c) => c.inProgress);
+    // A link held by a drag, or started by a click on a handle (React Flow's click-to-connect).
+    const connecting = useConnectionStore((c) => c.connection.inProgress || c.connectionClickStartHandle !== null);
     const [notice, setNotice] = useState<string | null>(null);
 
     const view = useMemo(

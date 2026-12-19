@@ -293,6 +293,17 @@ describe("drag to link (#376)", () => {
         expect(brought.map((e) => e.message).join("\n")).toMatch(/wait on each other/);
         expect(newErrors(cycle, cycle)).toEqual([]);
         expect(newErrors(clean, verdict(run({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" })))).toEqual([]);
+        // An error already there whose op moved (a fold dropped an op before it) isn't new.
+        const dangling = { path: "$.ops[1].item", message: '"X" isn\'t an item in the snapshot.' };
+        expect(
+            newErrors(
+                { errors: [dangling], warnings: [] },
+                { errors: [{ ...dangling, path: "$.ops[0].item" }], warnings: [] },
+            ),
+        ).toEqual([]);
+        expect(
+            newErrors({ errors: [dangling], warnings: [] }, { errors: [dangling, dangling], warnings: [] }),
+        ).toHaveLength(1);
     });
 
     it("counts the pending edits under a parent, at any depth", () => {

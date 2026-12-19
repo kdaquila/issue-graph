@@ -361,6 +361,14 @@ describe("drag to link and edits inside closed boxes (#376)", () => {
         expect(store.getState().ops).toEqual([]);
     });
 
+    it("shows every card's left handle while a link is held, from a drag or a click", async () => {
+        await open();
+        const graph = document.querySelector(".graph");
+        expect(graph?.hasAttribute("data-connecting")).toBe(false);
+        fireEvent.click(handle("PLAT-12", "source"));
+        await waitFor(() => expect(graph?.hasAttribute("data-connecting")).toBe(true));
+    });
+
     it("refuses a self-link, a duplicate and a cycle, saying why", async () => {
         const store = await open();
         await both(store, "PLAT-13", "PLAT-1");
