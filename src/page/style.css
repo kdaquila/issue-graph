@@ -488,6 +488,40 @@ code {
 .react-flow__node {
     cursor: default;
 }
+/* Drag to link (#376): a card's handles show on hover (the right one starts a link), and every
+   card's left one while a link is held; one that would refuse the link shows no green. */
+.card .react-flow__handle.connectable {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--prog-bg);
+    transition: opacity 0.1s;
+}
+.card .react-flow__handle.source.connectable {
+    cursor: crosshair;
+}
+.react-flow__node:hover .card .react-flow__handle.source.connectable,
+.card .react-flow__handle.connectingfrom {
+    opacity: 1;
+    pointer-events: all;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectable {
+    opacity: 0.6;
+    pointer-events: all;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectingto {
+    opacity: 1;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectingto.valid {
+    background: var(--ready-bg);
+    transform: translate(-50%, -50%) scale(1.4);
+}
+.react-flow__connectionline path {
+    stroke: var(--prog-bg);
+    stroke-width: 2.5;
+    stroke-dasharray: 3 3;
+}
 
 .card {
     position: relative;
@@ -1077,4 +1111,13 @@ ol.ops li > button {
     min-height: 0;
     padding: 4px;
     border-radius: 0;
+}
+/* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */
+.graph-status.notice {
+    top: auto;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(640px, 90%);
+    border-radius: 8px;
 }

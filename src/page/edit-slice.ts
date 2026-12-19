@@ -15,6 +15,8 @@ import {
     judge,
     NO_MARKS,
     opKey,
+    linkRefusal,
+    newErrors,
     withdraw,
     type Change,
     type Edit,
@@ -47,6 +49,12 @@ export interface EditState {
 
     /** Folds a change into the edits; returns a create's new ref. */
     edit(change: Change): string | undefined;
+    /**
+     * Adds a link dragged on the graph (#376): `blocker` now blocks `item`, as one undo step, unless
+     * it's a self-link, already there, or brings in an error the edits didn't have (a cycle, an
+     * ancestor or descendant link). Returns why it was refused, or null once added.
+     */
+    link(blocker: string, item: string): string | null;
     /** Creates an item, under `parent` if one is given, as one step to undo; returns its `new:n`. */
     createItem(title: string, body: string, parent: string | null): string | undefined;
     /** Takes back one pending op (a create with every op naming it). */
@@ -173,6 +181,17 @@ export function createEditSlice(
             }
             push(result.edits);
             return result.ref;
+        },
+        link(blocker, item) {
+            const { base, edits, analysis, verdict } = get();
+            if (base === null || analysis === null) return "Nothing is loaded.";
+            const refused = linkRefusal(analysis.model, blocker, item);
+            if (refused !== null) return refused;
+            const next = fold(base, edits, { kind: "addBlocker", item, blocker }).edits;
+            const brought = newErrors(verdict, derive(base, next).verdict);
+            if (brought[0] !== undefined) return `Not linked: ${brought[0].message}`;
+            push(next);
+            return null;
         },
         createItem(title, body, parent) {
             const { base, edits } = get();
