@@ -2,7 +2,7 @@
 paths:
     - "src/core/**"
     - "src/cli/**"
-    - "fixtures/ogp/parity.ts"
+    - "tests/parity.test.ts"
     - "fixtures/checks/**"
 ---
 
@@ -20,7 +20,7 @@ What `src/core/` computes from an `input@1` document alone, and how `issue-graph
 - **The checks** (`checks.ts`), errors then warnings then notes, each in the file's order. Errors: an item blocked by itself, or by its own ancestor or descendant; a cycle; an open item deeper than the profile's `maxDepth`; any item past the source's `limits` (`maxDepth`, `maxChildren`, `maxLinks` either way). A warning: a link a parent's link already implies (some ancestor-or-self of the item is blocked by some ancestor-or-self of the blocker). A note: a link between items under different parents. Links are checked on open items' open links only.
 - **`applyOps(input, ops)`** (`apply.ts`) is pure: a new input, sharing the items it doesn't touch, memoised on the input and the ops array. A new item takes its `new:n` ref as its id and key, and the first open status in `meta.statuses`. An op that can't apply (an unknown item, a parent that would loop, a self-link, a reserved op) is skipped and listed in `problems`; one whose `base` isn't the snapshot's value is applied and listed in `stale`. The edited input runs through the same `analyse`.
 - **The report** (`report.ts`): `issue-graph report [--only states|ready|critical|stalled|cycles|checks]… <input>` prints each section under its heading, an item as `#n [Status] title` (its key, its stored status's name, its title) with `(under #W › #E)`. `issue-graph check <input>` prints a count line and one line per check, and exits 1 on any error.
-- **Parity and speed are tested:** `tests/parity.test.ts` compares the `ogp` fixture's analysis with `fixtures/ogp/python-report.txt`, today's Python report on the same issues (made by `node fixtures/ogp/parity.ts`, which needs this repository's Python; the test itself is offline), and lists the differences by design. `tests/timing.test.ts` holds a generated 3,000-item input under 100 ms (the best of five runs).
+- **Parity and speed are tested:** `tests/parity.test.ts` compares the `ogp` fixture's analysis with `fixtures/ogp/python-report.txt`, the Python report (`issue_graph.py`) on the same issues, saved before #363 retired it, and lists the differences by design. Both files are frozen: the script that made them is gone, so a change to either is a change to the parity record, not a refresh. `tests/timing.test.ts` holds a generated 3,000-item input under 100 ms (the best of five runs).
 
 ## Why and sources
 
@@ -35,4 +35,5 @@ What `src/core/` computes from an `input@1` document alone, and how `issue-graph
     - Checks look at open items' open links: a closed item waits on nothing, so its old links can't deadlock. The source's limits count every item, as the source does.
     - `applyOps` keeps going past an op it can't apply and lists it, rather than refusing the whole changeset, so the page can still show the rest (#361 decides what blocks export); `stale` compares each `base` with the snapshot, not with earlier ops' results.
     - Python's parity is checked against a saved report rather than by running Python in the test, so the gate stays offline and the app's tests need no Python (it moves out, #365).
+- Kept as a frozen record when `issue_graph.py` retired (#363, 2026-12-19, the agent's call in batch mode), with the one-off scripts that made the fixture and the report (`fixtures/ogp/convert.ts`, `parity.ts`) deleted, since both ran the retired script; they are in git history before #363. Deleting the parity test was weighed and not taken: it is what the old analysis retired behind (#354).
 - Measured 2026-12-19 on the owner's machine: the generated 3,000 items in about 45 ms (Python: 165 ms, #354), 8,880 in about 255 ms (Python: 0.9 s).

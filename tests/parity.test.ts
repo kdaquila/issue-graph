@@ -1,5 +1,5 @@
-// Parity with today's Python report (the repository's issue_graph.py), on the same issues: the `ogp`
-// fixture, and fixtures/ogp/python-report.txt, which fixtures/ogp/parity.ts made from it.
+// Parity with the Python report (the repository's issue_graph.py, retired at #363), on the same
+// issues: the `ogp` fixture, and fixtures/ogp/python-report.txt, saved from it. Both are frozen.
 //
 // Compared where the conventions haven't changed: what's ready and in flight, the critical path, the
 // not-ready items holding work up (with their counts and folds), and the cycles.

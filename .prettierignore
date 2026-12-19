@@ -1,7 +1,7 @@
 node_modules/
 dist/
 .data/
-# Generated: by `npm run schema` and fixtures/ogp/convert.ts
+# Generated: by `npm run schema`, and the `ogp` fixture's one-off conversion (retired with issue_graph.py, #363)
 schema/*.schema.json
 fixtures/ogp/input.json
 # Deliberately not JSON: a broken fixture
