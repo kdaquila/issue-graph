@@ -1,0 +1,905 @@
+[
+    {
+        "op": "Repo",
+        "after": null,
+        "response": {
+            "data": {
+                "repository": {
+                    "nameWithOwner": "kdaquila/open-grand-piano",
+                    "url": "https://github.com/kdaquila/open-grand-piano",
+                    "planningStatuses": {
+                        "nodes": [
+                            {
+                                "id": "IS_kgAA",
+                                "name": "Draft",
+                                "category": {
+                                    "key": "backlog",
+                                    "state": "OPEN",
+                                    "stateReason": null
+                                }
+                            },
+                            {
+                                "id": "IS_kgAC",
+                                "name": "Backlog",
+                                "category": {
+                                    "key": "backlog",
+                                    "state": "OPEN",
+                                    "stateReason": null
+                                }
+                            },
+                            {
+                                "id": "IS_kgAD",
+                                "name": "Todo",
+                                "category": {
+                                    "key": "planned",
+                                    "state": "OPEN",
+                                    "stateReason": null
+                                }
+                            },
+                            {
+                                "id": "IS_kgAE",
+                                "name": "In progress",
+                                "category": {
+                                    "key": "started",
+                                    "state": "OPEN",
+                                    "stateReason": null
+                                }
+                            },
+                            {
+                                "id": "IS_kgAI",
+                                "name": "In review",
+                                "category": {
+                                    "key": "started",
+                                    "state": "OPEN",
+                                    "stateReason": null
+                                }
+                            },
+                            {
+                                "id": "IS_kgAF",
+                                "name": "Done",
+                                "category": {
+                                    "key": "completed",
+                                    "state": "CLOSED",
+                                    "stateReason": "COMPLETED"
+                                }
+                            },
+                            {
+                                "id": "IS_kgAG",
+                                "name": "Not planned",
+                                "category": {
+                                    "key": "not_planned",
+                                    "state": "CLOSED",
+                                    "stateReason": "NOT_PLANNED"
+                                }
+                            },
+                            {
+                                "id": "IS_kgAH",
+                                "name": "Duplicate",
+                                "category": {
+                                    "key": "duplicate",
+                                    "state": "CLOSED",
+                                    "stateReason": "DUPLICATE"
+                                }
+                            }
+                        ]
+                    },
+                    "issueTypes": {
+                        "nodes": [
+                            {
+                                "id": "IT_kwDOAGUdlc4DOzwN",
+                                "name": "Task",
+                                "color": "YELLOW"
+                            },
+                            {
+                                "id": "IT_kwDOAGUdlc4DOzwO",
+                                "name": "Bug",
+                                "color": "RED"
+                            },
+                            {
+                                "id": "IT_kwDOAGUdlc4DOzwP",
+                                "name": "Feature",
+                                "color": "BLUE"
+                            }
+                        ]
+                    },
+                    "issueFields": {
+                        "nodes": [
+                            {
+                                "__typename": "IssueFieldSingleSelect",
+                                "id": "IFSS_kgDOAxAfuA",
+                                "name": "Priority",
+                                "options": [
+                                    {
+                                        "id": "IFSSO_kgDOBV0rFw",
+                                        "name": "High",
+                                        "color": "RED",
+                                        "description": null,
+                                        "priority": 1
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV0rGA",
+                                        "name": "Medium",
+                                        "color": "YELLOW",
+                                        "description": null,
+                                        "priority": 2
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV0rGQ",
+                                        "name": "Low",
+                                        "color": "GREEN",
+                                        "description": null,
+                                        "priority": 3
+                                    }
+                                ]
+                            },
+                            {
+                                "__typename": "IssueFieldDate",
+                                "id": "IFD_kgDOAxAfuQ",
+                                "name": "Start date"
+                            },
+                            {
+                                "__typename": "IssueFieldDate",
+                                "id": "IFD_kgDOAxAfug",
+                                "name": "Target date"
+                            },
+                            {
+                                "__typename": "IssueFieldMultiSelect",
+                                "id": "IFMS_kgDOAxA2Iw",
+                                "name": "Component",
+                                "options": [
+                                    {
+                                        "id": "IFSSO_kgDOBV1SyA",
+                                        "name": "Model",
+                                        "color": "BLUE",
+                                        "description": "The visual structural model",
+                                        "priority": 1
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV1SyQ",
+                                        "name": "FEM",
+                                        "color": "ORANGE",
+                                        "description": "Finite element model study",
+                                        "priority": 2
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV1Syg",
+                                        "name": "Engine",
+                                        "color": "PURPLE",
+                                        "description": "The real-time sound generator",
+                                        "priority": 3
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV1Syw",
+                                        "name": "Cabinet",
+                                        "color": "GREEN",
+                                        "description": "Furniture design for digital piano, PC and speakers",
+                                        "priority": 4
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWAVNQ",
+                                        "name": "Hearing",
+                                        "color": "PINK",
+                                        "description": "The hearing-test app: a listener's detection thresholds",
+                                        "priority": 5
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBV1SzA",
+                                        "name": "Repo",
+                                        "color": "GRAY",
+                                        "description": "General work not related to the piano",
+                                        "priority": 6
+                                    }
+                                ]
+                            },
+                            {
+                                "__typename": "IssueFieldSingleSelect",
+                                "id": "IFSS_kgDOAxLtkw",
+                                "name": "Workstream",
+                                "options": [
+                                    {
+                                        "id": "IFSSO_kgDOBWIfZQ",
+                                        "name": "Repo",
+                                        "color": "GRAY",
+                                        "description": "\tHow the work itself is run",
+                                        "priority": 1
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhXg",
+                                        "name": "CAD parts",
+                                        "color": "GREEN",
+                                        "description": "Every part as a CAD solid; the mesh path retired",
+                                        "priority": 2
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhXw",
+                                        "name": "Geometry",
+                                        "color": "GREEN",
+                                        "description": "The whole keyboard, with every dimension checked",
+                                        "priority": 3
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhYA",
+                                        "name": "Motion",
+                                        "color": "GREEN",
+                                        "description": "The piano moving: the key's feel, animation, interaction",
+                                        "priority": 4
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIfYw",
+                                        "name": "Cabinet look",
+                                        "color": "BLUE",
+                                        "description": "The cabinet rendered convincingly",
+                                        "priority": 5
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhYQ",
+                                        "name": "Cabinet build",
+                                        "color": "BLUE",
+                                        "description": "The cabinet as a real thing you can make",
+                                        "priority": 6
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIfZA",
+                                        "name": "Hearing",
+                                        "color": "YELLOW",
+                                        "description": "What's audible, and how people hear it",
+                                        "priority": 7
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhYg",
+                                        "name": "String physics",
+                                        "color": "YELLOW",
+                                        "description": "String physics, from one struck string to the full system",
+                                        "priority": 8
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhYw",
+                                        "name": "Engine sound",
+                                        "color": "YELLOW",
+                                        "description": "The real-time engine finished as an instrument",
+                                        "priority": 9
+                                    },
+                                    {
+                                        "id": "IFSSO_kgDOBWIhZA",
+                                        "name": "Engine platforms",
+                                        "color": "YELLOW",
+                                        "description": "Getting the engine onto devices and into other tools",
+                                        "priority": 10
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Labels",
+        "after": null,
+        "response": {
+            "data": {
+                "repository": {
+                    "labels": {
+                        "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                        },
+                        "nodes": [
+                            {
+                                "name": "accessibility",
+                                "color": "f143ab",
+                                "description": "Barrier affecting people with disabilities"
+                            },
+                            {
+                                "name": "bug",
+                                "color": "d73a4a",
+                                "description": "Something isn't working"
+                            },
+                            {
+                                "name": "documentation",
+                                "color": "0075ca",
+                                "description": "Improvements or additions to documentation"
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Users",
+        "after": null,
+        "response": {
+            "data": {
+                "repository": {
+                    "assignableUsers": {
+                        "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": "Y3Vyc29yOnYyOpKoa2RhcXVpbGHOAGUdlQ=="
+                        },
+                        "nodes": [
+                            {
+                                "id": "MDQ6VXNlcjY2MjY3MDk=",
+                                "login": "kdaquila",
+                                "name": "Kenneth D'Aquila",
+                                "url": "https://github.com/kdaquila"
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Milestones",
+        "after": null,
+        "response": {
+            "data": {
+                "repository": {
+                    "milestones": {
+                        "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                        },
+                        "nodes": [
+                            {
+                                "number": 1,
+                                "title": "Repo M1: planning on GitHub",
+                                "dueOn": "2026-12-16T00:00:00Z",
+                                "closed": true
+                            },
+                            {
+                                "number": 2,
+                                "title": "Model M3: into 3D",
+                                "dueOn": null,
+                                "closed": true
+                            },
+                            {
+                                "number": 3,
+                                "title": "Model M4: fits and finish",
+                                "dueOn": null,
+                                "closed": true
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Issues",
+        "after": null,
+        "response": {
+            "data": {
+                "repository": {
+                    "issues": {
+                        "pageInfo": {
+                            "hasNextPage": true,
+                            "endCursor": "page2"
+                        },
+                        "nodes": [
+                            {
+                                "id": "I_kwDOWNyQRM8AAAABok7BKw",
+                                "number": 35,
+                                "repository": {
+                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                },
+                                "title": "Scaffolding: the workflow, skills and checks for planning on GitHub",
+                                "body": "## Goal\r\nEverything a session needs to work from the issues exists and is tested",
+                                "url": "https://github.com/kdaquila/open-grand-piano/issues/35",
+                                "state": "CLOSED",
+                                "stateReason": "COMPLETED",
+                                "createdAt": "2026-12-15T04:23:57Z",
+                                "updatedAt": "2026-12-15T07:21:14Z",
+                                "closedAt": "2026-12-15T07:21:14Z",
+                                "author": {
+                                    "login": "kdaquila",
+                                    "url": "https://github.com/kdaquila"
+                                },
+                                "status": {
+                                    "id": "IS_kgAF",
+                                    "name": "Done"
+                                },
+                                "issueType": {
+                                    "id": "IT_kwDOAGUdlc4DOzwN",
+                                    "name": "Task"
+                                },
+                                "milestone": {
+                                    "number": 1
+                                },
+                                "labels": {
+                                    "totalCount": 1,
+                                    "nodes": [
+                                        {
+                                            "name": "documentation"
+                                        }
+                                    ]
+                                },
+                                "assignees": {
+                                    "totalCount": 1,
+                                    "nodes": [
+                                        {
+                                            "login": "kdaquila",
+                                            "name": "Kenneth D'Aquila",
+                                            "url": "https://github.com/kdaquila"
+                                        }
+                                    ]
+                                },
+                                "parent": null,
+                                "subIssues": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "blockedBy": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "issueFieldValues": {
+                                    "totalCount": 4,
+                                    "nodes": [
+                                        {
+                                            "__typename": "IssueFieldMultiSelectValue",
+                                            "options": [
+                                                {
+                                                    "id": "IFSSO_kgDOBV1SzA"
+                                                }
+                                            ],
+                                            "field": {
+                                                "id": "IFMS_kgDOAxA2Iw"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldSingleSelectValue",
+                                            "optionId": "IFSSO_kgDOBV0rFw",
+                                            "field": {
+                                                "id": "IFSS_kgDOAxAfuA"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldDateValue",
+                                            "value": "2026-12-14",
+                                            "field": {
+                                                "id": "IFD_kgDOAxAfuQ"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldDateValue",
+                                            "value": "2026-12-15",
+                                            "field": {
+                                                "id": "IFD_kgDOAxAfug"
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "id": "I_kwDOWNyQRM8AAAABonrzGA",
+                                "number": 61,
+                                "repository": {
+                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                },
+                                "title": "Step 4.1b: holes and seats for the notched joins, and joins across two planes measured",
+                                "body": "## Goal\nThe 21 notched joins become real fits: their holes, slots, windows and s",
+                                "url": "https://github.com/kdaquila/open-grand-piano/issues/61",
+                                "state": "CLOSED",
+                                "stateReason": "NOT_PLANNED",
+                                "createdAt": "2026-12-15T07:37:30Z",
+                                "updatedAt": "2026-12-17T12:47:33Z",
+                                "closedAt": "2026-12-17T12:47:33Z",
+                                "author": {
+                                    "login": "kdaquila",
+                                    "url": "https://github.com/kdaquila"
+                                },
+                                "status": null,
+                                "issueType": {
+                                    "id": "IT_kwDOAGUdlc4DOzwN",
+                                    "name": "Task"
+                                },
+                                "milestone": {
+                                    "number": 3
+                                },
+                                "labels": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "assignees": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "parent": null,
+                                "subIssues": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "blockedBy": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "issueFieldValues": {
+                                    "totalCount": 2,
+                                    "nodes": [
+                                        {
+                                            "__typename": "IssueFieldMultiSelectValue",
+                                            "options": [
+                                                {
+                                                    "id": "IFSSO_kgDOBV1SyA"
+                                                }
+                                            ],
+                                            "field": {
+                                                "id": "IFMS_kgDOAxA2Iw"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldSingleSelectValue",
+                                            "optionId": "IFSSO_kgDOBV0rFw",
+                                            "field": {
+                                                "id": "IFSS_kgDOAxAfuA"
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
+                                "number": 355,
+                                "repository": {
+                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                },
+                                "title": "Issue Graph app and three levels of sub-issues",
+                                "body": "## Goal\n\nBuild the general-purpose Issue Graph app in `issue-graph/`, move this ",
+                                "url": "https://github.com/kdaquila/open-grand-piano/issues/355",
+                                "state": "OPEN",
+                                "stateReason": null,
+                                "createdAt": "2026-12-19T09:30:03Z",
+                                "updatedAt": "2026-12-19T09:36:03Z",
+                                "closedAt": null,
+                                "author": {
+                                    "login": "kdaquila",
+                                    "url": "https://github.com/kdaquila"
+                                },
+                                "status": {
+                                    "id": "IS_kgAE",
+                                    "name": "In progress"
+                                },
+                                "issueType": {
+                                    "id": "IT_kwDOAGUdlc4DOzwP",
+                                    "name": "Feature"
+                                },
+                                "milestone": null,
+                                "labels": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "assignees": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "parent": null,
+                                "subIssues": {
+                                    "totalCount": 2,
+                                    "nodes": [
+                                        {
+                                            "id": "I_kwDOWNyQRM8AAAABqFnsiA",
+                                            "number": 356,
+                                            "repository": {
+                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                            }
+                                        },
+                                        {
+                                            "id": "I_kwDOWNyQRM8AAAABqFnz0A",
+                                            "number": 358,
+                                            "repository": {
+                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                            }
+                                        }
+                                    ]
+                                },
+                                "blockedBy": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "issueFieldValues": {
+                                    "totalCount": 2,
+                                    "nodes": [
+                                        {
+                                            "__typename": "IssueFieldMultiSelectValue",
+                                            "options": [
+                                                {
+                                                    "id": "IFSSO_kgDOBV1SzA"
+                                                }
+                                            ],
+                                            "field": {
+                                                "id": "IFMS_kgDOAxA2Iw"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldSingleSelectValue",
+                                            "optionId": "IFSSO_kgDOBWIfZQ",
+                                            "field": {
+                                                "id": "IFSS_kgDOAxLtkw"
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Issues",
+        "after": "page2",
+        "response": {
+            "data": {
+                "repository": {
+                    "issues": {
+                        "pageInfo": {
+                            "hasNextPage": false,
+                            "endCursor": null
+                        },
+                        "nodes": [
+                            {
+                                "id": "I_kwDOWNyQRM8AAAABqFnsiA",
+                                "number": 356,
+                                "repository": {
+                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                },
+                                "title": "Issue Graph: scaffold the app and its input and changeset schemas",
+                                "body": "## Goal\r\n\r\n`issue-graph/` exists as a self-contained top-level tool, with its ga",
+                                "url": "https://github.com/kdaquila/open-grand-piano/issues/356",
+                                "state": "CLOSED",
+                                "stateReason": "COMPLETED",
+                                "createdAt": "2026-12-19T09:30:08Z",
+                                "updatedAt": "2026-12-19T09:56:18Z",
+                                "closedAt": "2026-12-19T09:56:18Z",
+                                "author": {
+                                    "login": "kdaquila",
+                                    "url": "https://github.com/kdaquila"
+                                },
+                                "status": {
+                                    "id": "IS_kgAF",
+                                    "name": "Done"
+                                },
+                                "issueType": {
+                                    "id": "IT_kwDOAGUdlc4DOzwN",
+                                    "name": "Task"
+                                },
+                                "milestone": null,
+                                "labels": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "assignees": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "parent": {
+                                    "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
+                                    "number": 355,
+                                    "repository": {
+                                        "nameWithOwner": "kdaquila/open-grand-piano"
+                                    }
+                                },
+                                "subIssues": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "blockedBy": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "issueFieldValues": {
+                                    "totalCount": 2,
+                                    "nodes": [
+                                        {
+                                            "__typename": "IssueFieldMultiSelectValue",
+                                            "options": [
+                                                {
+                                                    "id": "IFSSO_kgDOBV1SzA"
+                                                }
+                                            ],
+                                            "field": {
+                                                "id": "IFMS_kgDOAxA2Iw"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldDateValue",
+                                            "value": "2026-12-19",
+                                            "field": {
+                                                "id": "IFD_kgDOAxAfuQ"
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "id": "I_kwDOWNyQRM8AAAABqFnz0A",
+                                "number": 358,
+                                "repository": {
+                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                },
+                                "title": "Issue Graph: the GitHub fetch script and the open-the-graph skill",
+                                "body": "## Goal\r\n\r\nA developer can open an AI session in a clone and ask to open the iss",
+                                "url": "https://github.com/kdaquila/open-grand-piano/issues/358",
+                                "state": "OPEN",
+                                "stateReason": null,
+                                "createdAt": "2026-12-19T09:30:19Z",
+                                "updatedAt": "2026-12-19T10:00:07Z",
+                                "closedAt": null,
+                                "author": {
+                                    "login": "kdaquila",
+                                    "url": "https://github.com/kdaquila"
+                                },
+                                "status": {
+                                    "id": "IS_kgAE",
+                                    "name": "In progress"
+                                },
+                                "issueType": {
+                                    "id": "IT_kwDOAGUdlc4DOzwN",
+                                    "name": "Task"
+                                },
+                                "milestone": null,
+                                "labels": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "assignees": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "parent": {
+                                    "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
+                                    "number": 355,
+                                    "repository": {
+                                        "nameWithOwner": "kdaquila/open-grand-piano"
+                                    }
+                                },
+                                "subIssues": {
+                                    "totalCount": 0,
+                                    "nodes": []
+                                },
+                                "blockedBy": {
+                                    "totalCount": 3,
+                                    "nodes": [
+                                        {
+                                            "id": "I_kwDOWNyQRM8AAAABqFnsiA",
+                                            "number": 356,
+                                            "repository": {
+                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                            }
+                                        },
+                                        {
+                                            "id": "I_other7",
+                                            "number": 7,
+                                            "repository": {
+                                                "nameWithOwner": "kdaquila/other-repo"
+                                            }
+                                        },
+                                        {
+                                            "id": "I_hidden9",
+                                            "number": 9,
+                                            "repository": {
+                                                "nameWithOwner": "kdaquila/private-repo"
+                                            }
+                                        }
+                                    ]
+                                },
+                                "issueFieldValues": {
+                                    "totalCount": 2,
+                                    "nodes": [
+                                        {
+                                            "__typename": "IssueFieldMultiSelectValue",
+                                            "options": [
+                                                {
+                                                    "id": "IFSSO_kgDOBV1SzA"
+                                                }
+                                            ],
+                                            "field": {
+                                                "id": "IFMS_kgDOAxA2Iw"
+                                            }
+                                        },
+                                        {
+                                            "__typename": "IssueFieldDateValue",
+                                            "value": "2026-12-19",
+                                            "field": {
+                                                "id": "IFD_kgDOAxAfuQ"
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    {
+        "op": "Nodes",
+        "after": null,
+        "response": {
+            "data": {
+                "nodes": [
+                    {
+                        "id": "I_other7",
+                        "number": 7,
+                        "repository": {
+                            "nameWithOwner": "kdaquila/other-repo"
+                        },
+                        "title": "An issue in another repository",
+                        "body": "",
+                        "url": "https://github.com/kdaquila/other-repo/issues/7",
+                        "state": "CLOSED",
+                        "stateReason": "COMPLETED",
+                        "createdAt": "2026-12-19T09:30:08Z",
+                        "updatedAt": "2026-12-19T09:56:18Z",
+                        "closedAt": "2026-12-19T09:56:18Z",
+                        "author": {
+                            "login": "kdaquila",
+                            "url": "https://github.com/kdaquila"
+                        },
+                        "status": {
+                            "id": "IS_kgAF",
+                            "name": "Done"
+                        },
+                        "issueType": {
+                            "id": "IT_kwDOAGUdlc4DOzwN",
+                            "name": "Task"
+                        },
+                        "milestone": {
+                            "number": 1
+                        },
+                        "labels": {
+                            "totalCount": 1,
+                            "nodes": [
+                                {
+                                    "name": "bug"
+                                }
+                            ]
+                        },
+                        "assignees": {
+                            "totalCount": 0,
+                            "nodes": []
+                        },
+                        "parent": null,
+                        "subIssues": {
+                            "totalCount": 0,
+                            "nodes": []
+                        },
+                        "blockedBy": {
+                            "totalCount": 0,
+                            "nodes": []
+                        },
+                        "issueFieldValues": {
+                            "totalCount": 2,
+                            "nodes": [
+                                {
+                                    "__typename": "IssueFieldMultiSelectValue",
+                                    "options": [
+                                        {
+                                            "id": "IFSSO_kgDOBV1SzA"
+                                        }
+                                    ],
+                                    "field": {
+                                        "id": "IFMS_kgDOAxA2Iw"
+                                    }
+                                },
+                                {
+                                    "__typename": "IssueFieldDateValue",
+                                    "value": "2026-12-19",
+                                    "field": {
+                                        "id": "IFD_kgDOAxAfuQ"
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    null
+                ]
+            }
+        }
+    }
+]

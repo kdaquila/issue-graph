@@ -171,6 +171,13 @@ function color(c: string | null | undefined): { color?: string } {
     return c === null || c === undefined || c === "" ? {} : { color: c.toLowerCase() };
 }
 
+/** The repository's issues by number, then the others by id. */
+function byId(a: Item, b: Item): number {
+    const [x, y] = [/^\d+$/.test(a.id), /^\d+$/.test(b.id)];
+    if (x !== y) return x ? -1 : 1;
+    return x ? Number(a.id) - Number(b.id) : a.id.localeCompare(b.id);
+}
+
 function checkComplete(issue: IssueNode, what: string, c: Connection<unknown>): void {
     if (c.totalCount !== undefined && c.totalCount > c.nodes.length) {
         throw new Failed(
@@ -208,13 +215,17 @@ export function fetchInput(
             ? native.map((s) => ({
                   id: statusId(s.name),
                   name: s.name,
-                  category:
-                      CATEGORIES[s.category?.key ?? ""] ?? (s.category?.state === "CLOSED" ? "closed" : "open"),
+                  category: CATEGORIES[s.category?.key ?? ""] ?? (s.category?.state === "CLOSED" ? "closed" : "open"),
                   github: { id: s.id, state: s.category?.state ?? "OPEN", reason: s.category?.stateReason ?? null },
               }))
             : [
                   { id: "open", name: "Open", category: "open", github: { id: "", state: "OPEN", reason: null } },
-                  { id: "closed", name: "Closed", category: "closed", github: { id: "", state: "CLOSED", reason: null } },
+                  {
+                      id: "closed",
+                      name: "Closed",
+                      category: "closed",
+                      github: { id: "", state: "CLOSED", reason: null },
+                  },
               ];
     for (const wanted of options.notStartable) {
         const status = statuses.find((s) => same(s.name, wanted));
@@ -261,6 +272,20 @@ export function fetchInput(
         fields.push(field);
         fieldByGithub.set(node.id, field);
     }
+
+    const profile: NonNullable<Input["profile"]> = {};
+    if (options.maxDepth !== undefined) profile.maxDepth = options.maxDepth;
+    if (options.sortField !== undefined) {
+        const field = fields.find((f) => same(f.name, options.sortField!) || f.id === options.sortField);
+        if (field?.kind !== "single") {
+            const singles = fields.filter((f) => f.kind === "single").map((f) => f.name);
+            throw new Failed(
+                `--sort-field: no single-select field called "${options.sortField}". There are: ${singles.join(", ") || "none"}.`,
+            );
+        }
+        profile.sortField = field.id;
+    }
+    if (options.newItemBody !== undefined) profile.newItemBody = options.newItemBody;
 
     progress("Reading labels, people and milestones…");
     const labels = paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name).map((l) => ({
@@ -394,25 +419,7 @@ export function fetchInput(
         if (r !== undefined) item.rank = r;
         return item;
     });
-    const order = (i: Item) => (/^\d+$/.test(i.id) ? [0, Number(i.id), ""] : [1, 0, i.id]) as const;
-    items.sort((a, b) => {
-        const [x, y] = [order(a), order(b)];
-        return x[0] - y[0] || x[1] - y[1] || x[2].localeCompare(y[2]);
-    });
-
-    const profile: NonNullable<Input["profile"]> = {};
-    if (options.maxDepth !== undefined) profile.maxDepth = options.maxDepth;
-    if (options.sortField !== undefined) {
-        const field = fields.find((f) => same(f.name, options.sortField!) || f.id === options.sortField);
-        if (field?.kind !== "single") {
-            const singles = fields.filter((f) => f.kind === "single").map((f) => f.name);
-            throw new Failed(
-                `--sort-field: no single-select field called "${options.sortField}". There are: ${singles.join(", ") || "none"}.`,
-            );
-        }
-        profile.sortField = field.id;
-    }
-    if (options.newItemBody !== undefined) profile.newItemBody = options.newItemBody;
+    items.sort(byId);
 
     const input: Input = {
         schema: "issue-graph/input@1.0",
@@ -492,10 +499,14 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
         `Wrote ${out} (${(bytes / 1e6).toFixed(1)} MB), a valid ${input.schema}.`,
     ];
     if (counts.inferredStatus > 0) {
-        lines.push(`${counts.inferredStatus} issues had no status; theirs was inferred from open or closed.`);
+        lines.push(
+            `${plural(counts.inferredStatus, "issue", "issues")} had no status; it was inferred from open or closed.`,
+        );
     }
-    if (counts.droppedValues > 0) lines.push(`${counts.droppedValues} field values of unknown fields were left out.`);
-    if (counts.unreadable > 0) lines.push(`${counts.unreadable} linked issues gh can't read were left out.`);
+    if (counts.droppedValues > 0)
+        lines.push(`${plural(counts.droppedValues, "field value", "field values")} of unknown fields left out.`);
+    if (counts.unreadable > 0)
+        lines.push(`${plural(counts.unreadable, "linked issue", "linked issues")} gh can't read left out.`);
     return lines;
 }
 
