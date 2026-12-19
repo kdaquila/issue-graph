@@ -224,6 +224,210 @@ code {
     cursor: default;
     color: var(--mut);
 }
+/* The filters (#360): one line each, the first pick a chip and the rest a "+n" badge. */
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    width: 100%;
+}
+.cb {
+    position: relative;
+    flex: 1 1 200px;
+    max-width: 360px;
+}
+.cbf {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+    align-items: center;
+    height: 44px;
+    padding: 0 4px 0 8px;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    border-radius: 8px;
+    cursor: text;
+    overflow: hidden;
+}
+.cbf:focus-within {
+    outline: 3px solid var(--acc);
+    outline-offset: 1px;
+    border-color: var(--acc);
+}
+.cbf > label {
+    flex: none;
+    font-size: 13px;
+    color: var(--mut);
+    cursor: text;
+}
+.picks {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: var(--ink);
+    color: var(--bg);
+    border-radius: 999px;
+    padding: 0 0 0 10px;
+    font-size: 13px;
+    height: 32px;
+    min-width: min(76px, 100%);
+    flex: 0 1 auto;
+}
+.pick > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pick button {
+    flex: none;
+    border: 0;
+    background: none;
+    color: inherit;
+    border-radius: 999px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+}
+.pick button:hover {
+    background: color-mix(in srgb, var(--bg) 22%, transparent);
+}
+.more {
+    flex: none;
+    border: 1px solid var(--ink);
+    background: var(--panel);
+    color: var(--ink);
+    border-radius: 999px;
+    height: 32px;
+    min-width: 36px;
+    padding: 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.cbf input {
+    flex: 1 1 44px;
+    min-width: 44px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    outline: none;
+    font-size: 16px;
+    min-height: 32px;
+    padding: 0 2px;
+}
+.cbf input::placeholder {
+    color: var(--mut);
+}
+.cbl {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(480px, 90vw);
+    top: calc(100% + 4px);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    max-height: min(360px, 60vh);
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--ink);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.cbl li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 15px;
+}
+.cbl li[role="option"]::before {
+    content: "";
+    box-sizing: border-box;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--mut);
+    border-radius: 4px;
+}
+.cbl[aria-multiselectable="false"] li[role="option"]::before {
+    border-radius: 999px;
+}
+.cbl li[aria-selected="true"]::before {
+    content: "✓";
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--bg);
+}
+.cbl li .nm {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cbl li small {
+    color: var(--mut);
+    font-size: 12px;
+}
+.cbl li.act {
+    background: color-mix(in srgb, var(--acc) 16%, var(--panel));
+    outline: 2px solid var(--acc);
+    outline-offset: -2px;
+}
+.cbl li.grp {
+    min-height: 28px;
+    cursor: default;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--mut);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.cbl li.none {
+    cursor: default;
+    color: var(--mut);
+}
+.swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+}
+.filter-count {
+    font-size: 14px;
+    font-weight: 700;
+}
+.filter-note {
+    margin: 0;
+    font-size: 14px;
+    color: var(--mut);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.filter-note .dismiss {
+    min-width: 32px;
+    min-height: 32px;
+}
 .key {
     font-weight: 700;
 }
@@ -424,6 +628,15 @@ code {
 }
 .card.m-faded {
     opacity: 0.28;
+}
+/* Kept only for the filtered items inside it: drawn quieter than what the filters keep. */
+.card.ctx:not(.m-selected, .m-up, .m-down, .m-lit, .m-faded),
+.box.ctx > .box-hd {
+    opacity: 0.6;
+}
+.card .count.match {
+    color: var(--ink);
+    font-weight: 700;
 }
 .box.m-selected {
     border: 3px solid var(--acc);

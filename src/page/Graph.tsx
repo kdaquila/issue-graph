@@ -26,9 +26,14 @@ import { LeafBar, StateChip, stateClass } from "./chips.tsx";
 import { absolute, fromElk, toElk, type Layout, type LayoutEngine, type Point } from "./layout.ts";
 import { useGraph } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
-import { buildView, type View, type ViewEdge } from "./view.ts";
+import { filterView } from "./filter-store.ts";
+import { buildView, matchCounts, type View, type ViewEdge } from "./view.ts";
 
-type ItemData = { mark: NodeMark; children: number; open: boolean };
+/**
+ * `match`: with a filter on, how many kept items the node stands for (null with none); a node that
+ * holds kept items but isn't kept itself is drawn as context.
+ */
+type ItemData = { mark: NodeMark; children: number; open: boolean; match: number | null; context: boolean };
 type CardNode = Node<ItemData, "card">;
 type BoxNode = Node<ItemData, "box">;
 type LinkData = { points: readonly Point[]; edge: ViewEdge; mark: EdgeMark };
@@ -48,14 +53,14 @@ export function Graph({ engine }: { engine: LayoutEngine }) {
 function GraphInner({ engine }: { engine: LayoutEngine }) {
     const analysis = useGraph((s) => s.analysis);
     const expanded = useGraph((s) => s.expanded);
-    const showDone = useGraph((s) => s.showDone);
+    const { matches, showDone } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
     const highlight = useGraph((s) => s.highlight);
     const select = useGraph((s) => s.select);
 
     const view = useMemo(
-        () => (analysis === null ? null : buildView(analysis, { expanded, showDone })),
-        [analysis, expanded, showDone],
+        () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches })),
+        [analysis, expanded, showDone, matches],
     );
     const [laid, setLaid] = useState<{ view: View; layout: Layout } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -84,8 +89,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [analysis, shown, selected, highlight],
     );
     const nodes = useMemo(
-        () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes)),
-        [laid, m],
+        () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches)),
+        [laid, m, matches],
     );
     const edges = useMemo(
         () => (laid === null || m === null ? [] : toEdges(laid.view, laid.layout, m.edges)),
@@ -136,8 +141,14 @@ function miniClass(analysis: Analysis, n: Node): string {
     return n.type === "box" ? "mini-box" : `mini ${stateClass(analysis.states.get(n.id))}`;
 }
 
-function toNodes(view: View, layout: Layout, nodeMarks: ReadonlyMap<string, NodeMark>): (CardNode | BoxNode)[] {
+function toNodes(
+    view: View,
+    layout: Layout,
+    nodeMarks: ReadonlyMap<string, NodeMark>,
+    matches: ReadonlySet<string> | null,
+): (CardNode | BoxNode)[] {
     const out: (CardNode | BoxNode)[] = [];
+    const counts = matches === null ? null : matchCounts(view, matches);
     for (const n of view.nodes) {
         const box = layout.nodes.get(n.id);
         if (box === undefined) continue;
@@ -148,7 +159,13 @@ function toNodes(view: View, layout: Layout, nodeMarks: ReadonlyMap<string, Node
             position: { x: box.x, y: box.y },
             width: box.width,
             height: box.height,
-            data: { mark, children: n.children.length, open: n.kind === "box" },
+            data: {
+                mark,
+                children: n.children.length,
+                open: n.kind === "box",
+                match: counts === null ? null : (counts.get(n.id) ?? 0),
+                context: matches !== null && !matches.has(n.id),
+            },
             draggable: false,
             selectable: false,
             focusable: false,
@@ -189,7 +206,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
     const key = label(analysis.model, id);
     const state = analysis.states.get(id);
     return (
-        <div className={`card ${stateClass(state)} m-${data.mark}`} data-item={id}>
+        <div className={`card ${stateClass(state)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
             <Handle type="target" position={Position.Left} isConnectable={false} />
             {data.children > 0 ? (
                 <button
@@ -213,7 +230,13 @@ function Card({ id, data }: NodeProps<CardNode>) {
                 <span className="hd">
                     <span className="key">{key}</span>
                     <StateChip id={id} />
-                    {data.children > 0 ? <span className="count">{data.children} inside</span> : null}
+                    {data.children > 0 && data.match !== null ? (
+                        <span className="count match" title="Items here the filters keep">
+                            {data.match} match
+                        </span>
+                    ) : data.children > 0 ? (
+                        <span className="count">{data.children} inside</span>
+                    ) : null}
                 </span>
                 <span className="ti">{item?.title}</span>
             </button>
@@ -233,7 +256,10 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
     return (
-        <div className={`box ${stateClass(analysis.states.get(id))} m-${data.mark}`} data-item={id}>
+        <div
+            className={`box ${stateClass(analysis.states.get(id))} m-${data.mark}${data.context ? " ctx" : ""}`}
+            data-item={id}
+        >
             <Handle type="target" position={Position.Left} isConnectable={false} />
             <div className="box-hd">
                 <button
