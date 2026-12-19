@@ -126,6 +126,20 @@ describe("fetchInput", () => {
         expect(counts).toMatchObject({ open: 2, closed: 3, elsewhere: 1, unreadable: 1 });
     });
 
+    it("names a user with an empty name by their login", () => {
+        const gh = fakeGh((op, data) => {
+            if (op !== "Users") return;
+            const users = (data["repository"] as { assignableUsers: { nodes: { name: string | null }[] } })
+                .assignableUsers;
+            users.nodes[0]!.name = "";
+        });
+        const out = fetchInput(gh, { out: "x", notStartable: [] }, NOW);
+        expect(out.input.meta.people).toEqual([
+            { id: "kdaquila", name: "kdaquila", url: "https://github.com/kdaquila" },
+        ]);
+        expect(validateInput(out.input).ok).toBe(true);
+    });
+
     it("falls back to open and closed without native statuses", () => {
         const gh = fakeGh((op, data) => {
             if (op === "Repo") (data["repository"] as Record<string, unknown>)["planningStatuses"] = { nodes: [] };

@@ -295,8 +295,9 @@ export function fetchInput(
         ...(l.description === null || l.description === "" ? {} : { description: l.description }),
     }));
     const people = new Map<string, { id: string; name: string; url?: string }>();
+    // A user who has set no name, or an empty one, goes by their login.
     const person = (u: UserNode | { login: string; url: string; name?: null }) => {
-        if (!people.has(u.login)) people.set(u.login, { id: u.login, name: u.name ?? u.login, url: u.url });
+        if (!people.has(u.login)) people.set(u.login, { id: u.login, name: u.name || u.login, url: u.url });
         return u.login;
     };
     for (const u of paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name)) person(u);
