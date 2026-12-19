@@ -28,8 +28,11 @@ export function names(list: readonly { id: string; name: string }[] | undefined,
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** How old the data is, in words, and whether it's past a day. */
-export function age(asOf: string, now: number): { text: string; stale: boolean } {
+/** A session plan (#1) is stale once nothing has changed in it for this long. */
+export const PLAN_STALE_MS = 15 * 60 * 1000;
+
+/** How old the data is, in words, and whether it's past `staleMs` (a day, unless said). */
+export function age(asOf: string, now: number, staleMs = DAY_MS): { text: string; stale: boolean } {
     const ms = now - Date.parse(asOf);
     if (!Number.isFinite(ms)) return { text: "of unknown age", stale: true };
     const minutes = Math.max(0, Math.round(ms / 60000));
@@ -41,7 +44,7 @@ export function age(asOf: string, now: number): { text: string; stale: boolean }
               : minutes < 48 * 60
                 ? `${Math.round(minutes / 60)} h ago`
                 : `${Math.round(minutes / (24 * 60))} days ago`;
-    return { text, stale: ms > DAY_MS };
+    return { text, stale: ms > staleMs };
 }
 
 /** Items matching a search: a key or id first (with or without its #), then titles, in the file's order. */

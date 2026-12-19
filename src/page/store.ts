@@ -6,15 +6,17 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
-import { createEditSlice, loadEdits, type EditState } from "./edit-slice.ts";
+import { planInfo } from "../plan/plan.ts";
+import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
 import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterState } from "./filter-store.ts";
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import type { Highlight } from "./trace.ts";
 import { openable, shownItems } from "./view.ts";
 
-/** Where the input came from: the local server, a file picked or dropped, or pasted text. */
-export type Origin = { kind: "server" } | { kind: "file"; name: string } | { kind: "paste" };
+/** Where the input came from: the local server (its input or one of its plans), a file, or pasted text. */
+export type Origin =
+    { kind: "server" } | { kind: "plan"; file: string } | { kind: "file"; name: string } | { kind: "paste" };
 
 /** A request to bring a node into view: the latest wins (`seq` tells two of the same apart). */
 export interface Focus {
@@ -40,6 +42,12 @@ export interface GraphState extends FilterState, EditState {
     readonly panelOpen: boolean;
 
     setLoaded(loaded: Loaded, origin: Origin): void;
+    /**
+     * A newer copy of the same source (a plan's live reload, #1): the data changes, the view doesn't.
+     * What's open stays open (a plan's new parents open too), the selection stays while its item
+     * does, and the filters, highlight, panel and zoom are kept: no focus request is made.
+     */
+    refresh(input: Input): void;
     toggle(id: string): void;
     expandAll(): void;
     collapseAll(): void;
@@ -138,18 +146,40 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const { input, analysis } = edits;
                 const saved = readSaved(storage, input);
                 const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
+                // A plan opens whole, done steps and all, until its view is changed and remembered (#1).
+                const plan = planInfo(input) !== null;
                 set({
                     ...edits,
                     loaded,
                     origin,
-                    expanded: known(saved?.expanded ?? []),
-                    showDone: saved?.showDone ?? false,
+                    expanded:
+                        saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
+                    showDone: saved?.showDone ?? plan,
                     selected: null,
                     focus: focus(null, true),
                     ...restoreFilters(storage, analysis.model),
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
                 if (get().filterNote !== null) saveF();
+            },
+            refresh(next) {
+                const { base, edits, analysis: was, selected, expanded } = get();
+                if (base === null || was === null) return;
+                const derived = derive(next, edits);
+                const model = derived.analysis.model;
+                const open = new Set([...expanded].filter((id) => model.items.has(id)));
+                if (planInfo(next) !== null) {
+                    // A step that's become a parent since opens, as the whole plan did on load.
+                    const before = openable(was.model, true, null);
+                    for (const id of openable(model, true, null)) if (!before.has(id)) open.add(id);
+                }
+                set({
+                    ...derived,
+                    base: next,
+                    loaded: { state: "ready", input: next },
+                    expanded: open,
+                    selected: selected !== null && model.items.has(selected) ? selected : null,
+                });
             },
             toggle(id) {
                 const expanded = new Set(get().expanded);

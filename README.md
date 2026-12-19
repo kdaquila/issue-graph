@@ -34,6 +34,18 @@ Then ask Claude to **"open the issue graph"**. The first run installs the app's 
 
 **A project's conventions** go in a note at `.claude/issue-graph/project.md`, which the skill reads first: the fetch options (statuses that aren't ready to work on, the nesting depth kept to, the field that sorts lists, the body a new item starts from) and the project's own commands for carrying out a changeset's ops. Without one, the skill uses the GitHub recipe's defaults and GitHub's own mutations.
 
+## Session plans
+
+An agent can lay out its own plan as a graph of steps (what waits on what) and mark each step as it works, while you watch the session's progress live on the page, with or without a tracker. Ask Claude to **"make a plan and let me watch it"**, or it uses the plugin's `plan` skill at the start of multi-step work on its own. Each session's plan is a small `input@1` file in the project's `.issue-graph/plans/`, kept as the record of how the work was done, and written only through the command line so every change is checked:
+
+```
+npm run issue-graph -- plan init --title "Prototype login" [--issue <url>] [--pr <url>]   # prints the plan's path
+npm run issue-graph -- plan add <plan> api --title "Build the endpoint" --after design
+npm run issue-graph -- plan status <plan> api "In progress"
+```
+
+The statuses are the tracker's (Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate); Waiting comes from the links. The page opens one at `/?plan=<file>`, re-reads it every 2 seconds without losing the view, and switches between the project's plans and its issues. The whole command line: `npm run issue-graph -- plan`.
+
 ## Produce an input from another tracker
 
 Write a producer that reads the tracker and writes an `issue-graph/input@1` file: one whole snapshot, the tracker's ids kept, every status mapped to `open`, `active` or `closed`, every item a link points at included, the tracker's limits and the project's conventions recorded, and only counts printed. The contract is [docs/producing-input.md](docs/producing-input.md), the format [schema/input.schema.json](schema/input.schema.json) (from [schema/input.ts](schema/input.ts), whose descriptions say what each key means), and the GitHub producer, [recipes/github/fetch.ts](recipes/github/fetch.ts), is a worked example. Check what you wrote with `npm run issue-graph -- validate <file>`. The agent's side, carrying a changeset out, is [docs/applying-changesets.md](docs/applying-changesets.md).
