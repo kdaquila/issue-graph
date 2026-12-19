@@ -76,7 +76,7 @@ const KINDS: Record<string, Field["kind"]> = {
 const DEFAULT_OUT = fileURLToPath(new URL("../../.data/input.json", import.meta.url));
 const USAGE = `Usage: node recipes/github/fetch.ts [options]
   --repo owner/name        the repository (default: the one gh sees from here)
-  --out <file>             where to write (default: issue-graph/.data/input.json)
+  --out <file>             where to write (default: .data/input.json beside the app)
   --not-startable <status> a status whose issues aren't ready to work on (repeatable)
   --max-depth <n>          the profile's nesting convention
   --sort-field <field>     the single-select field whose option order sorts lists

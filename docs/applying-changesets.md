@@ -17,7 +17,7 @@ A changeset holds the net change per item, each op on an existing item with the 
 
 ## The contract
 
-1. **Read the changeset and validate it:** `npm run issue-graph -- validate <file>`, from `issue-graph/`. Check its `source` names the project you're about to write to; stop if it doesn't.
+1. **Read the changeset and validate it:** `npm run issue-graph -- validate <file>`, from the app's folder (or `node <app>/src/cli/main.ts validate <file>`). Check its `source` names the project you're about to write to; stop if it doesn't.
 2. **Fetch each touched item** (every existing id an op names, as `item`, `parent` or `blocker`) as it is now. **Flag** each op whose item's `updatedAt` differs from the op's, or whose `base` no longer matches the item's current value: someone changed it since the snapshot. An op whose change is already there (the title already set, the link already present) is **done**, and is skipped.
 3. **Show the plan and get a go-ahead:** every op in the order below, with its diff (old and new title; the body as a diff; the parent's old and new; the link), the flagged ones marked with what changed, the done ones marked done. Nothing is written before the user says go. If they drop the flagged ops, leave those out.
 4. **Apply, in this order:**

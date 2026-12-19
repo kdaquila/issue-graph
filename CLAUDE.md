@@ -1,25 +1,30 @@
 # Issue Graph: notes for AI agents
 
-A general-purpose, local web app: it reads issues in its own input format (`issue-graph/input@1`), shows their graph, and writes edits out as a changeset (`issue-graph/changeset@1`) for an agent to carry out. It knows no tracker's API and handles no tokens. It lives here until it moves into its own repository (#365). Designed in #354; built under #355.
+A general-purpose, local web app: it reads issues in its own input format (`issue-graph/input@1`), shows their graph, and writes edits out as a changeset (`issue-graph/changeset@1`) for an agent to carry out. It knows no tracker's API and handles no tokens. The repository is also a Claude Code plugin, and its own marketplace, whose skill fetches a project's issues, serves the app and applies changesets. What it is and how to install it: [README.md](README.md).
+
+**History.** The app was built inside [kdaquila/open-grand-piano](https://github.com/kdaquila/open-grand-piano) and moved here with its history (`git subtree split`) for `v0.1.0`. Issue numbers in the rules, the code's comments and the commits up to `v0.1.0` (#354 to #397) are that repository's issues, where the decisions were made; from `v0.1.0` on, numbers are this repository's.
 
 ## Read first
 
-- [.claude/rules/stack.md](.claude/rules/stack.md): the folder's layout, the stack and its pins, the local server, and the gate.
+- [.claude/rules/stack.md](.claude/rules/stack.md): the layout, the stack and its pins, the local server, and the gate.
+- [.claude/rules/plugin.md](.claude/rules/plugin.md): the plugin: its manifest and marketplace entry, the skill, how it runs the app from its own pinned copy, where a project's input lives, the project's note, and releasing.
 - [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
 - [.claude/rules/analysis.md](.claude/rules/analysis.md): the core's analysis (states, ready, the critical path, what's held up, cycles), its checks, `applyOps`, and the report.
-- [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the trace, highlights, search, the panel, loading, and the seams #360 and #361 build on.
+- [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the trace, highlights, search, the panel, loading, and the seams the filters and editing build on.
 - [.claude/rules/mui.md](.claude/rules/mui.md): the interface is MUI: the one theme (light and dark, following the system), MUI's styles in `@layer mui`, the cards kept as plain classes, and which MUI piece draws what.
 - [.claude/rules/filters.md](.claude/rules/filters.md): the filters, discovered from the input's metadata, how they match and show, and the saved view per source.
 - [.claude/rules/github-recipe.md](.claude/rules/github-recipe.md): the GitHub fetch script, and the contracts in `docs/`: [producing an input](docs/producing-input.md) and [applying a changeset](docs/applying-changesets.md).
 
+Each rule has a `paths:` frontmatter, so it loads only when its files are touched. A decision goes in the rule that holds its topic, with its source in the rule's _Why and sources_; how to use the app is the plugin's skill, [skills/issue-graph/SKILL.md](skills/issue-graph/SKILL.md).
+
 ## The gate
 
-`npm run check`, from `issue-graph/`: Prettier, oxlint, `tsc --noEmit`, `vitest run`, a check that the generated schemas match their source, and `vite build`. It's offline. `uv run piano check`, from the repository's root, checks the links and `paths:` of this folder's rules.
+`npm run check`: Prettier, oxlint, `tsc --noEmit`, `vitest run`, a check that the generated schemas match their source, and `vite build`. It's offline, and must pass before a change is handed over.
 
 ## Commands
 
 - `npm install`, once.
-- `npm run serve`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). The page reads `.data/input.json` (git-ignored), which a producer writes.
+- `npm run serve`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). The page reads `.data/input.json` (git-ignored), or the file `ISSUE_GRAPH_INPUT` names.
 - `npm run issue-graph -- validate <file>`: checks an input or a changeset, offline; prints its summary, or each problem as `$.path: sentence`.
 - `npm run fetch:github -- [options]`: reads a GitHub repository's issues through the user's `gh`, read-only, into `.data/input.json`; prints counts only. Its options are in [docs/producing-input.md](docs/producing-input.md).
 - `npm run issue-graph -- report [--only <section>]... <input>`: the analysis as text (states, ready, critical, stalled, cycles, checks), `#n [Status] title` lines.

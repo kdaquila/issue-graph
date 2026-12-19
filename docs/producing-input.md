@@ -4,23 +4,23 @@ Issue Graph reads one file, an `issue-graph/input@1` document, and knows no trac
 
 ## The contract
 
-1. **Write `issue-graph/.data/input.json`** (git-ignored; the local server reads it on every request, so a reload shows a new file). The formal definition is [schema/input.schema.json](../schema/input.schema.json), generated from [schema/input.ts](../schema/input.ts), whose descriptions say what each key means.
+1. **Write the input file:** `.data/input.json` beside the app (git-ignored), or any file the server is started with as `ISSUE_GRAPH_INPUT` (the plugin's skill keeps each project's in its own `.issue-graph/input.json`). The local server reads it on every request, so a reload shows a new file. The formal definition is [schema/input.schema.json](../schema/input.schema.json), generated from [schema/input.ts](../schema/input.ts), whose descriptions say what each key means.
 2. **Take one snapshot, whole.** Every refresh is a full read; there are no deltas. Set `source.asOf` to the moment the read began, so anything changed during or after it reads as newer than the snapshot.
 3. **Keep the tracker's ids,** as strings. Readable ids (an issue's number, a status's name in lower case) make a changeset easier to check by eye; anything the write-back needs and the core has no key for (GitHub's node ids) goes in an `ext` bag under the tracker's namespace.
 4. **Map every status to a category:** `open` (not started), `active` (being worked on) or `closed` (done, or won't be), in the tracker's own order. Mark the statuses whose items aren't ready to be worked on `startable: false` (a Draft, a "needs spec"). A tracker with no statuses gets two, open and closed.
 5. **Include every item an included item points at:** its parent and its blockers, closed ones and ones from other projects too. A reference you can't read is left out, and said so in your summary. Children and "blocks" are derived, never stored.
 6. **Report the tracker's limits** in `source.limits` (nesting depth, children per item, links per item), and put the project's own conventions in `profile` (the depth it keeps to, the select field that sorts lists, the body a new item starts from).
-7. **Validate before you hand it over:** `npm run issue-graph -- validate .data/input.json`, from `issue-graph/`. It prints a one-line summary, or each problem as `$.path: sentence`.
+7. **Validate before you hand it over:** `npm run issue-graph -- validate <file>`, from the app's folder (or `node <app>/src/cli/main.ts validate <file>` from anywhere). It prints a one-line summary, or each problem as `$.path: sentence`.
 8. **Print counts, never the data.** Titles and bodies can be private; a summary of how many of each is enough to check the read against the tracker.
 
 ## GitHub
 
-`npm run fetch:github -- [options]`, from `issue-graph/` (`node recipes/github/fetch.ts`). It reads through `gh api graphql` with the user's own `gh` login, read-only, validates what it built, and writes it only if it's valid.
+`npm run fetch:github -- [options]`, from the app's folder, or `node <app>/recipes/github/fetch.ts [options]` from anywhere (run it from the project's own folder to let `gh` pick the repository). It reads through `gh api graphql` with the user's own `gh` login, read-only, validates what it built, and writes it only if it's valid.
 
 | Option                     | What it does                                                                                   |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `--repo owner/name`        | The repository; default, the one `gh` sees from the current folder.                            |
-| `--out <file>`             | Where to write; default `issue-graph/.data/input.json`.                                        |
+| `--out <file>`             | Where to write; default `.data/input.json` beside the app.                                     |
 | `--not-startable <status>` | A status whose issues aren't ready to work on (repeatable); refused if there's no such status. |
 | `--max-depth <n>`          | The profile's nesting convention.                                                              |
 | `--sort-field <field>`     | The single-select issue field whose option order sorts lists (refused if it's not one).        |
