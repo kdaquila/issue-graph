@@ -1,0 +1,32 @@
+{
+    "schema": "issue-graph/input@1.0",
+    "source": {
+        "asOf": "2026-12-01T12:00:00Z"
+    },
+    "meta": {
+        "statuses": [
+            {
+                "id": "todo",
+                "name": "To do",
+                "category": "open"
+            },
+            {
+                "id": "done",
+                "name": "Done",
+                "category": "closed"
+            }
+        ]
+    },
+    "items": [
+        {
+            "id": "A",
+            "title": "Item A",
+            "status": "todo",
+            "parent": null,
+            "blockedBy": [],
+            "ext": {
+                "Acme": {}
+            }
+        }
+    ]
+}

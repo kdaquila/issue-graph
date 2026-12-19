@@ -1,0 +1,41 @@
+{
+    "//": "Each broken fixture, with the problems it must be refused with: each line is the start of one problem line, in order.",
+    "bad-category.json": ["$.meta.statuses[0].category: Should be \"open\", \"active\" or \"closed\"."],
+    "bad-ext-namespace.json": [
+        "$.items[0].ext.Acme: Not a namespace: `ext` takes lower-case namespaces such as `github`, each holding an object."
+    ],
+    "changeset-bad-op.json": ["$.ops[0].base: Required, but missing.", "$.ops[0].title: Should not be empty."],
+    "changeset-dangling-new.json": [
+        "$.ops[1].item: new:2 isn't created in this changeset: a new item needs its create op."
+    ],
+    "changeset-reserved-op.json": [
+        "$.ops[0].op: setStatus is reserved for a later version: changeset@1.0 doesn't accept it."
+    ],
+    "changeset-unknown-op.json": [
+        "$.ops[0].op: Unknown op \"delete\": the ops are create, setTitle, setBody, setParent, addBlocker, removeBlocker."
+    ],
+    "dangling-blocker.json": [
+        "$.items[1].blockedBy[1]: Item \"B\"'s blocker \"Q\" isn't an item in the file. Every reference must resolve: a producer includes everything an included item points at."
+    ],
+    "dangling-parent.json": [
+        "$.items[0].parent: Item \"A\"'s parent \"Z\" isn't an item in the file. Every reference must resolve: a producer includes everything an included item points at."
+    ],
+    "duplicate-id.json": ["$.items[2].id: Duplicate item id \"A\": $.items[0].id has it too."],
+    "missing-as-of.json": ["$.source.asOf: Required, but missing."],
+    "not-issue-graph.json": [
+        "$.schema: Not an Issue Graph document: `schema` should be issue-graph/input@1.0 or issue-graph/changeset@1.0."
+    ],
+    "not-json.json": ["$: Not JSON:"],
+    "option-outside-field.json": ["$.items[0].fields.pri: Item \"A\": field \"Priority\" has no option \"urgent\"."],
+    "other-major.json": [
+        "$.schema: This is issue-graph/input@2.0; this version of Issue Graph reads issue-graph/input major version 1 only."
+    ],
+    "parent-loop.json": ["$.items[0].parent: The parent chain loops: \"A\" → \"C\" → \"B\" → \"A\"."],
+    "unknown-key.json": [
+        "$.items[0].priority: Unknown key: this object takes only its own keys. Put extras under `ext`, in a namespace."
+    ],
+    "unknown-status.json": ["$.items[0].status: Item \"A\"'s status \"doing\" isn't one of meta.statuses."],
+    "wrong-field-kind.json": [
+        "$.items[0].fields.size: Item \"A\": field \"Size\" is a number field, so its value should be a number."
+    ]
+}

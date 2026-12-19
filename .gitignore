@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# The snapshots a producer writes, and anything else local (.claude/rules/stack.md)
+.data/

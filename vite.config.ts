@@ -1,0 +1,49 @@
+// Vite serves the page, and the local input file at /data/input.json, in `npm run dev` and in
+// `npm run serve` (a build plus `vite preview`). The file is read on every request, so a new
+// snapshot shows on reload, and it never goes into the build.
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import type { Connect, Plugin } from "vite";
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+/** Where the page asks for the input (src/page/load.ts), and where the file is. */
+const INPUT_URL = "/data/input.json";
+const INPUT_FILE = fileURLToPath(new URL(".data/input.json", import.meta.url));
+
+const serveInput: Connect.NextHandleFunction = (req, res, next) => {
+    if (req.url?.split("?")[0] !== INPUT_URL) {
+        next();
+        return;
+    }
+    readFile(INPUT_FILE)
+        .then((bytes) => {
+            res.setHeader("Content-Type", "application/json");
+            res.setHeader("Cache-Control", "no-store");
+            res.end(bytes);
+        })
+        .catch(() => {
+            res.statusCode = 404;
+            res.end();
+        });
+};
+
+function localInput(): Plugin {
+    return {
+        name: "issue-graph-local-input",
+        configureServer(server) {
+            server.middlewares.use(serveInput);
+        },
+        configurePreviewServer(server) {
+            server.middlewares.use(serveInput);
+        },
+    };
+}
+
+export default defineConfig({
+    root: "src/page",
+    build: { outDir: "../../dist", emptyOutDir: true },
+    plugins: [react(), localInput()],
+    server: { host: "127.0.0.1", port: 5180, strictPort: false },
+    preview: { host: "127.0.0.1", port: 5181, strictPort: false },
+});

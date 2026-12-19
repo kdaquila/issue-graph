@@ -1,0 +1,14 @@
+{
+    "schema": "issue-graph/changeset@1.0",
+    "id": "c1",
+    "source": {},
+    "base": {
+        "asOf": "2026-12-01T12:00:00Z"
+    },
+    "ops": [
+        {
+            "op": "delete",
+            "item": "A"
+        }
+    ]
+}

@@ -1,0 +1,536 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema",
+    "source",
+    "meta",
+    "items"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^issue-graph/input@1\\.(0|[1-9][0-9]*)$"
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "asOf"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The tracker, such as `github`."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The project within it, such as `owner/repo`."
+        },
+        "url": {
+          "type": "string"
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "producer": {
+          "type": "string",
+          "description": "What wrote the file, with its version."
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "maxDepth": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxChildren": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxLinks": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false,
+          "description": "The source's own limits, as facts the producer reports: nesting depth, children per item, links per item."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Where the items come from, and when they were read."
+    },
+    "profile": {
+      "type": "object",
+      "properties": {
+        "maxDepth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "A convention: flag anything nested deeper."
+        },
+        "sortField": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the single-select field whose option order sorts lists."
+        },
+        "newItemBody": {
+          "type": "string",
+          "description": "The body a new item starts from."
+        }
+      },
+      "additionalProperties": false,
+      "description": "This project's optional conventions."
+    },
+    "meta": {
+      "type": "object",
+      "required": [
+        "statuses"
+      ],
+      "properties": {
+        "statuses": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "category"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "category": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "open"
+                  },
+                  {
+                    "type": "string",
+                    "const": "active"
+                  },
+                  {
+                    "type": "string",
+                    "const": "closed"
+                  }
+                ],
+                "description": "open: not started; active: being worked on; closed: done, or won't be."
+              },
+              "startable": {
+                "type": "boolean",
+                "description": "false: its items aren't ready to be worked on yet."
+              },
+              "color": {
+                "type": "string"
+              },
+              "ext": {
+                "type": "object",
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*$": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+              }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 1
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "color": {
+                "type": "string"
+              },
+              "ext": {
+                "type": "object",
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*$": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "kind"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "single"
+                  },
+                  {
+                    "type": "string",
+                    "const": "multi"
+                  },
+                  {
+                    "type": "string",
+                    "const": "date"
+                  },
+                  {
+                    "type": "string",
+                    "const": "number"
+                  },
+                  {
+                    "type": "string",
+                    "const": "text"
+                  }
+                ]
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "description": "For single and multi fields only, in their defined order."
+              },
+              "ext": {
+                "type": "object",
+                "patternProperties": {
+                  "^[a-z][a-z0-9-]*$": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                },
+                "additionalProperties": false,
+                "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+              }
+            },
+            "additionalProperties": false,
+            "description": "A field items carry values of. Options belong to single and multi fields, in their defined order."
+          }
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "color": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dueOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "closed": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "status",
+          "parent",
+          "blockedBy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "key": {
+            "type": "string",
+            "description": "How people refer to it, such as `#312` or `PROJ-12`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rank": {
+            "type": "number",
+            "description": "Its place among its parent's children."
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "fields": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true
+                  }
+                ],
+                "description": "single: an option's id; multi: option ids; date: a date such as 2026-12-19; number: a number; text: a string."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Values by field id."
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "assignees": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "milestone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ext": {
+            "type": "object",
+            "patternProperties": {
+              "^[a-z][a-z0-9-]*$": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true
+              }
+            },
+            "additionalProperties": false,
+            "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "ext": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+    }
+  },
+  "additionalProperties": false,
+  "description": "issue-graph/input@1: the issues Issue Graph reads, and the metadata that gives them meaning."
+}

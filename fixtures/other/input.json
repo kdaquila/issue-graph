@@ -1,0 +1,161 @@
+{
+    "schema": "issue-graph/input@1.0",
+    "source": {
+        "kind": "synthetic",
+        "name": "PLAT",
+        "asOf": "2026-12-01T12:00:00Z",
+        "producer": "written by hand"
+    },
+    "meta": {
+        "statuses": [
+            { "id": "10000", "name": "To Do", "category": "open" },
+            { "id": "10001", "name": "In Progress", "category": "active" },
+            { "id": "10002", "name": "Done", "category": "closed" },
+            { "id": "10003", "name": "Won't Do", "category": "closed" }
+        ],
+        "types": [
+            { "id": "initiative", "name": "Initiative" },
+            { "id": "epic", "name": "Epic" },
+            { "id": "story", "name": "Story" },
+            { "id": "task", "name": "Task" },
+            { "id": "subtask", "name": "Sub-task" }
+        ],
+        "labels": [
+            { "id": "backend", "name": "backend" },
+            { "id": "ux", "name": "ux" }
+        ],
+        "people": [
+            { "id": "u-ada", "name": "Ada" },
+            { "id": "u-grace", "name": "Grace" }
+        ],
+        "milestones": [{ "id": "m-q1", "name": "Q1", "dueOn": "2027-03-31" }]
+    },
+    "items": [
+        {
+            "id": "PLAT-1",
+            "key": "PLAT-1",
+            "title": "Self-service onboarding",
+            "status": "10001",
+            "type": "initiative",
+            "parent": null,
+            "blockedBy": []
+        },
+        {
+            "id": "PLAT-2",
+            "key": "PLAT-2",
+            "title": "Sign-up flow",
+            "status": "10001",
+            "type": "epic",
+            "parent": "PLAT-1",
+            "blockedBy": []
+        },
+        {
+            "id": "PLAT-3",
+            "key": "PLAT-3",
+            "title": "Account settings",
+            "status": "10000",
+            "type": "epic",
+            "parent": "PLAT-1",
+            "blockedBy": ["PLAT-2"]
+        },
+        {
+            "id": "PLAT-4",
+            "key": "PLAT-4",
+            "title": "Email verification",
+            "status": "10001",
+            "type": "story",
+            "parent": "PLAT-2",
+            "blockedBy": [],
+            "labels": ["backend"],
+            "milestone": "m-q1"
+        },
+        {
+            "id": "PLAT-5",
+            "key": "PLAT-5",
+            "title": "Password rules",
+            "status": "10002",
+            "type": "story",
+            "parent": "PLAT-2",
+            "blockedBy": [],
+            "closedAt": "2026-11-20T09:00:00Z"
+        },
+        {
+            "id": "PLAT-6",
+            "key": "PLAT-6",
+            "title": "Send the verification email",
+            "status": "10001",
+            "type": "task",
+            "parent": "PLAT-4",
+            "blockedBy": [],
+            "assignees": ["u-ada"]
+        },
+        {
+            "id": "PLAT-7",
+            "key": "PLAT-7",
+            "title": "Verify the link",
+            "status": "10000",
+            "type": "task",
+            "parent": "PLAT-4",
+            "blockedBy": ["PLAT-6"],
+            "assignees": ["u-grace"]
+        },
+        {
+            "id": "PLAT-8",
+            "key": "PLAT-8",
+            "title": "Template the email",
+            "status": "10002",
+            "type": "subtask",
+            "parent": "PLAT-6",
+            "blockedBy": [],
+            "labels": ["ux"]
+        },
+        {
+            "id": "PLAT-9",
+            "key": "PLAT-9",
+            "title": "Queue the sends",
+            "status": "10001",
+            "type": "subtask",
+            "parent": "PLAT-6",
+            "blockedBy": ["PLAT-8"],
+            "author": "u-ada"
+        },
+        {
+            "id": "PLAT-10",
+            "key": "PLAT-10",
+            "title": "Change the email address",
+            "status": "10000",
+            "type": "story",
+            "parent": "PLAT-3",
+            "blockedBy": ["PLAT-7"]
+        },
+        {
+            "id": "PLAT-11",
+            "key": "PLAT-11",
+            "title": "Delete the account",
+            "status": "10003",
+            "type": "story",
+            "parent": "PLAT-3",
+            "blockedBy": [],
+            "closedAt": "2026-11-28T15:30:00Z"
+        },
+        {
+            "id": "PLAT-12",
+            "key": "PLAT-12",
+            "title": "Billing",
+            "status": "10000",
+            "type": "initiative",
+            "parent": null,
+            "blockedBy": ["PLAT-1"]
+        },
+        {
+            "id": "PLAT-13",
+            "key": "PLAT-13",
+            "title": "Invoices",
+            "status": "10000",
+            "type": "story",
+            "parent": "PLAT-12",
+            "blockedBy": [],
+            "ext": { "acme-tracker": { "storyPoints": 5 } }
+        }
+    ]
+}

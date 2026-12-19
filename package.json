@@ -1,0 +1,41 @@
+{
+    "name": "issue-graph",
+    "private": true,
+    "version": "0.1.0",
+    "description": "Issue Graph: reads issues in its own input format, shows their graph, and writes edits out as a changeset. See CLAUDE.md.",
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": ">=24.15.0"
+    },
+    "scripts": {
+        "dev": "vite",
+        "serve": "vite build && vite preview",
+        "build": "vite build",
+        "issue-graph": "node src/cli/main.ts",
+        "schema": "node schema/generate.ts",
+        "schema:check": "node schema/generate.ts --check",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "lint": "oxlint --deny-warnings",
+        "typecheck": "tsc --noEmit",
+        "test": "vitest run",
+        "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run schema:check && npm run build"
+    },
+    "dependencies": {
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "typebox": "1.4.8"
+    },
+    "devDependencies": {
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.1",
+        "oxlint": "1.95.0",
+        "prettier": "3.10.2",
+        "typescript": "7.0.2",
+        "vite": "8.4.1",
+        "vitest": "5.1.2"
+    }
+}

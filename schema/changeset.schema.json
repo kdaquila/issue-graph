@@ -1,0 +1,534 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "schema",
+    "id",
+    "source",
+    "base",
+    "ops"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^issue-graph/changeset@1\\.(0|[1-9][0-9]*)$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "This changeset's own id, such as a UUID."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The source the edits were made against, as the input named it."
+    },
+    "base": {
+      "type": "object",
+      "required": [
+        "asOf"
+      ],
+      "properties": {
+        "asOf": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The snapshot the edits were made against."
+    },
+    "ops": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "ref",
+              "title",
+              "body"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "create"
+              },
+              "ref": {
+                "type": "string",
+                "pattern": "^new:[1-9][0-9]*$",
+                "description": "A new item, such as `new:1`."
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Make a new item. Its parent and links are their own ops, naming its ref."
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "title",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setTitle"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "title"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "body",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setBody"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1
+              },
+              "body": {
+                "type": "string"
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "parent",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setParent"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An item's id, or a new item's `new:n`."
+              },
+              "parent": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "An item's id, or a new item's `new:n`."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "parent"
+                ],
+                "properties": {
+                  "parent": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "blocker",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "addBlocker"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An item's id, or a new item's `new:n`."
+              },
+              "blocker": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An item's id, or a new item's `new:n`."
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "blockedBy"
+                ],
+                "properties": {
+                  "blockedBy": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "blocker",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "removeBlocker"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1
+              },
+              "blocker": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "blockedBy"
+                ],
+                "properties": {
+                  "blockedBy": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "status",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setStatus"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An item's id, or a new item's `new:n`."
+              },
+              "status": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Reserved: not accepted in changeset@1.0."
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "field",
+              "value",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setField"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An item's id, or a new item's `new:n`."
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Reserved: not accepted in changeset@1.0."
+          }
+        ]
+      }
+    },
+    "ext": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": false,
+      "description": "Extras outside the core, each under a lower-case namespace such as `github`."
+    }
+  },
+  "additionalProperties": false,
+  "description": "issue-graph/changeset@1: edits made in Issue Graph, as the net change per item, for an agent to carry out."
+}

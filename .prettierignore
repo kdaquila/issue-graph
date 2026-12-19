@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.data/
+# Generated: by `npm run schema` and fixtures/ogp/convert.ts
+schema/*.schema.json
+fixtures/ogp/input.json
+# Deliberately not JSON: a broken fixture
+fixtures/broken/not-json.json

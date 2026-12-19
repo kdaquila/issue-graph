@@ -1,0 +1,23 @@
+{
+    // One project for everything: the core and the CLI run under Node, which strips types itself
+    // (so only erasable syntax, and imports name the .ts file); the page is bundled by Vite.
+    "compilerOptions": {
+        "target": "es2024",
+        "lib": ["es2024", "dom", "dom.iterable"],
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "types": ["node"],
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "exactOptionalPropertyTypes": true,
+        "noFallthroughCasesInSwitch": true,
+        "erasableSyntaxOnly": true,
+        "verbatimModuleSyntax": true,
+        "allowImportingTsExtensions": true,
+        "resolveJsonModule": true,
+        "noEmit": true,
+        "skipLibCheck": true
+    },
+    "include": ["schema", "src", "tests", "fixtures", "vite.config.ts", "vitest.config.ts"]
+}

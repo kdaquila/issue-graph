@@ -1,0 +1,21 @@
+:root {
+    font-family: system-ui, sans-serif;
+    color-scheme: light dark;
+}
+main {
+    max-width: 48rem;
+    margin: 2rem auto;
+    padding: 0 1rem;
+}
+dl {
+    display: grid;
+    grid-template-columns: max-content auto;
+    gap: 0.25rem 1rem;
+}
+dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+pre {
+    white-space: pre-wrap;
+}
