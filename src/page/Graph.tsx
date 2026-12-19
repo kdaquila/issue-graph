@@ -416,7 +416,7 @@ function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null })
 export const READABLE_ZOOM = 0.5;
 const MARGIN = 24;
 /** Room on the left for the zoom controls, so they don't sit on the first cards. */
-const LEFT = 72;
+const LEFT = 112;
 
 /**
  * The view a load or a reset opens on: the whole graph if it fits at a readable zoom, centred;
