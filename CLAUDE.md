@@ -18,6 +18,10 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 
 Each rule has a `paths:` frontmatter, so it loads only when its files are touched. A decision goes in the rule that holds its topic, with its source in the rule's _Why and sources_; how to use the app is the plugin's skill, [skills/issue-graph/SKILL.md](skills/issue-graph/SKILL.md).
 
+## Issues
+
+Work is tracked in this repository's GitHub issues, one per step, each with a spec in the template's sections (Goal, Approach, Acceptance checks, Open questions, Out of scope: [.github/ISSUE_TEMPLATE/step.yml](.github/ISSUE_TEMPLATE/step.yml)). The statuses (Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate), the types (Task, Bug, Feature) and the fields (Priority, Start date, Target date) are the owner's account-wide ones, shared with kdaquila/open-grand-piano. A PR says `Closes #n`.
+
 ## The gate
 
 `npm run check`: Prettier, oxlint, `tsc --noEmit`, `vitest run`, a check that the generated schemas match their source, and `vite build`. It's offline, and must pass before a change is handed over.

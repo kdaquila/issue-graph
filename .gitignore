@@ -2,6 +2,7 @@ node_modules/
 dist/
 # The snapshots a producer writes, and anything else local (.claude/rules/stack.md)
 .data/
-
+# Claude Code's worktrees
+.claude/worktrees/
 # Session plans and a project snapshot, when the app is run from its own clone (src/plan/)
 .issue-graph/
