@@ -156,6 +156,15 @@
             "parent": "PLAT-12",
             "blockedBy": [],
             "ext": { "acme-tracker": { "storyPoints": 5 } }
+        },
+        {
+            "id": "PLAT-14",
+            "key": "PLAT-14",
+            "title": "Welcome tour",
+            "status": "10000",
+            "type": "story",
+            "parent": "PLAT-1",
+            "blockedBy": []
         }
     ]
 }

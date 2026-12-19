@@ -1,0 +1,9 @@
+{
+    "schema": "issue-graph/input@1.0",
+    "source": { "asOf": "2026-12-19T00:00:00Z" },
+    "meta": { "statuses": [{ "id": "open", "name": "Open", "category": "open" }] },
+    "items": [
+        { "id": "A", "title": "Waits on B", "status": "open", "parent": null, "blockedBy": ["B"] },
+        { "id": "B", "title": "Waits on A", "status": "open", "parent": null, "blockedBy": ["A"] }
+    ]
+}

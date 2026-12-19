@@ -11,9 +11,9 @@ describe("the placeholder page's data", () => {
         const loaded = readInput(other);
         if (loaded.state !== "ready") throw new Error(loaded.state);
         expect(counts(loaded.input)).toEqual({
-            items: 13,
-            byCategory: { open: 5, active: 5, closed: 3 },
-            withParent: 11,
+            items: 14,
+            byCategory: { open: 6, active: 5, closed: 3 },
+            withParent: 12,
             links: 5,
             meta: { statuses: 4, types: 5, fields: 0, labels: 2, people: 2, milestones: 1 },
         });
