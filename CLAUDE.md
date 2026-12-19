@@ -6,6 +6,7 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 
 - [.claude/rules/stack.md](.claude/rules/stack.md): the folder's layout, the stack and its pins, the local server, and the gate.
 - [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
+- [.claude/rules/github-recipe.md](.claude/rules/github-recipe.md): the GitHub fetch script, and the contracts in `docs/`: [producing an input](docs/producing-input.md) and [applying a changeset](docs/applying-changesets.md).
 
 ## The gate
 
@@ -16,4 +17,5 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 - `npm install`, once.
 - `npm run serve`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). The page reads `.data/input.json` (git-ignored), which a producer writes.
 - `npm run issue-graph -- validate <file>`: checks an input or a changeset, offline; prints its summary, or each problem as `$.path: sentence`.
+- `npm run fetch:github -- [options]`: reads a GitHub repository's issues through the user's `gh`, read-only, into `.data/input.json`; prints counts only. Its options are in [docs/producing-input.md](docs/producing-input.md).
 - `npm run schema`: regenerates `schema/*.schema.json` after a change to their TypeBox sources.

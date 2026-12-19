@@ -1,0 +1,27 @@
+---
+paths:
+    - "recipes/**"
+    - "docs/**"
+    - "tests/github-fetch.test.ts"
+    - "tests/github/**"
+---
+
+# The GitHub recipe and the producer's and agent's contracts
+
+`recipes/github/fetch.ts` is a generic producer: any GitHub repository's issues to an `input@1`, through the user's own `gh`. [docs/producing-input.md](../../docs/producing-input.md) and [docs/applying-changesets.md](../../docs/applying-changesets.md) are the contracts for producers and for the agent that carries out a changeset; they say how to use the recipe, so this rule holds only what to keep when changing it.
+
+- **Read-only, through `gh` alone.** Queries only (the tests refuse a `mutation`), sent as `gh api graphql --input -`; no token handled, no other HTTP. The app itself stays free of GitHub code: only `recipes/` and `docs/` name GitHub.
+- **It names no repository, status or field.** This repository's options (`--not-startable Draft --max-depth 3 --sort-field Priority --new-item-body …`) live in the root `/issue-graph` skill, never in the script.
+- **Ids are readable and stable:** an issue's number (`owner/name#n` in another repository), slugs of names for statuses, types, fields and options (made unique within their list), logins for people, names for labels, numbers for milestones. GitHub's node ids go in `ext.github` (`nodeId` on items; `id` on statuses, types and fields) for the write-back.
+- **A missing status is inferred, never invented:** from the issue's open or closed state and close reason, the first matching status that isn't marked not-startable; marked `ext.github.statusInferred` and counted in the summary. Without native statuses, Open and Closed.
+- **Whole or nothing:** every connection is paged or capped at GitHub's own limit, and an issue with more than one read takes stops the run (`Failed`); the input is validated with the app's own validator and written only if valid.
+- **Issues elsewhere** that an issue points at (parent, blockers, sub-issues) are fetched by node id until the set is closed; their labels and milestone are left out (another repository's), and one `gh` can't read is dropped from the references and counted.
+- **Prints counts only,** never a title or a body (the tests check it); progress on stderr.
+- **Tests run on a fake `gh`** answering named queries from `tests/github/recording.json` (real responses, trimmed, edited for the cases the live issues lack, as the test file's header says). The gate stays offline; the live run is a manual check before a PR that changes the queries.
+
+## Why and sources
+
+- The recipe, its options, the status categories and the contracts: #354, sections 4, 10 and 11, and the spec of #358 (the owner, 2026-12-19).
+- GitHub's GraphQL shapes (`planningStatuses` with `category { key state stateReason }`, the five `IssueFields` and `IssueFieldValue` kinds, options with `color` and `priority`) were introspected read-only on 2026-12-19. The limits (8 levels, 100 sub-issues, 50 links) are the root rule [workstreams.md](../../../.claude/rules/workstreams.md)'s sources.
+- Settled while building (#358, 2026-12-19, the agent's calls): readable slug ids as the `ogp` fixture has them, over GitHub's node ids as the core ids (a changeset reads by eye; the node ids are kept in `ext`); inferring a missing status, over a synthetic "No status" status (the graph's states stay the repository's own); stopping on a truncated list, over paging every nested connection (GitHub's caps make it near impossible); an in-process fake `gh` (a function the script takes), over a fake executable on `PATH` (portable across Windows and Unix, no shim).
+- Measured on 2026-12-19 on this repository: 308 issues (270 open, 38 closed, matching `gh issue list`), 1.1 MB, about 16 s.
