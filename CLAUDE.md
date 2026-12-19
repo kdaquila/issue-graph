@@ -1,0 +1,19 @@
+# Issue Graph: notes for AI agents
+
+A general-purpose, local web app: it reads issues in its own input format (`issue-graph/input@1`), shows their graph, and writes edits out as a changeset (`issue-graph/changeset@1`) for an agent to carry out. It knows no tracker's API and handles no tokens. It lives here until it moves into its own repository (#365). Designed in #354; built under #355.
+
+## Read first
+
+- [.claude/rules/stack.md](.claude/rules/stack.md): the folder's layout, the stack and its pins, the local server, and the gate.
+- [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
+
+## The gate
+
+`npm run check`, from `issue-graph/`: Prettier, oxlint, `tsc --noEmit`, `vitest run`, a check that the generated schemas match their source, and `vite build`. It's offline. `uv run piano check`, from the repository's root, checks the links and `paths:` of this folder's rules.
+
+## Commands
+
+- `npm install`, once.
+- `npm run serve`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). The page reads `.data/input.json` (git-ignored), which a producer writes.
+- `npm run issue-graph -- validate <file>`: checks an input or a changeset, offline; prints its summary, or each problem as `$.path: sentence`.
+- `npm run schema`: regenerates `schema/*.schema.json` after a change to their TypeBox sources.
