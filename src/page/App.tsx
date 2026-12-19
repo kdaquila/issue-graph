@@ -1,77 +1,261 @@
-// The placeholder page: loads the local input and shows its counts. The graph comes in #359.
-import { useEffect, useState } from "react";
-import { formatProblem } from "../core/problems.ts";
-import { counts } from "./counts.ts";
-import { loadInput, type Loaded } from "./load.ts";
+/// <reference types="vite/client" />
+// The page: loads the input (the local server's, or a file picked, dropped or pasted), then shows
+// the header, the toolbar, the graph and the panel; a refused input shows its problems instead.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import type { StoreApi } from "zustand";
+import { formatProblem, type Problem } from "../core/problems.ts";
+import { age } from "./describe.ts";
+import { workerEngine } from "./engine.ts";
+import { Graph } from "./Graph.tsx";
+import type { LayoutEngine } from "./layout.ts";
+import { loadInput, readInput } from "./load.ts";
+import { Panel } from "./Panel.tsx";
+import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
+import { Toolbar } from "./Toolbar.tsx";
 
-export function App() {
-    const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
-    useEffect(() => {
-        loadInput().then(setLoaded, (e: unknown) =>
-            setLoaded({ state: "refused", problems: [{ path: "$", message: `Couldn't load: ${String(e)}` }] }),
-        );
-    }, []);
+export interface AppProps {
+    /** The layout engine: a Web Worker unless a test passes its own. */
+    engine?: LayoutEngine;
+    /** The store: a fresh one unless a test passes its own. */
+    store?: StoreApi<GraphState>;
+    /** How the server's input is fetched (tests pass their own). */
+    fetcher?: typeof fetch;
+    /** The clock, for the data's age (tests pass their own). */
+    now?: () => number;
+}
 
+export function App({ engine, store, fetcher, now = Date.now }: AppProps) {
+    const graphStore = useMemo(() => store ?? createGraphStore(), [store]);
+    const layout = useMemo(() => engine ?? workerEngine(), [engine]);
     return (
-        <main>
+        <GraphStoreContext.Provider value={graphStore}>
+            <Page engine={layout} fetcher={fetcher ?? fetch} now={now} />
+        </GraphStoreContext.Provider>
+    );
+}
+
+function Page({ engine, fetcher, now }: { engine: LayoutEngine; fetcher: typeof fetch; now: () => number }) {
+    const loaded = useGraph((s) => s.loaded);
+    const setLoaded = useGraph((s) => s.setLoaded);
+    const select = useGraph((s) => s.select);
+    const [dragging, setDragging] = useState(false);
+
+    useEffect(() => {
+        loadInput(fetcher).then(
+            (l) => setLoaded(l, { kind: "server" }),
+            (e: unknown) =>
+                setLoaded(
+                    { state: "refused", problems: [{ path: "$", message: `Couldn't load: ${String(e)}` }] },
+                    { kind: "server" },
+                ),
+        );
+    }, [fetcher, setLoaded]);
+
+    // Escape clears the selection (an open list or dialog takes it first, and stops it there).
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") select(null);
+        };
+        addEventListener("keydown", onKey);
+        return () => removeEventListener("keydown", onKey);
+    }, [select]);
+
+    const loadText = (text: string, origin: Origin) => setLoaded(readInput(text), origin);
+    return (
+        <div
+            className="page"
+            data-dragging={dragging ? "" : undefined}
+            onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) {
+                    e.preventDefault();
+                    setDragging(true);
+                }
+            }}
+            onDragLeave={(e) => {
+                if (e.currentTarget === e.target) setDragging(false);
+            }}
+            onDrop={(e) => {
+                const file = e.dataTransfer.files[0];
+                setDragging(false);
+                if (file === undefined) return;
+                e.preventDefault();
+                void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
+            }}
+        >
+            <Header now={now} onText={loadText} />
+            <Body loaded={loaded} engine={engine} />
+        </div>
+    );
+}
+
+function Header({ now, onText }: { now: () => number; onText: (text: string, origin: Origin) => void }) {
+    const input = useGraph((s) => s.input);
+    const origin = useGraph((s) => s.origin);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const [pasting, setPasting] = useState(false);
+    const a = input === null ? null : age(input.source.asOf, now());
+    const from = origin.kind === "server" ? "the local server" : origin.kind === "file" ? origin.name : "pasted text";
+    return (
+        <header className="top">
             <h1>Issue Graph</h1>
-            <Body loaded={loaded} />
+            {input === null ? null : (
+                <p className="source">
+                    <strong>{input.source.name ?? input.source.kind ?? "Input"}</strong>, from {from}, as of{" "}
+                    <time dateTime={input.source.asOf} title={input.source.asOf}>
+                        {a?.text}
+                    </time>
+                    {a?.stale === true ? (
+                        <span className="stale" role="note">
+                            {" "}
+                            ⚠ more than a day old: fetch a fresh snapshot
+                        </span>
+                    ) : null}
+                </p>
+            )}
+            <div className="load">
+                <button type="button" onClick={() => fileRef.current?.click()}>
+                    Open file…
+                </button>
+                <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    aria-label="Open an input file"
+                    onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file !== undefined)
+                            void file.text().then((t) => onText(t, { kind: "file", name: file.name }));
+                    }}
+                />
+                <button type="button" onClick={() => setPasting(true)}>
+                    Paste…
+                </button>
+            </div>
+            {pasting ? (
+                <PasteDialog
+                    onClose={() => setPasting(false)}
+                    onLoad={(t) => {
+                        setPasting(false);
+                        onText(t, { kind: "paste" });
+                    }}
+                />
+            ) : null}
+        </header>
+    );
+}
+
+function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: string) => void }) {
+    const [text, setText] = useState("");
+    const ref = useRef<HTMLDialogElement>(null);
+    useEffect(() => {
+        const d = ref.current;
+        if (d === null || d.open) return;
+        if (typeof d.showModal === "function") d.showModal();
+        else d.setAttribute("open", ""); // where dialogs aren't modal (jsdom)
+    }, []);
+    return (
+        <dialog
+            ref={ref}
+            className="paste"
+            aria-labelledby="paste-title"
+            onCancel={(e) => {
+                e.preventDefault();
+                onClose();
+            }}
+            onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                    e.stopPropagation();
+                    e.nativeEvent.stopImmediatePropagation();
+                    onClose();
+                }
+            }}
+        >
+            <h2 id="paste-title">Paste an input</h2>
+            <textarea
+                aria-label="The input's JSON"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                rows={12}
+                placeholder='{"schema": "issue-graph/input@1.0", …}'
+            />
+            <p className="actions">
+                <button type="button" onClick={onClose}>
+                    Cancel
+                </button>
+                <button type="button" disabled={text.trim() === ""} onClick={() => onLoad(text)}>
+                    Load
+                </button>
+            </p>
+        </dialog>
+    );
+}
+
+function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: LayoutEngine }) {
+    switch (loaded.state) {
+        case "loading":
+            return <Message>Loading…</Message>;
+        case "missing":
+            return (
+                <Message>
+                    There's no <code>.data/input.json</code> on the server yet. A producer writes it there (an{" "}
+                    <code>issue-graph/input@1</code> document); then reload. Or open, drop or paste a file.
+                </Message>
+            );
+        case "refused":
+            return <Problems problems={loaded.problems} />;
+        case "ready":
+            return (
+                <>
+                    <Toolbar />
+                    <main className="main">
+                        <Graph engine={engine} />
+                        <Panel />
+                    </main>
+                </>
+            );
+    }
+}
+
+function Message({ children }: { children: ReactNode }) {
+    return (
+        <main className="message">
+            <p>{children}</p>
         </main>
     );
 }
 
-function Body({ loaded }: { loaded: Loaded }) {
-    switch (loaded.state) {
-        case "loading":
-            return <p>Loading…</p>;
-        case "missing":
-            return (
-                <p>
-                    There's no <code>.data/input.json</code> yet. A producer writes it there (an{" "}
-                    <code>issue-graph/input@1</code> document); then reload.
-                </p>
-            );
-        case "refused":
-            return (
-                <section aria-labelledby="problems">
-                    <h2 id="problems">
-                        The input was refused: {loaded.problems.length} problem{loaded.problems.length === 1 ? "" : "s"}
-                    </h2>
-                    <pre>{loaded.problems.map(formatProblem).join("\n")}</pre>
-                </section>
-            );
-        case "ready": {
-            const { input } = loaded;
-            const c = counts(input);
-            return (
-                <section aria-labelledby="counts">
-                    <h2 id="counts">{input.source.name ?? "Input"}</h2>
-                    <p>
-                        As of <time dateTime={input.source.asOf}>{input.source.asOf}</time>
-                        {input.source.producer === undefined ? "" : `, by ${input.source.producer}`}.
-                    </p>
-                    <dl>
-                        <dt>Items</dt>
-                        <dd data-count="items">{c.items}</dd>
-                        <dt>Open, active, closed</dt>
-                        <dd data-count="categories">
-                            {c.byCategory.open}, {c.byCategory.active}, {c.byCategory.closed}
-                        </dd>
-                        <dt>Items with a parent</dt>
-                        <dd>{c.withParent}</dd>
-                        <dt>Blocked-by links</dt>
-                        <dd>{c.links}</dd>
-                        <dt>Statuses, types, fields</dt>
-                        <dd>
-                            {c.meta.statuses}, {c.meta.types}, {c.meta.fields}
-                        </dd>
-                        <dt>Labels, people, milestones</dt>
-                        <dd>
-                            {c.meta.labels}, {c.meta.people}, {c.meta.milestones}
-                        </dd>
-                    </dl>
-                </section>
-            );
-        }
-    }
+/** A refused input: each problem with its JSON path, and a button to copy them all. */
+export function Problems({ problems }: { problems: readonly Problem[] }) {
+    const text = problems.map(formatProblem).join("\n");
+    const [copied, setCopied] = useState(false);
+    return (
+        <main className="message">
+            <section aria-labelledby="problems">
+                <h2 id="problems">
+                    The input was refused: {problems.length} problem{problems.length === 1 ? "" : "s"}
+                </h2>
+                <ul className="problems">
+                    {problems.map((p, i) => (
+                        <li key={i}>
+                            <code>{p.path}</code> {p.message}
+                        </li>
+                    ))}
+                </ul>
+                <button
+                    type="button"
+                    onClick={() =>
+                        void navigator.clipboard?.writeText(text).then(
+                            () => setCopied(true),
+                            () => setCopied(false),
+                        )
+                    }
+                >
+                    Copy the problems
+                </button>
+                {copied ? <span role="status"> Copied.</span> : null}
+            </section>
+        </main>
+    );
 }

@@ -1,21 +1,681 @@
+/* The page's look: the lanes page's palette and state colours (#349), in light and dark. */
 :root {
-    font-family: system-ui, sans-serif;
     color-scheme: light dark;
+    --bg: light-dark(#e8e5de, #151412);
+    --panel: light-dark(#f7f5f0, #201e1b);
+    --ink: light-dark(#1b1a17, #ece8df);
+    --mut: light-dark(#6a665d, #9d978b);
+    --rule: light-dark(#c9c3b6, #3b3833);
+    --acc: light-dark(#c8481c, #f2784a);
+    --bad: light-dark(#b3261e, #ff6b62);
+    --box: light-dark(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.035));
+    --wait-bg: light-dark(#e2c77e, #a88d45);
+    --wait-fg: light-dark(#1b1a17, #151412);
+    --ready-bg: var(--acc);
+    --ready-fg: light-dark(#fff, #151412);
+    --prog-bg: light-dark(#2f5f8a, #7fb0dc);
+    --prog-fg: light-dark(#fff, #151412);
+    --draft-bg: light-dark(#d6d1c6, #3b3833);
+    --draft-fg: light-dark(#4f4b44, #b5afa3);
+    --done-bg: var(--ink);
+    --done-fg: var(--bg);
+    font:
+        15px/1.45 system-ui,
+        "Segoe UI",
+        Roboto,
+        sans-serif;
 }
-main {
-    max-width: 48rem;
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+}
+button,
+select,
+input,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+button,
+select {
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 4px 12px;
+    min-height: 36px;
+    cursor: pointer;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+    outline: 3px solid var(--acc);
+    outline-offset: 2px;
+}
+a {
+    color: inherit;
+}
+code {
+    font-size: 0.92em;
+}
+.muted {
+    color: var(--mut);
+}
+
+/* The states (style the chips, the bars, the item chips and the minimap). */
+.s-ready {
+    --sb: var(--ready-bg);
+    --sf: var(--ready-fg);
+}
+.s-inProgress {
+    --sb: var(--prog-bg);
+    --sf: var(--prog-fg);
+}
+.s-waiting {
+    --sb: var(--wait-bg);
+    --sf: var(--wait-fg);
+}
+.s-notReady {
+    --sb: var(--draft-bg);
+    --sf: var(--draft-fg);
+}
+.s-done {
+    --sb: var(--done-bg);
+    --sf: var(--done-fg);
+}
+.chip {
+    display: inline-block;
+    background: var(--sb);
+    color: var(--sf);
+    border-radius: 999px;
+    padding: 0 8px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
+}
+.tag {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 12px;
+    margin-left: 6px;
+}
+
+/* The frame: header, toolbar, then the graph with the panel. */
+.page {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+.page[data-dragging] {
+    outline: 4px dashed var(--acc);
+    outline-offset: -4px;
+}
+.top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 16px;
+    padding: 10px max(2vw, 16px) 8px;
+}
+.top h1 {
+    font-size: 20px;
+    margin: 0;
+}
+.source {
+    margin: 0;
+    color: var(--mut);
+    font-size: 14px;
+}
+.source strong {
+    color: var(--ink);
+}
+.stale {
+    color: var(--bad);
+    font-weight: 600;
+}
+.load {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px max(2vw, 16px);
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+}
+.toolbar label {
+    font-size: 14px;
+    color: var(--mut);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.toolbar input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+}
+.toolbar .hl.paused select {
+    border-style: dashed;
+    color: var(--mut);
+}
+.toolbar-slot {
+    display: contents;
+}
+.search {
+    position: relative;
+}
+.search input {
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 36px;
+    width: 240px;
+    font-size: 16px;
+}
+.search-list {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    top: calc(100% + 4px);
+    width: min(480px, 90vw);
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    max-height: min(360px, 60vh);
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--ink);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+}
+.search-list li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    min-height: 40px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.search-list li .ti {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.search-list li.act {
+    background: color-mix(in srgb, var(--acc) 16%, var(--panel));
+    outline: 2px solid var(--acc);
+    outline-offset: -2px;
+}
+.search-list li.none {
+    cursor: default;
+    color: var(--mut);
+}
+.key {
+    font-weight: 700;
+}
+.main {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+.message {
+    max-width: 52rem;
     margin: 2rem auto;
     padding: 0 1rem;
 }
-dl {
-    display: grid;
-    grid-template-columns: max-content auto;
-    gap: 0.25rem 1rem;
+.problems code {
+    font-weight: 600;
 }
-dd {
+
+/* The graph. */
+.graph {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+}
+.graph .react-flow {
+    --xy-background-color: var(--bg);
+    --xy-minimap-background-color: var(--panel);
+    --xy-controls-button-background-color: var(--panel);
+    --xy-controls-button-color: var(--ink);
+    --xy-controls-button-border-color: var(--rule);
+    background: var(--bg);
+}
+.graph-status {
+    position: absolute;
+    left: 16px;
+    top: 12px;
     margin: 0;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: 13px;
+    z-index: 5;
+}
+.graph-status.bad {
+    background: var(--bad);
+}
+.react-flow__handle {
+    opacity: 0;
+    pointer-events: none;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+}
+.react-flow__node {
+    cursor: default;
+}
+
+.card {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    transition: opacity 0.15s;
+}
+.card-main,
+.box-main {
+    all: unset;
+    box-sizing: border-box;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px 6px;
+    flex: 1;
+    min-height: 0;
+    border-radius: 8px;
+}
+.card-main:focus-visible,
+.box-main:focus-visible {
+    outline: 3px solid var(--acc);
+    outline-offset: 2px;
+}
+.card .hd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    padding-right: 28px;
+}
+.card .count {
+    color: var(--mut);
+    font-size: 12px;
+}
+.card .ti,
+.box .ti {
+    font-size: 13.5px;
+    line-height: 1.3;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+.card.s-notReady .ti {
+    color: var(--mut);
+}
+.card.s-done {
+    opacity: 0.6;
+}
+.toggle {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    min-height: 0;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 1;
+    z-index: 1;
+}
+.leafbar {
+    display: flex;
+    height: 6px;
+    margin: 0 10px 8px;
+    border-radius: 3px;
+    overflow: hidden;
+    gap: 1px;
+}
+.leafbar span {
+    background: var(--sb);
+    min-width: 3px;
+}
+.card .leafbar {
+    flex: none;
+}
+.box {
+    width: 100%;
+    height: 100%;
+    background: var(--box);
+    border: 1.5px solid var(--rule);
+    border-radius: 12px;
+}
+.box-hd {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 4px 8px;
+}
+.box-hd .toggle {
+    position: static;
+    flex: none;
+}
+.box-main {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 6px;
+    overflow: hidden;
+    min-width: 0;
+}
+.box-main .ti {
+    -webkit-line-clamp: 1;
+    font-weight: 600;
+}
+.box-hd .leafbar {
+    margin: 0 4px 0 auto;
+    width: 40px;
+    flex: none;
+}
+
+/* Marks: the trace (accent upstream, ink downstream), highlights, faded. */
+.card.m-selected {
+    outline: 4px solid var(--acc);
+    outline-offset: 3px;
+}
+.card.m-up {
+    outline: 3px solid var(--acc);
+    outline-offset: 1px;
+}
+.card.m-down {
+    outline: 3px solid var(--ink);
+    outline-offset: 1px;
+}
+.card.m-lit {
+    outline: 3px solid var(--acc);
+    outline-offset: 1px;
+}
+.card.m-faded {
+    opacity: 0.28;
+}
+.box.m-selected {
+    border: 3px solid var(--acc);
+}
+.box.m-up {
+    border: 2.5px solid var(--acc);
+}
+.box.m-down {
+    border: 2.5px solid var(--ink);
+}
+.box.m-lit {
+    border: 2.5px solid var(--acc);
+}
+
+/* Links: solid within a parent, dashed across parents, faint when met. */
+.link .link-line {
+    fill: none;
+    stroke: var(--mut);
+    stroke-width: 1.5;
+}
+.link .link-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12;
+}
+.link.crossing .link-line {
+    stroke-dasharray: 6 4;
+}
+.link.met .link-line {
+    opacity: 0.45;
+}
+.link.m-up .link-line {
+    stroke: var(--acc);
+    stroke-width: 2.5;
+}
+.link.m-down .link-line {
+    stroke: var(--ink);
+    stroke-width: 2.5;
+}
+.link.m-faded .link-line {
+    opacity: 0.18;
+}
+.link:hover .link-line {
+    stroke: var(--acc);
+    stroke-width: 3;
+}
+.markers {
+    position: absolute;
+}
+.arrow path {
+    fill: var(--mut);
+}
+.arrow.m-up path {
+    fill: var(--acc);
+}
+.arrow.m-down path {
+    fill: var(--ink);
+}
+.arrow.m-faded path {
+    fill: color-mix(in srgb, var(--mut) 30%, transparent);
+}
+.link-count {
+    position: absolute;
+    pointer-events: all;
+    background: var(--panel);
+    border: 1px solid var(--mut);
+    border-radius: 999px;
+    padding: 0 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 16px;
+}
+.link-count.m-up {
+    border-color: var(--acc);
+    color: var(--acc);
+}
+.link-count.m-faded {
+    opacity: 0.3;
+}
+.react-flow__minimap .mini {
+    fill: var(--sb);
+}
+.react-flow__minimap .mini-box {
+    fill: none;
+    stroke: var(--mut);
+    stroke-width: 4;
+}
+
+/* The panel: floating at the right from 900px, docked below the graph under it. */
+.panel {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    z-index: 10;
+    width: min(400px, calc(100vw - 32px));
+    max-height: calc(100% - 32px);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.panel-hd {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px 8px 14px;
+    border-bottom: 1px solid var(--rule);
+}
+.panel:not([data-open]) .panel-hd {
+    border-bottom: 0;
+}
+.panel-hd h2 {
+    flex: 1;
+    font-size: 15px;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.icon {
+    min-width: 36px;
+    padding: 0;
+}
+.panel-body {
+    overflow: auto;
+    padding: 4px 14px 14px;
+}
+.psec h3 {
+    font-size: 13px;
+    color: var(--mut);
+    font-weight: 500;
+    margin: 14px 0 4px;
+}
+.psec .n {
     font-variant-numeric: tabular-nums;
 }
-pre {
-    white-space: pre-wrap;
+.none {
+    margin: 0;
+    color: var(--mut);
+    font-size: 14px;
+}
+.chips,
+.lines {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.lines li {
+    font-size: 14px;
+    padding: 2px 0;
+    border-bottom: 1px dotted var(--rule);
+}
+.ichip {
+    border: 0;
+    background: var(--sb);
+    color: var(--sf);
+    border-radius: 6px;
+    padding: 1px 8px;
+    min-height: 28px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ichip-title {
+    font-weight: 400;
+}
+.state-line,
+.under {
+    margin: 10px 0 4px;
+    font-size: 14px;
+}
+.state-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 10px 0 0;
+}
+dl.fields {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 12px;
+    margin: 8px 0 0;
+    font-size: 14px;
+}
+dl.fields > div {
+    display: contents;
+}
+dl.fields dt {
+    color: var(--mut);
+}
+dl.fields dd {
+    margin: 0;
+}
+.check .lvl {
+    font-weight: 700;
+    text-transform: capitalize;
+}
+.check.error .lvl {
+    color: var(--bad);
+}
+dialog.paste {
+    width: min(720px, 92vw);
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--ink);
+    border-radius: 10px;
+}
+dialog.paste textarea {
+    width: 100%;
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+    background: var(--bg);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+}
+dialog.paste .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+@media (max-width: 899.98px) {
+    .page {
+        height: auto;
+        min-height: 100vh;
+    }
+    .main {
+        flex-direction: column;
+    }
+    .graph {
+        height: 70vh;
+        flex: none;
+    }
+    .panel {
+        position: static;
+        width: auto;
+        max-height: none;
+        margin: 12px;
+        box-shadow: none;
+    }
+}
+.react-flow__controls-button {
+    min-height: 0;
+    padding: 4px;
+    border-radius: 0;
 }

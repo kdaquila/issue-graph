@@ -1,0 +1,132 @@
+// The view as an ELK graph, and ELK's answer as positions: one compound, layered, left-to-right
+// layout, each open box laid out with what's in it (INCLUDE_CHILDREN), a fixed seed and the file's
+// order, so the same view always gives the same picture (.claude/rules/page.md; #354, section 9).
+// Pure: the ELK instance is passed in (a Web Worker on the page, elk.bundled in the tests).
+import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api.js";
+import type { View } from "./view.ts";
+
+/** A card's size, in the graph's units (CSS pixels at zoom 1). */
+export const CARD = { width: 248, height: 92 } as const;
+/** The room a box keeps round what's in it: its header on top. */
+export const BOX_PADDING = { top: 52, left: 20, bottom: 20, right: 20 } as const;
+
+const SHARED: LayoutOptions = {
+    "elk.algorithm": "layered",
+    "elk.direction": "RIGHT",
+    "elk.edgeRouting": "ORTHOGONAL",
+    "elk.randomSeed": "1",
+    "elk.spacing.nodeNode": "24",
+    "elk.layered.spacing.nodeNodeBetweenLayers": "56",
+    "elk.spacing.edgeNode": "16",
+    "elk.spacing.edgeEdge": "10",
+    "elk.layered.spacing.edgeNodeBetweenLayers": "16",
+    "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
+};
+
+const ROOT: LayoutOptions = {
+    ...SHARED,
+    "elk.hierarchyHandling": "INCLUDE_CHILDREN",
+    "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+    "elk.json.edgeCoords": "ROOT",
+    "elk.spacing.componentComponent": "40",
+    "elk.aspectRatio": "1.8",
+};
+
+const BOX: LayoutOptions = {
+    ...SHARED,
+    "elk.padding": `[top=${BOX_PADDING.top},left=${BOX_PADDING.left},bottom=${BOX_PADDING.bottom},right=${BOX_PADDING.right}]`,
+};
+
+/** The view as an ELK graph; each edge is placed in the innermost box holding both its ends. */
+export function toElk(view: View): ElkNode {
+    const root: ElkNode = { id: "root", layoutOptions: ROOT, children: [], edges: [] };
+    const elk = new Map<string, ElkNode>([["root", root]]);
+    for (const n of view.nodes) {
+        const node: ElkNode =
+            n.kind === "box"
+                ? { id: n.id, layoutOptions: BOX, children: [], edges: [] }
+                : { id: n.id, width: CARD.width, height: CARD.height };
+        elk.set(n.id, node);
+        elk.get(n.parent ?? "root")?.children?.push(node);
+    }
+    const chain = (id: string): string[] => {
+        const up: string[] = [];
+        for (let p = view.byId.get(id)?.parent ?? null; p !== null; p = view.byId.get(p)?.parent ?? null) up.push(p);
+        return up;
+    };
+    for (const e of view.edges) {
+        const above = new Set(chain(e.source));
+        const holder = chain(e.target).find((p) => above.has(p)) ?? "root";
+        const edge: ElkExtendedEdge = { id: e.id, sources: [e.source], targets: [e.target] };
+        elk.get(holder)?.edges?.push(edge);
+    }
+    return root;
+}
+
+export interface Box {
+    /** Relative to the box it's in (or the graph, at the top level), as React Flow wants a child's. */
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+export interface Point {
+    readonly x: number;
+    readonly y: number;
+}
+
+export interface Layout {
+    readonly nodes: ReadonlyMap<string, Box>;
+    /** Each edge's route, in the graph's coordinates. */
+    readonly edges: ReadonlyMap<string, readonly Point[]>;
+    readonly width: number;
+    readonly height: number;
+}
+
+/** ELK's answer as positions and routes. */
+export function fromElk(result: ElkNode): Layout {
+    const nodes = new Map<string, Box>();
+    const edges = new Map<string, Point[]>();
+    const walk = (node: ElkNode): void => {
+        for (const c of node.children ?? []) {
+            nodes.set(c.id, {
+                x: c.x ?? 0,
+                y: c.y ?? 0,
+                width: c.width ?? CARD.width,
+                height: c.height ?? CARD.height,
+            });
+            walk(c);
+        }
+        for (const e of node.edges ?? []) {
+            const points: Point[] = [];
+            for (const s of (e as ElkExtendedEdge).sections ?? []) {
+                points.push(s.startPoint, ...(s.bendPoints ?? []), s.endPoint);
+            }
+            edges.set(
+                e.id,
+                points.map(({ x, y }) => ({ x, y })),
+            );
+        }
+    };
+    walk(result);
+    return { nodes, edges, width: result.width ?? 0, height: result.height ?? 0 };
+}
+
+/** Where a node sits in the graph's coordinates: its own place plus its boxes'. */
+export function absolute(layout: Layout, view: View, id: string): Box | undefined {
+    const own = layout.nodes.get(id);
+    if (own === undefined) return undefined;
+    let { x, y } = own;
+    for (let p = view.byId.get(id)?.parent ?? null; p !== null; p = view.byId.get(p)?.parent ?? null) {
+        const box = layout.nodes.get(p);
+        if (box !== undefined) {
+            x += box.x;
+            y += box.y;
+        }
+    }
+    return { x, y, width: own.width, height: own.height };
+}
+
+/** Anything that lays an ELK graph out: the page's worker, or ELK itself in the tests. */
+export type LayoutEngine = (graph: ElkNode) => Promise<ElkNode>;

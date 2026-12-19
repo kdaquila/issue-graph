@@ -1,0 +1,194 @@
+// The page's state, in one zustand store: the loaded input, what's open, the selection, the
+// highlight and the panel. Components read it through useGraph(selector); later steps add their own
+// slices here (filters, #360; edits, #361) rather than keep state of their own (.claude/rules/page.md).
+import { createContext, useContext } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
+import type { Input } from "../../schema/input.ts";
+import { analyse, type Analysis } from "../core/analyse.ts";
+import { ancestors } from "../core/model.ts";
+import type { Loaded } from "./load.ts";
+import type { Highlight } from "./trace.ts";
+import { openable } from "./view.ts";
+
+/** Where the input came from: the local server, a file picked or dropped, or pasted text. */
+export type Origin = { kind: "server" } | { kind: "file"; name: string } | { kind: "paste" };
+
+/** A request to bring a node into view: the latest wins (`seq` tells two of the same apart). */
+export interface Focus {
+    readonly id: string | null;
+    readonly seq: number;
+    /** Fit the whole graph rather than centre one node. */
+    readonly fit: boolean;
+}
+
+export interface GraphState {
+    readonly loaded: Loaded;
+    readonly origin: Origin;
+    /** The input on screen, once one is loaded. */
+    readonly input: Input | null;
+    readonly analysis: Analysis | null;
+    readonly expanded: ReadonlySet<string>;
+    readonly showDone: boolean;
+    readonly selected: string | null;
+    readonly highlight: Highlight;
+    readonly focus: Focus;
+    /** Whether the panel is open (it collapses to its title bar). */
+    readonly panelOpen: boolean;
+
+    setLoaded(loaded: Loaded, origin: Origin): void;
+    toggle(id: string): void;
+    expandAll(): void;
+    collapseAll(): void;
+    resetView(): void;
+    setShowDone(on: boolean): void;
+    select(id: string | null): void;
+    /** Opens the item's ancestors, selects it and brings it into view. */
+    jump(id: string): void;
+    setHighlight(h: Highlight): void;
+    setPanelOpen(open: boolean): void;
+}
+
+/** What's remembered per source, in the browser's localStorage. */
+interface Saved {
+    expanded: string[];
+    showDone: boolean;
+}
+
+const VIEW_KEY = "issue-graph:view:1:";
+
+/** The localStorage key for a source's view: its kind and name, so every snapshot of it shares one. */
+export function viewKey(input: Input): string {
+    return `${VIEW_KEY}${input.source.kind}:${input.source.name ?? ""}`;
+}
+
+function readSaved(storage: Storage | undefined, input: Input): Saved | null {
+    try {
+        const raw = storage?.getItem(viewKey(input));
+        if (raw === null || raw === undefined) return null;
+        const v = JSON.parse(raw) as Partial<Saved>;
+        return {
+            expanded: Array.isArray(v.expanded) ? v.expanded.filter((x) => typeof x === "string") : [],
+            showDone: v.showDone === true,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function writeSaved(storage: Storage | undefined, input: Input, saved: Saved): void {
+    try {
+        storage?.setItem(viewKey(input), JSON.stringify(saved));
+    } catch {
+        // A full or refused store only loses the memory of what was open.
+    }
+}
+
+function defaultStorage(): Storage | undefined {
+    try {
+        return globalThis.localStorage;
+    } catch {
+        return undefined;
+    }
+}
+
+export function createGraphStore(storage: Storage | undefined = defaultStorage()): StoreApi<GraphState> {
+    return createStore<GraphState>()((set, get) => {
+        let seq = 0;
+        const focus = (id: string | null, fit = false): Focus => ({ id, seq: ++seq, fit });
+        const save = () => {
+            const { input, expanded, showDone } = get();
+            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone });
+        };
+        return {
+            loaded: { state: "loading" },
+            origin: { kind: "server" },
+            input: null,
+            analysis: null,
+            expanded: new Set(),
+            showDone: false,
+            selected: null,
+            highlight: "none",
+            focus: { id: null, seq: 0, fit: true },
+            panelOpen: true,
+
+            setLoaded(loaded, origin) {
+                if (loaded.state !== "ready") {
+                    set({ loaded, origin, input: null, analysis: null, selected: null });
+                    return;
+                }
+                const input = loaded.input;
+                const analysis = analyse(input);
+                const saved = readSaved(storage, input);
+                const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
+                set({
+                    loaded,
+                    origin,
+                    input,
+                    analysis,
+                    expanded: known(saved?.expanded ?? []),
+                    showDone: saved?.showDone ?? false,
+                    selected: null,
+                    focus: focus(null, true),
+                });
+            },
+            toggle(id) {
+                const expanded = new Set(get().expanded);
+                if (expanded.has(id)) expanded.delete(id);
+                else expanded.add(id);
+                set({ expanded, focus: focus(id) });
+                save();
+            },
+            expandAll() {
+                const { analysis, showDone } = get();
+                if (analysis === null) return;
+                set({ expanded: openable(analysis.model, showDone), focus: focus(null, true) });
+                save();
+            },
+            collapseAll() {
+                set({ expanded: new Set(), focus: focus(null, true) });
+                save();
+            },
+            resetView() {
+                set({
+                    expanded: new Set(),
+                    showDone: false,
+                    selected: null,
+                    highlight: "none",
+                    focus: focus(null, true),
+                });
+                save();
+            },
+            setShowDone(on) {
+                set({ showDone: on });
+                save();
+            },
+            select(id) {
+                set({ selected: id });
+            },
+            jump(id) {
+                const { analysis, showDone } = get();
+                if (analysis === null || !analysis.model.items.has(id)) return;
+                const expanded = new Set(get().expanded);
+                for (const a of ancestors(analysis.model, id)) expanded.add(a);
+                const closed = analysis.model.status.get(id)?.category === "closed";
+                set({ expanded, selected: id, showDone: showDone || closed, focus: focus(id), panelOpen: true });
+                save();
+            },
+            setHighlight(highlight) {
+                set({ highlight });
+            },
+            setPanelOpen(panelOpen) {
+                set({ panelOpen });
+            },
+        };
+    });
+}
+
+export const GraphStoreContext = createContext<StoreApi<GraphState> | null>(null);
+
+/** Reads the page's store, as React state. */
+export function useGraph<T>(selector: (s: GraphState) => T): T {
+    const store = useContext(GraphStoreContext);
+    if (store === null) throw new Error("useGraph needs a GraphStoreContext provider.");
+    return useStore(store, selector);
+}

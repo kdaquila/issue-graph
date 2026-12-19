@@ -42,7 +42,8 @@ function localInput(): Plugin {
 
 export default defineConfig({
     root: "src/page",
-    build: { outDir: "../../dist", emptyOutDir: true },
+    // Served from this machine only, so a chunk's size costs no download: ELK alone is 1.5 MB.
+    build: { outDir: "../../dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
     plugins: [react(), localInput()],
     server: { host: "127.0.0.1", port: 5180, strictPort: false },
     preview: { host: "127.0.0.1", port: 5181, strictPort: false },
