@@ -139,6 +139,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     focus: focus(null, true),
                     ...restoreFilters(storage, analysis.model),
                 });
+                // Picks that were dropped stay dropped, so the note is said once.
+                if (get().filterNote !== null) saveF();
             },
             toggle(id) {
                 const expanded = new Set(get().expanded);

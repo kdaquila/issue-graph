@@ -265,6 +265,14 @@ describe("the filters", () => {
             within(document.querySelector<HTMLElement>('[data-facet="field:cf-team"]')!).getByText("Growth"),
         ).toBeTruthy();
         expect(screen.getByText(/1 saved filter pick no longer exists/)).toBeTruthy();
+
+        // Said once: the next load of the same snapshot has nothing to drop.
+        cleanup();
+        render(
+            createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(JSON.stringify(next)) }),
+        );
+        await waitFor(() => card("PLAT-12"));
+        expect(screen.queryByText(/saved filter pick/)).toBeNull();
     });
 
     it("clear themselves, with a note, to show an item they hide that's jumped to", async () => {
