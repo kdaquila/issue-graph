@@ -1,6 +1,7 @@
 // The graph: the view laid out by ELK, drawn by React Flow. Cards and boxes are React Flow nodes
 // (a box's children carry its `parentId`); links are drawn along ELK's routes. Laying out runs in
 // the engine (a Web Worker on the page); the last picture stays up until the next one is ready.
+import Alert from "@mui/material/Alert";
 import {
     Background,
     Controls,
@@ -10,19 +11,22 @@ import {
     Position,
     ReactFlow,
     ReactFlowProvider,
+    useConnectionStore,
     useReactFlow,
     useViewportStore,
+    type Connection,
     type Edge,
     type EdgeProps,
     type Node,
     type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { stateLabel } from "../core/states.ts";
 import { ChangeChip, LeafBar, StateChip, stateClass } from "./chips.tsx";
+import { editsInside, linkRefusal } from "./edits.ts";
 import { absolute, fromElk, toElk, type Layout, type LayoutEngine, type Point } from "./layout.ts";
 import { useGraph } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
@@ -58,6 +62,10 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const highlight = useGraph((s) => s.highlight);
     const select = useGraph((s) => s.select);
     const changes = useGraph((s) => s.marks);
+    const link = useGraph((s) => s.link);
+    // A link held by a drag, or started by a click on a handle (React Flow's click-to-connect).
+    const connecting = useConnectionStore((c) => c.connection.inProgress || c.connectionClickStartHandle !== null);
+    const [notice, setNotice] = useState<string | null>(null);
 
     const view = useMemo(
         () =>
@@ -106,9 +114,22 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [laid, m],
     );
 
+    // Drag to link (#376): from a card's right handle (the blocker) to another's left (what it
+    // blocks). A self-link or one already there is refused while held; a cycle when dropped.
+    const valid = useCallback(
+        (c: Connection | Edge) => analysis !== null && linkRefusal(analysis.model, c.source, c.target) === null,
+        [analysis],
+    );
+    const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
+    useEffect(() => {
+        if (notice === null) return;
+        const t = setTimeout(() => setNotice(null), 6000);
+        return () => clearTimeout(t);
+    }, [notice]);
+
     if (analysis === null) return null;
     return (
-        <div className="graph" data-pending={pending ? "" : undefined}>
+        <div className="graph" data-pending={pending ? "" : undefined} data-connecting={connecting ? "" : undefined}>
             <ReactFlow<CardNode | BoxNode, LinkEdge>
                 nodes={nodes}
                 edges={edges}
@@ -117,7 +138,10 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 minZoom={0.05}
                 maxZoom={2}
                 nodesDraggable={false}
-                nodesConnectable={false}
+                nodesConnectable
+                isValidConnection={valid}
+                onConnect={connect}
+                connectionRadius={32}
                 nodesFocusable={false}
                 edgesFocusable={false}
                 elementsSelectable={false}
@@ -136,6 +160,17 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 <p className="graph-status" role="status">
                     Laying out…
                 </p>
+            ) : null}
+            {notice !== null ? (
+                <Alert
+                    severity="error"
+                    variant="filled"
+                    className="notice"
+                    closeText="Dismiss"
+                    onClose={() => setNotice(null)}
+                >
+                    {notice}
+                </Alert>
             ) : null}
             {error !== null ? (
                 <p className="graph-status bad" role="alert">
@@ -178,6 +213,7 @@ function toNodes(
             draggable: false,
             selectable: false,
             focusable: false,
+            connectable: n.kind === "card",
             ...(n.parent === null ? {} : { parentId: n.parent }),
             ...(n.kind === "box" ? { zIndex: 0 } : {}),
         };
@@ -210,13 +246,20 @@ function Card({ id, data }: NodeProps<CardNode>) {
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
+    const pending = useGraph((s) => s.marks);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
     const state = analysis.states.get(id);
+    const inside = editsInside(analysis.model, pending, id);
     return (
         <div className={`card ${stateClass(state)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
-            <Handle type="target" position={Position.Left} isConnectable={false} />
+            <Handle
+                type="target"
+                position={Position.Left}
+                title={`Drop a link here: ${key} waits on it`}
+                aria-label={`Link into ${key}`}
+            />
             {data.children > 0 ? (
                 <button
                     type="button"
@@ -247,11 +290,24 @@ function Card({ id, data }: NodeProps<CardNode>) {
                         <span className="count">{data.children} inside</span>
                     ) : null}
                     <ChangeChip id={id} />
+                    {inside > 0 ? (
+                        <span
+                            className="chip change inside"
+                            title={`${inside} ${inside === 1 ? "item" : "items"} inside with pending edits`}
+                        >
+                            {inside} edited
+                        </span>
+                    ) : null}
                 </span>
                 <span className="ti">{item?.title}</span>
             </button>
             {data.children > 0 ? <LeafBar id={id} /> : null}
-            <Handle type="source" position={Position.Right} isConnectable={false} />
+            <Handle
+                type="source"
+                position={Position.Right}
+                title={`Drag to another card: ${key} blocks it`}
+                aria-label={`Link from ${key}`}
+            />
         </div>
     );
 }

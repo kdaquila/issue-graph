@@ -10,8 +10,11 @@ import { validateChangeset, validateInput } from "../src/core/validate.ts";
 import {
     changeMarks,
     clearEdits,
+    editsInside,
     fold,
     judge,
+    linkRefusal,
+    newErrors,
     nextRef,
     opKey,
     toChangeset,
@@ -270,5 +273,50 @@ describe("the verdict that gates export", () => {
         expect(v.errors).toEqual([]);
         expect(v.warnings.map((w) => w.message).join("\n")).toMatch(/older snapshot/);
         expect(v.warnings.map((w) => w.message).join("\n")).toMatch(/changed since/);
+    });
+});
+
+describe("drag to link (#376)", () => {
+    const model = analyse(base).model;
+
+    it("refuses a self-link and a link already there, and passes a new one", () => {
+        expect(linkRefusal(model, "PLAT-13", "PLAT-13")).toMatch(/can't block itself/);
+        expect(linkRefusal(model, "PLAT-1", "PLAT-12")).toMatch(/PLAT-1 already blocks PLAT-12/);
+        expect(linkRefusal(model, "PLAT-14", "PLAT-13")).toBeNull();
+        expect(linkRefusal(model, "PLAT-99", "PLAT-13")).not.toBeNull();
+    });
+
+    it("finds the errors a link brings in, not those already there", () => {
+        const clean = verdict([]);
+        const cycle = verdict(run({ kind: "addBlocker", item: "PLAT-1", blocker: "PLAT-13" }));
+        const brought = newErrors(clean, cycle);
+        expect(brought.map((e) => e.message).join("\n")).toMatch(/wait on each other/);
+        expect(newErrors(cycle, cycle)).toEqual([]);
+        expect(newErrors(clean, verdict(run({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" })))).toEqual([]);
+        // An error already there whose op moved (a fold dropped an op before it) isn't new.
+        const dangling = { path: "$.ops[1].item", message: '"X" isn\'t an item in the snapshot.' };
+        expect(
+            newErrors(
+                { errors: [dangling], warnings: [] },
+                { errors: [{ ...dangling, path: "$.ops[0].item" }], warnings: [] },
+            ),
+        ).toEqual([]);
+        expect(
+            newErrors({ errors: [dangling], warnings: [] }, { errors: [dangling, dangling], warnings: [] }),
+        ).toHaveLength(1);
+    });
+
+    it("counts the pending edits under a parent, at any depth", () => {
+        const edits = run(
+            { kind: "setTitle", item: "PLAT-10", title: "Deeper" },
+            { kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" },
+        );
+        const marks = changeMarks(edits);
+        // PLAT-10 is under PLAT-3, under PLAT-1; PLAT-13 is under PLAT-12.
+        expect(editsInside(model, marks, "PLAT-1")).toBe(1);
+        expect(editsInside(model, marks, "PLAT-3")).toBe(1);
+        expect(editsInside(model, marks, "PLAT-12")).toBe(1);
+        expect(editsInside(model, marks, "PLAT-10")).toBe(0);
+        expect(editsInside(model, changeMarks([]), "PLAT-1")).toBe(0);
     });
 });

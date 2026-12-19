@@ -303,6 +303,40 @@ code {
     padding: 4px;
     border-radius: 0;
 }
+/* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
+   on hover; every card's left one shows while a link is held, in the ready colour, larger, where the drop would be taken. */
+.card .react-flow__handle.connectable {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--prog-bg);
+    transition: opacity 0.1s;
+}
+.card .react-flow__handle.source.connectable {
+    cursor: crosshair;
+    pointer-events: all;
+}
+.react-flow__node:hover .card .react-flow__handle.source.connectable,
+.card .react-flow__handle.connectingfrom {
+    opacity: 1;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectable {
+    opacity: 0.6;
+    pointer-events: all;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectingto {
+    opacity: 1;
+}
+.graph[data-connecting] .card .react-flow__handle.target.connectingto.valid {
+    background: var(--ready-bg);
+    transform: translate(-50%, -50%) scale(1.4);
+}
+.react-flow__connectionline path {
+    stroke: var(--prog-bg);
+    stroke-width: 2.5;
+    stroke-dasharray: 3 3;
+}
 
 .card {
     position: relative;
@@ -344,6 +378,14 @@ code {
 .card .count {
     color: var(--mut);
     font-size: 12px;
+}
+/* One line: a card with a count and two chips (#376's "n edited") clips rather than wraps. */
+.card .hd {
+    overflow: hidden;
+}
+.card .hd > * {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 .card .ti,
 .box .ti {
@@ -796,4 +838,13 @@ ol.ops li > .MuiButton-root {
         margin: 12px;
         box-shadow: none;
     }
+}
+/* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */
+.graph > .notice {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(640px, 90%);
+    z-index: 5;
 }

@@ -6,7 +6,7 @@ import { CHANGESET_MAJOR, CHANGESET_MINOR, type Changeset, type Op } from "../..
 import type { Input, Item } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import type { Check } from "../core/checks.ts";
-import { label } from "../core/model.ts";
+import { label, type Model } from "../core/model.ts";
 import { jsonPath, type Problem } from "../core/problems.ts";
 import { validateChangeset } from "../core/validate.ts";
 import type { Applied } from "../core/apply.ts";
@@ -340,4 +340,49 @@ export function changeMarks(edits: readonly Edit[]): Marks {
         if (op.op === "removeBlocker") removed.push({ blocker: op.blocker, item: op.item });
     }
     return { items, added, removed };
+}
+
+/**
+ * Why a link from `blocker` to `item` can't be added, judged on the input on screen (`model`), or
+ * null if it can: a self-link, or one already there. Cheap, so a drag checks it while it's held
+ * (#376); what the link would bring in (a cycle) is judged when it's dropped (the slice's `link`, with `newErrors`).
+ */
+export function linkRefusal(model: Model, blocker: string, item: string): string | null {
+    if (blocker === item) return `${label(model, item)} can't block itself.`;
+    if (!model.items.has(blocker) || !model.items.has(item)) return "Link two items on the graph.";
+    if (model.items.get(item)?.blockedBy.includes(blocker) === true) {
+        return `${label(model, blocker)} already blocks ${label(model, item)}.`;
+    }
+    return null;
+}
+
+/**
+ * The errors an edit list brings in over another's: the new verdict's errors that the old one
+ * didn't have, matched by message, each as many times as it occurs. Not by path: an op's path holds
+ * its index, which shifts when a fold drops an earlier op. A drag-made link that brings one in (a
+ * cycle, an ancestor or descendant link) is refused (#376).
+ */
+export function newErrors(before: Verdict, after: Verdict): Problem[] {
+    const had = new Map<string, number>();
+    for (const p of before.errors) had.set(p.message, (had.get(p.message) ?? 0) + 1);
+    return after.errors.filter((p) => {
+        const n = had.get(p.message) ?? 0;
+        if (n > 0) had.set(p.message, n - 1);
+        return n === 0;
+    });
+}
+
+/**
+ * How many items under `id` (its descendants on screen, at any depth) carry a pending edit, so a
+ * closed card can say that edits sit inside it (#376).
+ */
+export function editsInside(model: Model, marks: Marks, id: string): number {
+    if (marks.items.size === 0) return 0;
+    let n = 0;
+    const stack = [...(model.children.get(id) ?? [])];
+    for (let c = stack.pop(); c !== undefined; c = stack.pop()) {
+        if (marks.items.has(c)) n++;
+        stack.push(...(model.children.get(c) ?? []));
+    }
+    return n;
 }
