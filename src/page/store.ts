@@ -5,11 +5,13 @@ import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
-import { ancestors } from "../core/model.ts";
+import { ancestors, label } from "../core/model.ts";
 import { createEditSlice, loadEdits, type EditState } from "./edit-slice.ts";
+import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterState } from "./filter-store.ts";
+import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import type { Highlight } from "./trace.ts";
-import { openable } from "./view.ts";
+import { openable, shownItems } from "./view.ts";
 
 /** Where the input came from: the local server, a file picked or dropped, or pasted text. */
 export type Origin = { kind: "server" } | { kind: "file"; name: string } | { kind: "paste" };
@@ -22,7 +24,8 @@ export interface Focus {
     readonly fit: boolean;
 }
 
-export interface GraphState extends EditState {
+/** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
+export interface GraphState extends FilterState, EditState {
     readonly loaded: Loaded;
     readonly origin: Origin;
     /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
@@ -100,6 +103,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             const { input, expanded, showDone } = get();
             if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone });
         };
+        const saveF = () => {
+            const { input, filters } = get();
+            if (input !== null) saveFilters(storage, input, filters);
+        };
         return {
             ...createEditSlice(set, get, storage),
             loaded: { state: "loading" },
@@ -112,10 +119,19 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             highlight: "none",
             focus: { id: null, seq: 0, fit: true },
             panelOpen: true,
+            ...NO_FILTER_STATE,
 
             setLoaded(loaded, origin) {
                 if (loaded.state !== "ready") {
-                    set({ loaded, origin, input: null, analysis: null, base: null, selected: null });
+                    set({
+                        loaded,
+                        origin,
+                        input: null,
+                        analysis: null,
+                        base: null,
+                        selected: null,
+                        ...NO_FILTER_STATE,
+                    });
                     return;
                 }
                 const edits = loadEdits(storage, loaded.input);
@@ -130,7 +146,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: saved?.showDone ?? false,
                     selected: null,
                     focus: focus(null, true),
+                    ...restoreFilters(storage, analysis.model),
                 });
+                // Picks that were dropped stay dropped, so the note is said once.
+                if (get().filterNote !== null) saveF();
             },
             toggle(id) {
                 const expanded = new Set(get().expanded);
@@ -140,9 +159,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             expandAll() {
-                const { analysis, showDone } = get();
+                const { analysis } = get();
                 if (analysis === null) return;
-                set({ expanded: openable(analysis.model, showDone), focus: focus(null, true) });
+                const { matches, showDone } = filterView(get());
+                set({ expanded: openable(analysis.model, showDone, matches), focus: focus(null, true) });
                 save();
             },
             collapseAll() {
@@ -156,8 +176,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     selected: null,
                     highlight: "none",
                     focus: focus(null, true),
+                    ...NO_FILTER_STATE,
                 });
                 save();
+                saveF();
             },
             setShowDone(on) {
                 set({ showDone: on });
@@ -172,21 +194,59 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const expanded = new Set(get().expanded);
                 for (const a of ancestors(analysis.model, id)) expanded.add(a);
                 const closed = analysis.model.status.get(id)?.category === "closed";
+                const done = showDone || closed;
+                // An item the filters hide is shown by clearing them, with a note saying so.
+                const { matches, showDone: shownDone } = filterView({ ...get(), showDone: done });
+                const hidden = matches !== null && !shownItems(analysis.model, shownDone, matches).has(id);
                 set({
                     expanded,
                     selected: id,
-                    showDone: showDone || closed,
+                    showDone: done,
                     focus: focus(id),
                     panelOpen: true,
                     panelTab: "item",
+                    ...(hidden
+                        ? { filters: NO_FILTERS, filterNote: `Filters cleared to show ${label(analysis.model, id)}.` }
+                        : {}),
                 });
                 save();
+                if (hidden) saveF();
             },
             setHighlight(highlight) {
                 set({ highlight });
             },
             setPanelOpen(panelOpen) {
                 set({ panelOpen });
+            },
+
+            setPicks(facet, ids) {
+                const picks = { ...get().filters.picks };
+                if (ids.length === 0) delete picks[facet];
+                else picks[facet] = [...ids];
+                set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, true) });
+                saveF();
+            },
+            setUnder(id) {
+                const { analysis } = get();
+                if (analysis === null) return;
+                if (id === null) {
+                    set({ filters: { ...get().filters, under: null }, filterNote: null, focus: focus(null, true) });
+                } else {
+                    if (!analysis.model.items.has(id)) return;
+                    const expanded = new Set(get().expanded);
+                    for (const a of ancestors(analysis.model, id)) expanded.add(a);
+                    expanded.add(id);
+                    set({ filters: { ...get().filters, under: id }, filterNote: null, expanded, focus: focus(id) });
+                    save();
+                }
+                saveF();
+            },
+            clearFilters() {
+                set({ filters: NO_FILTERS, filterNote: null, focus: focus(null, true) });
+                saveF();
+            },
+            dismissFilterNote() {
+                set({ filterNote: null });
             },
         };
     });

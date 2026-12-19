@@ -11,9 +11,12 @@ import { App } from "../src/page/App.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
 import { createGraphStore } from "../src/page/store.ts";
+import { otherWithFields } from "./helpers.ts";
 
 // jsdom gives this file a URL that isn't a path, so read from the folder the tests run in.
 const other = readFileSync(resolve("fixtures/other/input.json"), "utf8");
+const ogp = readFileSync(resolve("fixtures/ogp/input.json"), "utf8");
+const fielded = JSON.stringify(otherWithFields(JSON.parse(other)));
 const elk = new ELK();
 const engine: LayoutEngine = (g) => elk.layout(g);
 const serve = (body: string, status = 200) => (async () => new Response(body, { status })) as typeof fetch;
@@ -166,5 +169,121 @@ describe("the graph", () => {
         await waitFor(() => card("PLAT-1"));
         expect(screen.getByText(/pasted text/)).toBeTruthy();
         expect(readInput(other).state).toBe("ready");
+    });
+});
+
+/** The filters' names, in the order the toolbar shows them. */
+function filterNames(): string[] {
+    return [...document.querySelectorAll("[data-facet] label")].map((l) => l.textContent ?? "");
+}
+
+function facetBox(facet: string): HTMLElement {
+    const el = document.querySelector<HTMLElement>(`[data-facet="${facet}"]`);
+    if (el === null) throw new Error(`no filter ${facet}`);
+    return within(el).getByRole("combobox");
+}
+
+/** Types into a filter and picks the first option that matches. */
+function pick(facet: string, text: string): void {
+    const box = facetBox(facet);
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: "Enter" });
+}
+
+describe("the filters", () => {
+    it("are built from each input's metadata", async () => {
+        render(createElement(App, { engine, fetcher: serve(ogp) }));
+        await waitFor(() => expect(filterNames().length).toBeGreaterThan(0));
+        expect(filterNames()).toEqual(["Under", "Type", "Status", "Component", "Priority", "Workstream"]);
+        cleanup();
+
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(filterNames()).toEqual(["Under", "Type", "Status", "Labels", "Assignees"]);
+        cleanup();
+
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(filterNames()).toEqual(["Under", "Type", "Status", "Team", "Platforms", "Labels", "Assignees"]);
+    });
+
+    it("hide what they don't keep, count the matches in a closed box, and stay one line", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("assignees", "Grace");
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        expect(within(card("PLAT-1")).getByText("1 match")).toBeTruthy();
+        expect(card("PLAT-1").classList.contains("ctx")).toBe(true);
+        expect(screen.getByText("1 of 11 match")).toBeTruthy();
+
+        pick("status", "To Do");
+        pick("status", "In Progress");
+        expect(within(document.querySelector<HTMLElement>('[data-facet="status"]')!).getByText("+1")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => card("PLAT-12"));
+    });
+
+    it("keep a parent's subtree under Under, opening it", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("under", "Email verification");
+        await waitFor(() => card("PLAT-7"));
+        expect(card("PLAT-4").classList.contains("box")).toBe(true);
+        expect(card("PLAT-1").classList.contains("ctx")).toBe(true);
+        expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull();
+        expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull();
+    });
+
+    it("are saved per source, survive a reload and a renamed field, and drop what's gone with a note", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("field:cf-team", "Growth");
+        pick("field:cf-plat", "iOS");
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        cleanup();
+
+        // The next snapshot renamed Team and lost Platforms.
+        const next = otherWithFields(JSON.parse(other)) as {
+            meta: { fields: { id: string; name: string }[] };
+            items: { fields?: Record<string, unknown> }[];
+        };
+        next.meta.fields = next.meta.fields.filter((f) => f.id !== "cf-plat");
+        const team = next.meta.fields.find((f) => f.id === "cf-team");
+        if (team !== undefined) team.name = "Squad";
+        for (const item of next.items) delete item.fields?.["cf-plat"];
+        render(
+            createElement(App, {
+                engine,
+                store: createGraphStore(localStorage),
+                fetcher: serve(JSON.stringify(next)),
+            }),
+        );
+        await waitFor(() => card("PLAT-12")); // Growth alone keeps PLAT-13, under PLAT-12
+        expect(filterNames()).toContain("Squad");
+        expect(
+            within(document.querySelector<HTMLElement>('[data-facet="field:cf-team"]')!).getByText("Growth"),
+        ).toBeTruthy();
+        expect(screen.getByText(/1 saved filter pick no longer exists/)).toBeTruthy();
+
+        // Said once: the next load of the same snapshot has nothing to drop.
+        cleanup();
+        render(
+            createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(JSON.stringify(next)) }),
+        );
+        await waitFor(() => card("PLAT-12"));
+        expect(screen.queryByText(/saved filter pick/)).toBeNull();
+    });
+
+    it("clear themselves, with a note, to show an item they hide that's jumped to", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("assignees", "Grace");
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        const box = screen.getByRole("combobox", { name: /Search/ });
+        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        fireEvent.keyDown(box, { key: "Enter" });
+        await waitFor(() => expect(card("PLAT-13").classList.contains("m-selected")).toBe(true));
+        expect(screen.getByText(/Filters cleared to show PLAT-13/)).toBeTruthy();
     });
 });

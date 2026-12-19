@@ -9,6 +9,8 @@ export interface ViewOptions {
     readonly expanded: ReadonlySet<string>;
     /** Whether closed items are shown; an open item's closed ancestors always are. */
     readonly showDone: boolean;
+    /** The items the filters keep (null: no filter). The rest are hidden, unless they hold a kept item. */
+    readonly matches?: ReadonlySet<string> | null;
     /** The pending edits' links (#361): added ones are marked, removed ones drawn faded. */
     readonly links?: {
         /** Added links, as `blocker>item`. */
@@ -61,26 +63,30 @@ export interface View {
 
 const NONE: readonly string[] = [];
 
-/** The items shown at all: open ones, closed ones if asked, and any item with a shown descendant. */
-export function shownItems(model: Model, showDone: boolean): Set<string> {
+/**
+ * The items shown at all: open ones (closed ones too if asked) that the filters keep, and any item
+ * with a shown descendant.
+ */
+export function shownItems(model: Model, showDone: boolean, matches: ReadonlySet<string> | null = null): Set<string> {
     const shown = new Set<string>();
     const ids = [...model.items.keys()].toSorted((a, b) => (model.depth.get(b) ?? 0) - (model.depth.get(a) ?? 0));
     for (const id of ids) {
         const kids = model.children.get(id) ?? NONE;
-        if (showDone || !isClosed(model, id) || kids.some((c) => shown.has(c))) shown.add(id);
+        const own = (showDone || !isClosed(model, id)) && (matches === null || matches.has(id));
+        if (own || kids.some((c) => shown.has(c))) shown.add(id);
     }
     return shown;
 }
 
 /** The parents that can open: those with a shown child. */
-export function openable(model: Model, showDone: boolean): Set<string> {
-    const shown = shownItems(model, showDone);
+export function openable(model: Model, showDone: boolean, matches: ReadonlySet<string> | null = null): Set<string> {
+    const shown = shownItems(model, showDone, matches);
     return new Set([...shown].filter((id) => (model.children.get(id) ?? NONE).some((c) => shown.has(c))));
 }
 
 export function buildView(analysis: Analysis, options: ViewOptions): View {
     const { model } = analysis;
-    const shown = shownItems(model, options.showDone);
+    const shown = shownItems(model, options.showDone, options.matches ?? null);
     const nodes: ViewNode[] = [];
     const standIn = new Map<string, string>();
 
@@ -147,4 +153,14 @@ export function coverMap(view: View): Map<string, string[]> {
         else list.push(item);
     }
     return map;
+}
+
+/**
+ * With a filter on, each visible node's count of the kept items it stands for (itself included), so
+ * a closed box says "n match"; a node kept only for what's inside it counts 0 of its own.
+ */
+export function matchCounts(view: View, matches: ReadonlySet<string>): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const [item, s] of view.standIn) if (matches.has(item)) out.set(s, (out.get(s) ?? 0) + 1);
+    return out;
 }

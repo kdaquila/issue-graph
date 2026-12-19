@@ -8,6 +8,7 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 - [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
 - [.claude/rules/analysis.md](.claude/rules/analysis.md): the core's analysis (states, ready, the critical path, what's held up, cycles), its checks, `applyOps`, and the report.
 - [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the trace, highlights, search, the panel, loading, and the seams #360 and #361 build on.
+- [.claude/rules/filters.md](.claude/rules/filters.md): the filters, discovered from the input's metadata, how they match and show, and the saved view per source.
 - [.claude/rules/github-recipe.md](.claude/rules/github-recipe.md): the GitHub fetch script, and the contracts in `docs/`: [producing an input](docs/producing-input.md) and [applying a changeset](docs/applying-changesets.md).
 
 ## The gate
