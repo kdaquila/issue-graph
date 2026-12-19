@@ -13,6 +13,7 @@
         "serve": "vite build && vite preview",
         "build": "vite build",
         "issue-graph": "node src/cli/main.ts",
+        "fetch:github": "node recipes/github/fetch.ts",
         "schema": "node schema/generate.ts",
         "schema:check": "node schema/generate.ts --check",
         "format": "prettier --write .",
