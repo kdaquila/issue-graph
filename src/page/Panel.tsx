@@ -2,9 +2,6 @@
 // flight, the longest chain, what's holding work up, cycles, checks). It floats at the right on a
 // wide window and docks below the graph under 900px (style.css). Later steps add their own sections
 // to ItemDetails (editing, #361) and to the overview. MUI's Paper, Tabs and buttons (#394).
-import CloseIcon from "@mui/icons-material/Close";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
@@ -52,7 +49,7 @@ export function Panel() {
                 </Typography>
                 {item !== undefined && tab === "item" ? (
                     <IconButton size="small" aria-label="Clear the selection" onClick={() => select(null)}>
-                        <CloseIcon fontSize="small" />
+                        ×
                     </IconButton>
                 ) : null}
                 <IconButton
@@ -62,7 +59,7 @@ export function Panel() {
                     aria-label={open ? "Collapse the panel" : "Open the panel"}
                     onClick={() => setOpen(!open)}
                 >
-                    {open ? <ExpandMoreIcon fontSize="small" /> : <ExpandLessIcon fontSize="small" />}
+                    {open ? "▾" : "▴"}
                 </IconButton>
             </header>
             {open ? (

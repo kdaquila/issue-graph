@@ -2,7 +2,6 @@
 // offers (filters.ts), a from-to range per date and number field (#375), a count of what they keep,
 // Clear filters, and the filters' one note. Nothing here names a field: another source's types,
 // statuses and fields just work (.claude/rules/filters.md). The controls are MUI's (#394).
-import CloseIcon from "@mui/icons-material/Close";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
@@ -164,7 +163,7 @@ export function RangeBox({ filter, range, onChange }: RangeBoxProps) {
                         onChange(OPEN);
                     }}
                 >
-                    <CloseIcon fontSize="small" />
+                    ×
                 </IconButton>
             ) : null}
         </Box>

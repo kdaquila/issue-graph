@@ -112,8 +112,8 @@ code {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 10px max(2vw, 16px) 8px;
+    gap: 14px 12px;
+    padding: 12px max(2vw, 16px) 10px;
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
@@ -152,7 +152,7 @@ code {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 14px 12px;
     width: 100%;
 }
 .cb {
@@ -710,6 +710,9 @@ dl.fields dd {
     display: flex;
     gap: 4px;
     align-items: center;
+}
+.chips li.removable .ichip {
+    min-width: 0;
 }
 .md {
     font-size: 14px;

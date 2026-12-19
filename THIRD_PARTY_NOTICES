@@ -54,6 +54,29 @@ Under the MIT License:
   Copyright (c) Sindre Sorhus
   https://github.com/sindresorhus/is-plain-obj
 
+- @mui/material 9.6.0, @mui/system 9.6.0, @mui/utils 9.6.0, @mui/styled-engine 9.6.0,
+  @mui/private-theming 9.6.0
+  Copyright (c) 2014 Call-Em-All
+  https://github.com/mui/material-ui
+- @emotion/react 11.14.0, @emotion/styled 11.14.1, @emotion/cache 11.14.0, @emotion/hash 0.9.2,
+  @emotion/is-prop-valid 1.4.0, @emotion/memoize 0.9.0, @emotion/serialize 1.3.3,
+  @emotion/sheet 1.4.0, @emotion/unitless 0.10.0, @emotion/use-insertion-effect-with-fallbacks 1.2.0,
+  @emotion/utils 1.4.2
+  Copyright (c) Emotion team and other contributors
+  https://github.com/emotion-js/emotion
+- stylis 4.2.0
+  Copyright (c) 2016-present Sultan Tarimo
+  https://github.com/thysultan/stylis
+- @popperjs/core 2.11.8
+  Copyright (c) 2019 Federico Zivolo
+  https://github.com/popperjs/popper-core
+- clsx 2.1.1
+  Copyright (c) Luke Edwards (lukeed.com)
+  https://github.com/lukeed/clsx
+- @babel/runtime 7.29.20
+  Copyright (c) 2014-present Sebastian McKenzie and other contributors
+  https://github.com/babel/babel
+
 Under the ISC License:
 - d3-color 3.1.1, d3-dispatch 3.0.2, d3-drag 3.0.1, d3-interpolate 3.0.2, d3-selection 3.0.1,
   d3-timer 3.0.2, d3-transition 3.0.2, d3-zoom 3.0.1
@@ -67,6 +90,12 @@ Under the BSD 3-Clause License:
 - d3-ease 3.0.2
   Copyright 2010-2026 Mike Bostock; Copyright 2001 Robert Penner
   https://github.com/d3/d3-ease
+- react-transition-group 4.4.5
+  Copyright (c) 2018, React Community; forked from React, Copyright 2013-present, Facebook, Inc.
+  https://github.com/reactjs/react-transition-group
+- hoist-non-react-statics 3.3.2
+  Copyright (c) 2015, Yahoo! Inc.
+  https://github.com/mridgway/hoist-non-react-statics
 
 Under the Eclipse Public License 2.0 OR the GNU General Public License 3.0 or later, used here
 under the Eclipse Public License 2.0:
@@ -128,6 +157,71 @@ are permitted provided that the following conditions are met:
 * Neither the name of the author nor the names of contributors may be used to
   endorse or promote products derived from this software without specific prior
   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The BSD 3-Clause License (react-transition-group), as it reads in the package
+
+BSD 3-Clause License
+
+Copyright (c) 2018, React Community
+Forked from React (https://github.com/facebook/react) Copyright 2013-present, Facebook, Inc.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The BSD License (hoist-non-react-statics), as it reads in the package
+
+Software License Agreement (BSD License)
+========================================
+
+Copyright (c) 2015, Yahoo! Inc. All rights reserved.
+----------------------------------------------------
+
+Redistribution and use of this software in source and binary forms, with or
+without modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright notice, this
+    list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+  * Neither the name of Yahoo! Inc. nor the names of YUI's contributors may be
+    used to endorse or promote products derived from this software without
+    specific prior written permission of Yahoo! Inc.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED

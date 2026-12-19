@@ -2,7 +2,6 @@
 // preview (never HTML), the parent and the blockers through combobox pickers. Each edit goes to the
 // store's edit slice, which folds it into the pending ops; nothing here keeps an edit of its own
 // once it's committed. The controls are MUI's (#394).
-import CloseIcon from "@mui/icons-material/Close";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -279,7 +278,7 @@ export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: strin
                                 title="Remove this link"
                                 onClick={() => edit({ kind: "removeBlocker", item: id, blocker: b })}
                             >
-                                <CloseIcon fontSize="small" />
+                                ×
                             </IconButton>
                         </li>
                     ))}
