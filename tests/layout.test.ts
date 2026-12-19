@@ -20,6 +20,9 @@ const elk = new ELK();
 const ogp = load("fixtures/ogp/input.json");
 const other = load("fixtures/other/input.json");
 
+/** The `other` fixture's PLAT-1 renamed to ELK's own root's id. */
+const rename = (id: string) => (id === "PLAT-1" ? "root" : id);
+
 async function lay(view: View): Promise<Layout> {
     return fromElk(await elk.layout(toElk(view)));
 }
@@ -83,6 +86,23 @@ describe("the layout", () => {
             expect(leftToRight(view, laid, ogp)).toEqual([]);
             for (const e of view.edges) expect(laid.edges.get(e.id)?.length ?? 0).toBeGreaterThanOrEqual(2);
         }
+    });
+
+    it("lays out an item whose id is ELK's own root's", async () => {
+        const doc = structuredClone(readJson("fixtures/other/input.json")) as Input;
+        for (const item of doc.items) {
+            item.id = rename(item.id);
+            item.parent = item.parent === null ? null : rename(item.parent);
+            item.blockedBy = item.blockedBy.map(rename);
+        }
+        const checked = validateInput(doc);
+        if (!checked.ok) throw new Error("the renamed fixture is refused");
+        const a = analyse(checked.doc);
+        const view = buildView(a, { expanded: openable(a.model, true), showDone: true });
+        const laid = await lay(view);
+        expect([...laid.nodes.keys()].toSorted()).toEqual(view.nodes.map((n) => n.id).toSorted());
+        expect(leftToRight(view, laid, a)).toEqual([]);
+        expect(laid.edges.has("root->PLAT-12")).toBe(true);
     });
 
     it("gives the same picture for the same view", async () => {

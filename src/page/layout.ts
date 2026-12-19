@@ -42,17 +42,26 @@ const BOX: LayoutOptions = {
     "elk.padding": `[top=${BOX_PADDING.top},left=${BOX_PADDING.left},bottom=${BOX_PADDING.bottom},right=${BOX_PADDING.right}]`,
 };
 
+/**
+ * ELK's ids: every item's and edge's own id behind a prefix, and the root's without one, so no
+ * item id (they're the producer's strings, "root" included) can collide with the root or an edge.
+ */
+const ROOT_ID = "root";
+const nodeId = (id: string) => `n:${id}`;
+const edgeId = (id: string) => `e:${id}`;
+const ownId = (elkId: string) => elkId.slice(2);
+
 /** The view as an ELK graph; each edge is placed in the innermost box holding both its ends. */
 export function toElk(view: View): ElkNode {
-    const root: ElkNode = { id: "root", layoutOptions: ROOT, children: [], edges: [] };
-    const elk = new Map<string, ElkNode>([["root", root]]);
+    const root: ElkNode = { id: ROOT_ID, layoutOptions: ROOT, children: [], edges: [] };
+    const elk = new Map<string | null, ElkNode>([[null, root]]);
     for (const n of view.nodes) {
         const node: ElkNode =
             n.kind === "box"
-                ? { id: n.id, layoutOptions: BOX, children: [], edges: [] }
-                : { id: n.id, width: CARD.width, height: CARD.height };
+                ? { id: nodeId(n.id), layoutOptions: BOX, children: [], edges: [] }
+                : { id: nodeId(n.id), width: CARD.width, height: CARD.height };
         elk.set(n.id, node);
-        elk.get(n.parent ?? "root")?.children?.push(node);
+        elk.get(n.parent)?.children?.push(node);
     }
     const chain = (id: string): string[] => {
         const up: string[] = [];
@@ -61,8 +70,8 @@ export function toElk(view: View): ElkNode {
     };
     for (const e of view.edges) {
         const above = new Set(chain(e.source));
-        const holder = chain(e.target).find((p) => above.has(p)) ?? "root";
-        const edge: ElkExtendedEdge = { id: e.id, sources: [e.source], targets: [e.target] };
+        const holder = chain(e.target).find((p) => above.has(p)) ?? null;
+        const edge: ElkExtendedEdge = { id: edgeId(e.id), sources: [nodeId(e.source)], targets: [nodeId(e.target)] };
         elk.get(holder)?.edges?.push(edge);
     }
     return root;
@@ -95,7 +104,7 @@ export function fromElk(result: ElkNode): Layout {
     const edges = new Map<string, Point[]>();
     const walk = (node: ElkNode): void => {
         for (const c of node.children ?? []) {
-            nodes.set(c.id, {
+            nodes.set(ownId(c.id), {
                 x: c.x ?? 0,
                 y: c.y ?? 0,
                 width: c.width ?? CARD.width,
@@ -109,7 +118,7 @@ export function fromElk(result: ElkNode): Layout {
                 points.push(s.startPoint, ...(s.bendPoints ?? []), s.endPoint);
             }
             edges.set(
-                e.id,
+                ownId(e.id),
                 points.map(({ x, y }) => ({ x, y })),
             );
         }

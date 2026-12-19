@@ -24,6 +24,9 @@ export function workerEngine(): LayoutEngine {
             worker.addEventListener("error", (event) => {
                 for (const w of waiting.values()) w.reject(new Error(event.message || "The layout worker failed."));
                 waiting.clear();
+                // A worker that failed may answer nothing more: the next request starts a fresh one.
+                worker?.terminate();
+                worker = null;
             });
         }
         const id = ++seq;

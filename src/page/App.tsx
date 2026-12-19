@@ -40,14 +40,14 @@ function Page({ engine, fetcher, now }: { engine: LayoutEngine; fetcher: typeof 
     const select = useGraph((s) => s.select);
     const [dragging, setDragging] = useState(false);
 
+    // Set once a file is opened, dropped or pasted: the server's answer, if it comes later, is dropped.
+    const userLoaded = useRef(false);
     useEffect(() => {
-        loadInput(fetcher).then(
-            (l) => setLoaded(l, { kind: "server" }),
-            (e: unknown) =>
-                setLoaded(
-                    { state: "refused", problems: [{ path: "$", message: `Couldn't load: ${String(e)}` }] },
-                    { kind: "server" },
-                ),
+        const fromServer = (l: GraphState["loaded"]) => {
+            if (!userLoaded.current) setLoaded(l, { kind: "server" });
+        };
+        loadInput(fetcher).then(fromServer, (e: unknown) =>
+            fromServer({ state: "refused", problems: [{ path: "$", message: `Couldn't load: ${String(e)}` }] }),
         );
     }, [fetcher, setLoaded]);
 
@@ -60,7 +60,10 @@ function Page({ engine, fetcher, now }: { engine: LayoutEngine; fetcher: typeof 
         return () => removeEventListener("keydown", onKey);
     }, [select]);
 
-    const loadText = (text: string, origin: Origin) => setLoaded(readInput(text), origin);
+    const loadText = (text: string, origin: Origin) => {
+        userLoaded.current = true;
+        setLoaded(readInput(text), origin);
+    };
     return (
         <div
             className="page"

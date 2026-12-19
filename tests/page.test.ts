@@ -145,6 +145,19 @@ describe("the graph", () => {
         expect(within(screen.getByRole("complementary")).getByText("Under:")).toBeTruthy();
     });
 
+    it("keeps a pasted input when the server answers after it", async () => {
+        const later = Promise.withResolvers<Response>();
+        const slow = (() => later.promise) as typeof fetch;
+        render(createElement(App, { engine, fetcher: slow }));
+        fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
+        fireEvent.click(screen.getByRole("button", { name: "Load" }));
+        await waitFor(() => card("PLAT-1"));
+        await act(async () => later.resolve(new Response("", { status: 404 })));
+        expect(screen.getByText(/pasted text/)).toBeTruthy();
+        expect(screen.queryByText(/no .*input\.json/)).toBeNull();
+    });
+
     it("reads a pasted input", async () => {
         render(createElement(App, { engine, fetcher: serve("", 404) }));
         fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
