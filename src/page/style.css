@@ -867,6 +867,189 @@ dialog.paste .actions {
     gap: 8px;
 }
 
+/* Editing (#361): pending edits on the graph, the editors, the Changes tab. */
+.chip.change {
+    background: transparent;
+    color: var(--prog-bg);
+    border: 1.5px solid var(--prog-bg);
+    line-height: 15px;
+    font-weight: 700;
+}
+.chip.change.new {
+    background: var(--prog-bg);
+    color: var(--prog-fg);
+}
+.link.added .link-line {
+    stroke: var(--prog-bg);
+    stroke-width: 2.5;
+    stroke-dasharray: 3 3;
+}
+.link.removed .link-line {
+    stroke-dasharray: 2 5;
+    opacity: 0.3;
+}
+.link-count.added {
+    border-color: var(--prog-bg);
+    color: var(--prog-bg);
+}
+button.small {
+    min-height: 28px;
+    padding: 1px 8px;
+    font-size: 13px;
+}
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+.edit-controls {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.changes-btn.some {
+    border-color: var(--prog-bg);
+    color: var(--prog-bg);
+    font-weight: 600;
+}
+.changes-btn.bad {
+    border-color: var(--bad);
+    color: var(--bad);
+    font-weight: 600;
+}
+.ptabs {
+    display: flex;
+    gap: 4px;
+    margin: 6px 0 0;
+}
+.ptabs button,
+.tabs button {
+    min-height: 28px;
+    padding: 1px 10px;
+    font-size: 13px;
+}
+.ptabs button[aria-selected="true"],
+.tabs button[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--bg);
+}
+.title-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 10px 0 0;
+}
+.title-line .title-text {
+    flex: 1;
+    margin: 0;
+    font-weight: 600;
+}
+.title-line.editing {
+    flex-direction: column;
+    align-items: stretch;
+}
+.title-line input,
+.picker input,
+.new-item input[type="text"],
+.body-sec textarea {
+    width: 100%;
+    box-sizing: border-box;
+    border: 1px solid var(--rule);
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 6px 8px;
+}
+.body-sec textarea {
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+}
+.field-error {
+    color: var(--bad);
+    font-size: 13px;
+    margin: 4px 0 0;
+}
+.picker {
+    position: relative;
+    margin-top: 6px;
+}
+.edit-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 0;
+}
+.chips li.removable {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+.icon.x {
+    min-width: 28px;
+    min-height: 28px;
+}
+.md {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+    max-height: 320px;
+    overflow: auto;
+    border-left: 3px solid var(--rule);
+    padding-left: 10px;
+}
+.md pre {
+    white-space: pre-wrap;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+    font-size: 15px;
+    margin: 12px 0 4px;
+}
+.body-sec .actions,
+.new-item .actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.new-item .field {
+    display: block;
+    margin: 8px 0;
+}
+ol.ops {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+}
+ol.ops li {
+    padding: 4px 0;
+    border-bottom: 1px dotted var(--rule);
+}
+ol.ops li > button {
+    margin-left: 6px;
+}
+.flag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    border: 1px solid var(--mut);
+    color: var(--mut);
+}
+.flag.can-t-apply {
+    border-color: var(--bad);
+    color: var(--bad);
+}
+.flag.changed-since,
+.flag.older-snapshot {
+    border-color: var(--wait-bg);
+}
+.check.warning .lvl {
+    color: var(--wait-bg);
+}
+.confirm {
+    font-size: 14px;
+}
+
 @media (max-width: 899.98px) {
     .page {
         height: auto;

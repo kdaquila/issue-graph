@@ -4,8 +4,9 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { Input } from "../../schema/input.ts";
-import { analyse, type Analysis } from "../core/analyse.ts";
+import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
+import { createEditSlice, loadEdits, type EditState } from "./edit-slice.ts";
 import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterState } from "./filter-store.ts";
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
@@ -23,11 +24,11 @@ export interface Focus {
     readonly fit: boolean;
 }
 
-/** The page's state; the filters' slice is its own (filter-store.ts). */
-export interface GraphState extends FilterState {
+/** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
+export interface GraphState extends FilterState, EditState {
     readonly loaded: Loaded;
     readonly origin: Origin;
-    /** The input on screen, once one is loaded. */
+    /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
     readonly input: Input | null;
     readonly analysis: Analysis | null;
     readonly expanded: ReadonlySet<string>;
@@ -107,6 +108,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             if (input !== null) saveFilters(storage, input, filters);
         };
         return {
+            ...createEditSlice(set, get, storage),
             loaded: { state: "loading" },
             origin: { kind: "server" },
             input: null,
@@ -121,18 +123,25 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
 
             setLoaded(loaded, origin) {
                 if (loaded.state !== "ready") {
-                    set({ loaded, origin, input: null, analysis: null, selected: null, ...NO_FILTER_STATE });
+                    set({
+                        loaded,
+                        origin,
+                        input: null,
+                        analysis: null,
+                        base: null,
+                        selected: null,
+                        ...NO_FILTER_STATE,
+                    });
                     return;
                 }
-                const input = loaded.input;
-                const analysis = analyse(input);
+                const edits = loadEdits(storage, loaded.input);
+                const { input, analysis } = edits;
                 const saved = readSaved(storage, input);
                 const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
                 set({
+                    ...edits,
                     loaded,
                     origin,
-                    input,
-                    analysis,
                     expanded: known(saved?.expanded ?? []),
                     showDone: saved?.showDone ?? false,
                     selected: null,
@@ -177,7 +186,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             select(id) {
-                set({ selected: id });
+                set(id === null ? { selected: id } : { selected: id, panelTab: "item" });
             },
             jump(id) {
                 const { analysis, showDone } = get();
@@ -195,6 +204,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: done,
                     focus: focus(id),
                     panelOpen: true,
+                    panelTab: "item",
                     ...(hidden
                         ? { filters: NO_FILTERS, filterNote: `Filters cleared to show ${label(analysis.model, id)}.` }
                         : {}),

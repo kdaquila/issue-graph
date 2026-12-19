@@ -6,6 +6,7 @@ import type { StoreApi } from "zustand";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { age } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
+import { EditControls } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
 import { Graph } from "./Graph.tsx";
 import type { LayoutEngine } from "./layout.ts";
@@ -213,6 +214,7 @@ function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: Layout
             return (
                 <>
                     <Toolbar>
+                        <EditControls />
                         <Filters />
                     </Toolbar>
                     <main className="main">
