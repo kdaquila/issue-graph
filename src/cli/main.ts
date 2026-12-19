@@ -1,9 +1,12 @@
 // The command line: `npm run issue-graph -- <command> <file>`, offline, reading files.
-// Commands: validate. Later steps add theirs to COMMANDS (report and check, #357).
+// Commands: validate, report and check. Later steps add theirs to COMMANDS.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { Input } from "../../schema/input.ts";
+import { analyse } from "../core/analyse.ts";
 import { formatProblem } from "../core/problems.ts";
-import { parseJson, validateDocument } from "../core/validate.ts";
+import { checkLine, report, SECTION_NAMES, type Section } from "../core/report.ts";
+import { parseJson, validateDocument, validateInput } from "../core/validate.ts";
 
 /** A command's output and exit code. */
 export interface Outcome {
@@ -13,7 +16,31 @@ export interface Outcome {
 
 type Command = (args: readonly string[]) => Outcome;
 
-const USAGE = "Usage: issue-graph validate <file>";
+const USAGE = [
+    "Usage: issue-graph validate <file>",
+    `       issue-graph report [--only ${SECTION_NAMES.join("|")}]... <input>`,
+    "       issue-graph check <input>",
+].join("\n");
+
+/** A file's text, or the outcome saying it can't be read. */
+function read(file: string): { text: string } | Outcome {
+    try {
+        return { text: readFileSync(file, "utf8") };
+    } catch (e) {
+        return { out: `${file}: can't be read (${e instanceof Error ? e.message : String(e)}).`, code: 1 };
+    }
+}
+
+/** A valid input from a file, or the outcome refusing it. */
+function readInput(file: string): { input: Input } | Outcome {
+    const got = read(file);
+    if (!("text" in got)) return got;
+    const parsed = parseJson(got.text);
+    const result = parsed.ok ? validateInput(parsed.value) : parsed;
+    if (result.ok) return { input: result.doc };
+    const count = `${result.problems.length} problem${result.problems.length === 1 ? "" : "s"}`;
+    return { out: [`${file}: refused, ${count}:`, ...result.problems.map(formatProblem)].join("\n"), code: 1 };
+}
 
 /** What a document holds, in one line: `input@1.0, 297 items, 8 statuses, as of …`. */
 function summary(file: string, text: string): Outcome {
@@ -41,13 +68,45 @@ const COMMANDS: Record<string, Command> = {
     validate(args) {
         const file = args[0];
         if (file === undefined || args.length > 1) return { out: USAGE, code: 2 };
-        let text: string;
-        try {
-            text = readFileSync(file, "utf8");
-        } catch (e) {
-            return { out: `${file}: can't be read (${e instanceof Error ? e.message : String(e)}).`, code: 1 };
+        const got = read(file);
+        return "text" in got ? summary(file, got.text) : got;
+    },
+    // The analysis as text: every section, or those named with --only (repeatable).
+    report(args) {
+        const only: Section[] = [];
+        const files: string[] = [];
+        for (let i = 0; i < args.length; i++) {
+            const arg = args[i] ?? "";
+            if (arg === "--only") {
+                const name = args[++i];
+                if (name === undefined || !(SECTION_NAMES as string[]).includes(name)) return { out: USAGE, code: 2 };
+                only.push(name as Section);
+            } else if (arg.startsWith("--only=")) {
+                const name = arg.slice("--only=".length);
+                if (!(SECTION_NAMES as string[]).includes(name)) return { out: USAGE, code: 2 };
+                only.push(name as Section);
+            } else {
+                files.push(arg);
+            }
         }
-        return summary(file, text);
+        const file = files[0];
+        if (file === undefined || files.length > 1) return { out: USAGE, code: 2 };
+        const got = readInput(file);
+        if (!("input" in got)) return got;
+        return { out: report(analyse(got.input), only.length > 0 ? only : SECTION_NAMES), code: 0 };
+    },
+    // The checks, one per line; exit 1 if any is an error.
+    check(args) {
+        const file = args[0];
+        if (file === undefined || args.length > 1) return { out: USAGE, code: 2 };
+        const got = readInput(file);
+        if (!("input" in got)) return got;
+        const checks = analyse(got.input).checks;
+        const errors = checks.filter((c) => c.level === "error").length;
+        const warnings = checks.filter((c) => c.level === "warning").length;
+        const notes = checks.length - errors - warnings;
+        const head = `${file}: ${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}, ${notes} note${notes === 1 ? "" : "s"}.`;
+        return { out: [head, ...checks.map(checkLine)].join("\n"), code: errors > 0 ? 1 : 0 };
     },
 };
 
