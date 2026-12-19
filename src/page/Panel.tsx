@@ -1,7 +1,16 @@
 // The panel: the selected item's details, or, with nothing selected, the overview (ready, in
 // flight, the longest chain, what's holding work up, cycles, checks). It floats at the right on a
 // wide window and docks below the graph under 900px (style.css). Later steps add their own sections
-// to ItemDetails (editing, #361) and to the overview.
+// to ItemDetails (editing, #361) and to the overview. MUI's Paper, Tabs and buttons (#394).
+import CloseIcon from "@mui/icons-material/Close";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
+import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
@@ -30,47 +39,43 @@ export function Panel() {
               ? "Overview"
               : `${label(analysis.model, item.id)} ${item.title}`;
     return (
-        <aside className="panel" data-open={open ? "" : undefined} aria-labelledby="panel-title">
+        <Paper
+            component="aside"
+            elevation={6}
+            className="panel"
+            data-open={open ? "" : undefined}
+            aria-labelledby="panel-title"
+        >
             <header className="panel-hd">
-                <h2 id="panel-title" title={heading}>
+                <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
                     {heading}
-                </h2>
+                </Typography>
                 {item !== undefined && tab === "item" ? (
-                    <button
-                        type="button"
-                        className="icon"
-                        aria-label="Clear the selection"
-                        onClick={() => select(null)}
-                    >
-                        ×
-                    </button>
+                    <IconButton size="small" aria-label="Clear the selection" onClick={() => select(null)}>
+                        <CloseIcon fontSize="small" />
+                    </IconButton>
                 ) : null}
-                <button
-                    type="button"
-                    className="icon"
+                <IconButton
+                    size="small"
                     aria-expanded={open}
                     aria-controls="panel-body"
                     aria-label={open ? "Collapse the panel" : "Open the panel"}
                     onClick={() => setOpen(!open)}
                 >
-                    {open ? "▾" : "▴"}
-                </button>
+                    {open ? <ExpandMoreIcon fontSize="small" /> : <ExpandLessIcon fontSize="small" />}
+                </IconButton>
             </header>
             {open ? (
                 <div className="panel-body" id="panel-body">
-                    <p className="ptabs" role="tablist" aria-label="The panel">
-                        <button type="button" role="tab" aria-selected={tab === "item"} onClick={() => setTab("item")}>
-                            {item === undefined ? "Overview" : label(analysis.model, item.id)}
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === "changes"}
-                            onClick={() => setTab("changes")}
-                        >
-                            Changes ({count})
-                        </button>
-                    </p>
+                    <Tabs
+                        value={tab}
+                        onChange={(_, v: "item" | "changes") => setTab(v)}
+                        aria-label="The panel"
+                        className="ptabs"
+                    >
+                        <Tab value="item" label={item === undefined ? "Overview" : label(analysis.model, item.id)} />
+                        <Tab value="changes" label={`Changes (${count})`} />
+                    </Tabs>
                     {tab === "changes" ? (
                         <Changes />
                     ) : item === undefined ? (
@@ -80,24 +85,24 @@ export function Panel() {
                     )}
                 </div>
             ) : null}
-        </aside>
+        </Paper>
     );
 }
 
 function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
     return (
         <section className="psec">
-            <h3>
+            <Typography variant="subtitle2" component="h3" className="psec-h">
                 {title}
                 {count === undefined ? null : <span className="n"> ({count})</span>}
-            </h3>
+            </Typography>
             {children}
         </section>
     );
 }
 
 function Chips({ ids, empty = "None" }: { ids: readonly string[]; empty?: string }) {
-    if (ids.length === 0) return <p className="none">{empty}</p>;
+    if (ids.length === 0) return <Typography className="none">{empty}</Typography>;
     return (
         <ul className="chips">
             {ids.map((id) => (
@@ -185,11 +190,11 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
             ) : null}
             <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
             {item.url === undefined ? null : (
-                <p>
-                    <a href={item.url} target="_blank" rel="noreferrer">
+                <Typography className="source-link">
+                    <Link href={item.url} target="_blank" rel="noreferrer">
                         Open {label(model, id)} at the source ↗
-                    </a>
-                </p>
+                    </Link>
+                </Typography>
             )}
         </div>
     );
@@ -219,7 +224,7 @@ function Overview({ analysis }: { analysis: Analysis }) {
             </Section>
             <Section title="Not ready, holding work up" count={analysis.stalled.length}>
                 {analysis.stalled.length === 0 ? (
-                    <p className="none">None</p>
+                    <Typography className="none">None</Typography>
                 ) : (
                     <ul className="lines">
                         {analysis.stalled.map((s) => (
@@ -233,7 +238,7 @@ function Overview({ analysis }: { analysis: Analysis }) {
             </Section>
             <Section title="Cycles" count={analysis.cycles.length}>
                 {analysis.cycles.length === 0 ? (
-                    <p className="none">None</p>
+                    <Typography className="none">None</Typography>
                 ) : (
                     <ul className="lines">
                         {analysis.cycles.map((c) => (
@@ -248,7 +253,7 @@ function Overview({ analysis }: { analysis: Analysis }) {
             </Section>
             <Section title="Checks" count={analysis.checks.length}>
                 {analysis.checks.length === 0 ? (
-                    <p className="none">None</p>
+                    <Typography className="none">None</Typography>
                 ) : (
                     <ul className="lines">
                         {analysis.checks.map((c, i) => (

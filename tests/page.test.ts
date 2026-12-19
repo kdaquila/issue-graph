@@ -140,7 +140,7 @@ describe("the graph", () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const box = screen.getByRole("combobox", { name: /Search/ });
-        fireEvent.change(box, { target: { value: "Queue" } });
+        type(box, "Queue");
         expect(screen.getByRole("option", { name: /PLAT-9/ })).toBeTruthy();
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(card("PLAT-9").classList.contains("m-selected")).toBe(true));
@@ -188,10 +188,19 @@ function facetBox(facet: string): HTMLElement {
     return within(el).getByRole("combobox");
 }
 
+/**
+ * Types into a combobox as a person would: focused first, since MUI's Autocomplete puts back an
+ * unfocused field's text (#394).
+ */
+function type(box: HTMLElement, text: string): void {
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: text } });
+}
+
 /** Types into a filter and picks the first option that matches. */
 function pick(facet: string, text: string): void {
     const box = facetBox(facet);
-    fireEvent.change(box, { target: { value: text } });
+    type(box, text);
     fireEvent.keyDown(box, { key: "Enter" });
 }
 
@@ -328,7 +337,7 @@ describe("the filters", () => {
         pick("assignees", "Grace");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
         const box = screen.getByRole("combobox", { name: /Search/ });
-        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        type(box, "PLAT-13");
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(card("PLAT-13").classList.contains("m-selected")).toBe(true));
         expect(screen.getByText(/Filters cleared to show PLAT-13/)).toBeTruthy();

@@ -1,5 +1,7 @@
 // The small shared pieces: a state chip, a parent's bar of its leaves' states, and an item chip
-// that jumps to the item.
+// that jumps to the item. The state chip and the leaves' bar stay plain spans, as the graph's cards
+// draw them hundreds of times; the item chip, a control in the panel, is MUI's Chip (#394).
+import Chip from "@mui/material/Chip";
 import { label } from "../core/model.ts";
 import { STATES, STATE_NAMES, stateLabel, type State } from "../core/states.ts";
 import { leafStates } from "./describe.ts";
@@ -45,15 +47,18 @@ export function ItemChip({ id, withTitle = false }: { id: string; withTitle?: bo
     const key = label(analysis.model, id);
     const words = stateLabel(analysis.model, analysis.states, id);
     return (
-        <button
-            type="button"
+        <Chip
+            size="small"
             className={`ichip ${stateClass(analysis.states.get(id))}`}
             title={`${key} ${item?.title ?? ""} (${words})`}
             onClick={() => jump(id)}
-        >
-            {key}
-            {withTitle && item !== undefined ? <span className="ichip-title"> {item.title}</span> : null}
-        </button>
+            label={
+                <>
+                    {key}
+                    {withTitle && item !== undefined ? <span className="ichip-title"> {item.title}</span> : null}
+                </>
+            }
+        />
     );
 }
 

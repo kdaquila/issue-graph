@@ -1,8 +1,17 @@
 // The editors in the panel's item details (#361): the title in place, the body as Markdown with a
 // preview (never HTML), the parent and the blockers through combobox pickers. Each edit goes to the
 // store's edit slice, which folds it into the pending ops; nothing here keeps an edit of its own
-// once it's committed.
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
+// once it's committed. The controls are MUI's (#394).
+import CloseIcon from "@mui/icons-material/Close";
+import Autocomplete from "@mui/material/Autocomplete";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import type { Analysis } from "../core/analyse.ts";
 import { isAncestor, label } from "../core/model.ts";
@@ -25,12 +34,12 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
     const [draft, setDraft] = useState<string | null>(null);
     if (draft === null) {
         return (
-            <div className="title-line">
-                <p className="title-text">{title}</p>
-                <button type="button" className="small" onClick={() => setDraft(title)} aria-label="Edit the title">
+            <Box className="title-line">
+                <Typography className="title-text">{title}</Typography>
+                <Button onClick={() => setDraft(title)} aria-label="Edit the title">
                     Edit
-                </button>
-            </div>
+                </Button>
+            </Box>
         );
     }
     const empty = draft.trim() === "";
@@ -40,13 +49,13 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
         setDraft(null);
     };
     return (
-        <div className="title-line editing">
-            <input
-                type="text"
-                aria-label="Title"
-                aria-invalid={empty}
+        <Box className="title-line editing">
+            <TextField
+                fullWidth
                 value={draft}
                 autoFocus
+                error={empty}
+                helperText={empty ? "A title can't be empty." : undefined}
                 onChange={(e) => setDraft(e.target.value)}
                 onBlur={() => (empty ? undefined : save())}
                 onKeyDown={(e) => {
@@ -55,13 +64,9 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
                         save();
                     } else keepEscape(e, () => setDraft(null));
                 }}
+                slotProps={{ htmlInput: { "aria-label": "Title" }, formHelperText: { role: "alert" } }}
             />
-            {empty ? (
-                <p className="field-error" role="alert">
-                    A title can't be empty.
-                </p>
-            ) : null}
-        </div>
+        </Box>
     );
 }
 
@@ -82,11 +87,9 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
     if (draft === null) {
         return (
             <section className="psec body-sec">
-                <h3>
+                <Typography variant="subtitle2" component="h3" className="psec-h">
                     Body{" "}
-                    <button
-                        type="button"
-                        className="small"
+                    <Button
                         onClick={() => {
                             setDraft(body);
                             setPreview(false);
@@ -94,146 +97,128 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
                         aria-label="Edit the body"
                     >
                         Edit
-                    </button>
-                </h3>
+                    </Button>
+                </Typography>
                 {body.trim() === "" ? <p className="none">Empty</p> : <Body text={body} />}
             </section>
         );
     }
     return (
         <section className="psec body-sec editing">
-            <h3>Body</h3>
-            <p className="tabs" role="tablist" aria-label="The body">
-                <button type="button" role="tab" aria-selected={!preview} onClick={() => setPreview(false)}>
-                    Write
-                </button>
-                <button type="button" role="tab" aria-selected={preview} onClick={() => setPreview(true)}>
-                    Preview
-                </button>
-            </p>
+            <Typography variant="subtitle2" component="h3" className="psec-h">
+                Body
+            </Typography>
+            <Tabs value={preview ? 1 : 0} onChange={(_, v: number) => setPreview(v === 1)} aria-label="The body">
+                <Tab label="Write" />
+                <Tab label="Preview" />
+            </Tabs>
             {preview ? (
                 <Body text={draft} />
             ) : (
-                <textarea
-                    aria-label="Body (Markdown)"
-                    value={draft}
+                <TextField
+                    multiline
+                    fullWidth
                     rows={12}
+                    value={draft}
                     autoFocus
+                    className="mono"
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => keepEscape(e, () => setDraft(null))}
+                    slotProps={{ htmlInput: { "aria-label": "Body (Markdown)" } }}
                 />
             )}
-            <p className="actions">
-                <button type="button" onClick={() => setDraft(null)}>
-                    Cancel
-                </button>
-                <button
-                    type="button"
+            <Box className="actions">
+                <Button onClick={() => setDraft(null)}>Cancel</Button>
+                <Button
+                    variant="contained"
+                    color="primary"
                     onClick={() => {
                         edit({ kind: "setBody", item: id, body: draft });
                         setDraft(null);
                     }}
                 >
                     Save body
-                </button>
-            </p>
+                </Button>
+            </Box>
         </section>
     );
 }
 
 /**
- * Picks an item by key or title: an ARIA combobox over the analysis' items, `allow` deciding which
- * may be picked. Enter or a click picks; Escape closes the list.
+ * Picks an item by key or title: MUI's Autocomplete over the analysis' items (the search's matches,
+ * `allow` deciding which may be picked), its list shown once something's typed. Enter (on the first
+ * match, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
+ * field, and goes no further. Also the toolbar's search.
  */
 export function Picker({
     analysis,
     label: name,
     placeholder,
-    allow,
+    allow = () => true,
     onPick,
+    className,
 }: {
     analysis: Analysis;
     label: string;
     placeholder: string;
-    allow: (id: string) => boolean;
+    allow?: (id: string) => boolean;
     onPick: (id: string) => void;
+    className?: string;
 }) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
-    const [active, setActive] = useState(0);
-    const listId = useId();
     const matches = search(analysis, query, 200).filter(allow).slice(0, 12);
-    const showList = open && query.trim() !== "";
-    const pick = (id: string | undefined) => {
-        if (id === undefined) return;
-        onPick(id);
-        setQuery("");
-        setOpen(false);
-    };
+    const { model, states } = analysis;
     return (
-        <div className="picker">
-            <input
-                type="search"
-                role="combobox"
-                aria-label={name}
-                placeholder={placeholder}
-                aria-expanded={showList}
-                aria-controls={listId}
-                aria-autocomplete="list"
-                aria-activedescendant={showList && matches.length > 0 ? `${listId}-${active}` : undefined}
-                value={query}
-                onChange={(e) => {
-                    setQuery(e.target.value);
-                    setActive(0);
-                    setOpen(true);
-                }}
-                onFocus={() => setOpen(true)}
-                onBlur={() => setOpen(false)}
-                onKeyDown={(e) => {
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                        e.preventDefault();
-                        setOpen(true);
-                        const n = matches.length;
-                        if (n > 0) setActive((a) => (a + (e.key === "ArrowDown" ? 1 : n - 1)) % n);
-                    } else if (e.key === "Enter") {
-                        e.preventDefault();
-                        pick(matches[active]);
-                    } else if (showList || query !== "") {
-                        keepEscape(e, () => {
-                            setOpen(false);
-                            setQuery("");
-                        });
-                    }
-                }}
-            />
-            {showList ? (
-                <ul className="search-list" role="listbox" id={listId} aria-label={`${name}: matches`}>
-                    {matches.length === 0 ? (
-                        <li className="none" role="presentation">
-                            No match
-                        </li>
-                    ) : (
-                        matches.map((id, i) => (
-                            <li
-                                key={id}
-                                id={`${listId}-${i}`}
-                                role="option"
-                                aria-selected={i === active}
-                                className={i === active ? "act" : undefined}
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => pick(id)}
-                            >
-                                <span className="key">{label(analysis.model, id)}</span>{" "}
-                                <span className="ti">{analysis.model.items.get(id)?.title}</span>{" "}
-                                <span className={`chip ${stateClass(analysis.states.get(id))}`}>
-                                    {stateLabel(analysis.model, analysis.states, id)}
-                                </span>
-                            </li>
-                        ))
-                    )}
-                </ul>
-            ) : null}
-        </div>
+        <Autocomplete<string, false, false, false>
+            className={`picker ${className ?? ""}`}
+            options={matches}
+            value={null}
+            inputValue={query}
+            open={open && query.trim() !== ""}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            onInputChange={(_, v, reason) => {
+                setQuery(reason === "input" ? v : "");
+                if (reason === "input") setOpen(true);
+            }}
+            onKeyDown={(e) => {
+                // Enter here picks a match, never submits a form round the picker (New item…).
+                if (e.key === "Enter") e.preventDefault();
+            }}
+            onChange={(_, id) => {
+                if (id === null) return;
+                onPick(id);
+                setQuery("");
+                setOpen(false);
+            }}
+            filterOptions={(ids) => ids}
+            getOptionLabel={(id) => `${label(model, id)} ${model.items.get(id)?.title ?? ""}`}
+            autoHighlight
+            clearOnEscape
+            noOptionsText="No match"
+            slotProps={{ listbox: { "aria-label": `${name}: matches` }, popper: { className: "picker-popper" } }}
+            renderOption={(props, id) => {
+                const { key, ...rest } = props;
+                return (
+                    <li key={key} {...rest} className={`${rest.className ?? ""} pick-opt`}>
+                        <span className="key">{label(model, id)}</span>
+                        <span className="ti">{model.items.get(id)?.title}</span>
+                        <span className={`chip ${stateClass(states.get(id))}`}>{stateLabel(model, states, id)}</span>
+                    </li>
+                );
+            }}
+            renderInput={(params) => (
+                <TextField
+                    {...params}
+                    placeholder={placeholder}
+                    slotProps={{
+                        ...params.slotProps,
+                        htmlInput: { ...params.slotProps.htmlInput, "aria-label": name },
+                    }}
+                />
+            )}
+        />
     );
 }
 
@@ -246,20 +231,16 @@ export function ParentEditor({ analysis, id, children }: { analysis: Analysis; i
     return (
         <div className="under-edit">
             {children}
-            <p className="edit-row">
-                <button type="button" className="small" onClick={() => setPicking(!picking)} aria-expanded={picking}>
+            <Box className="edit-row">
+                <Button onClick={() => setPicking(!picking)} aria-expanded={picking}>
                     Change parent
-                </button>
+                </Button>
                 {parent !== null ? (
-                    <button
-                        type="button"
-                        className="small"
-                        onClick={() => edit({ kind: "setParent", item: id, parent: null })}
-                    >
+                    <Button onClick={() => edit({ kind: "setParent", item: id, parent: null })}>
                         Move to the top level
-                    </button>
+                    </Button>
                 ) : null}
-            </p>
+            </Box>
             {picking ? (
                 <Picker
                     analysis={analysis}
@@ -282,25 +263,24 @@ export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: strin
     const blockedBy = analysis.model.items.get(id)?.blockedBy ?? [];
     return (
         <section className="psec">
-            <h3>
+            <Typography variant="subtitle2" component="h3" className="psec-h">
                 Blocked by<span className="n"> ({blockedBy.length})</span>
-            </h3>
+            </Typography>
             {blockedBy.length === 0 ? (
-                <p className="none">None</p>
+                <Typography className="none">None</Typography>
             ) : (
                 <ul className="chips">
                     {blockedBy.map((b) => (
                         <li key={b} className="removable">
                             <ItemChip id={b} withTitle />
-                            <button
-                                type="button"
-                                className="icon x"
+                            <IconButton
+                                size="small"
                                 aria-label={`Remove the link: ${label(analysis.model, b)} no longer blocks ${label(analysis.model, id)}`}
                                 title="Remove this link"
                                 onClick={() => edit({ kind: "removeBlocker", item: id, blocker: b })}
                             >
-                                ×
-                            </button>
+                                <CloseIcon fontSize="small" />
+                            </IconButton>
                         </li>
                     ))}
                 </ul>

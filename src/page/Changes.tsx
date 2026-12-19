@@ -1,7 +1,12 @@
 // The Changes tab (#361): the pending ops, each with its own undo; the errors that block export and
 // the warnings that don't; Copy and Download of the changeset; and, once exported, Clear exported
 // edits and Discard all. The app never sorts out what landed: the agent the changeset goes to
-// reports that in conversation (the owner, #354's answer 13).
+// reports that in conversation (the owner, #354's answer 13). The controls are MUI's (#394).
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Typography from "@mui/material/Typography";
 import { useState } from "react";
 import type { Problem } from "../core/problems.ts";
 import { label } from "../core/model.ts";
@@ -81,18 +86,18 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
 
     return (
         <div className="changes">
-            <p className="edit-row">
-                <button type="button" className="small" onClick={undo} disabled={!canUndo}>
+            <Box className="edit-row">
+                <Button onClick={undo} disabled={!canUndo}>
                     Undo
-                </button>
-                <button type="button" className="small" onClick={redo} disabled={!canRedo}>
+                </Button>
+                <Button onClick={redo} disabled={!canRedo}>
                     Redo
-                </button>
-            </p>
+                </Button>
+            </Box>
             {edits.length === 0 ? (
-                <p className="none">
+                <Typography className="none">
                     No pending edits. Select an item to edit its title, body, parent or blockers, or make a New item.
-                </p>
+                </Typography>
             ) : (
                 <>
                     {verdict.errors.length > 0 ? (
@@ -102,9 +107,9 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                         <ProblemList title="Warnings" problems={verdict.warnings} level="warning" />
                     ) : null}
                     <section className="psec">
-                        <h3>
+                        <Typography variant="subtitle2" component="h3" className="psec-h">
                             Pending edits<span className="n"> ({edits.length})</span>
-                        </h3>
+                        </Typography>
                         <ol className="ops">
                             {edits.map((e, i) => {
                                 const path = `$.ops[${i}]`;
@@ -120,13 +125,22 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                                         {analysis.model.items.has(id) ? <ItemChip id={id} /> : null}{" "}
                                         <span className="op-text">{describeOp(e.op, name)}</span>
                                         {flags.map((f) => (
-                                            <span key={f} className={`flag ${f.replace(/[^a-z]+/g, "-")}`}>
-                                                {f}
-                                            </span>
+                                            <Chip
+                                                key={f}
+                                                size="small"
+                                                variant="outlined"
+                                                color={
+                                                    f === "can't apply"
+                                                        ? "error"
+                                                        : f === "exported"
+                                                          ? "default"
+                                                          : "warning"
+                                                }
+                                                className="flag"
+                                                label={f}
+                                            />
                                         ))}
-                                        <button
-                                            type="button"
-                                            className="small"
+                                        <Button
                                             onClick={() => withdrawEdit(i)}
                                             title={
                                                 e.op.op === "create"
@@ -135,34 +149,38 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                                             }
                                         >
                                             Undo this
-                                        </button>
+                                        </Button>
                                     </li>
                                 );
                             })}
                         </ol>
                     </section>
                     <section className="psec export">
-                        <h3>Export the changeset</h3>
-                        <p className="edit-row">
-                            <button type="button" onClick={copy} disabled={blocked}>
+                        <Typography variant="subtitle2" component="h3" className="psec-h">
+                            Export the changeset
+                        </Typography>
+                        <Box className="edit-row">
+                            <Button variant="contained" color="primary" onClick={copy} disabled={blocked}>
                                 Copy changeset
-                            </button>
-                            <button type="button" onClick={download} disabled={blocked}>
+                            </Button>
+                            <Button onClick={download} disabled={blocked}>
                                 Download
-                            </button>
-                        </p>
+                            </Button>
+                        </Box>
                         {blocked ? (
-                            <p className="muted">Export is off until the errors above are fixed.</p>
+                            <Typography variant="body2" className="muted">
+                                Export is off until the errors above are fixed.
+                            </Typography>
                         ) : (
-                            <p className="muted">
+                            <Typography variant="body2" className="muted">
                                 Paste it into an AI session: the agent checks each op against the tracker, shows you the
                                 plan, and carries it out once you say go.
-                            </p>
+                            </Typography>
                         )}
                         {said === null ? null : (
-                            <p role="status" className="said">
+                            <Typography variant="body2" role="status" className="said">
                                 {said}
-                            </p>
+                            </Typography>
                         )}
                     </section>
                 </>
@@ -170,50 +188,50 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
             {exported !== null || edits.length > 0 ? (
                 <section className="psec">
                     {exported !== null ? (
-                        <p className="muted">
+                        <Typography variant="body2" className="muted">
                             Last exported {new Date(exported.at).toLocaleString()}, {exported.keys.length} op
                             {exported.keys.length === 1 ? "" : "s"}. Once the agent has carried it out and the snapshot
                             is fresh, clear what was exported.
-                        </p>
+                        </Typography>
                     ) : null}
-                    <p className="edit-row">
+                    <Box className="edit-row">
                         {exported !== null ? (
-                            <button
-                                type="button"
-                                className="small"
+                            <Button
                                 onClick={() => {
                                     clearExported();
                                     setSaid(null);
                                 }}
                             >
                                 Clear exported edits
-                            </button>
+                            </Button>
                         ) : null}
                         {edits.length > 0 && !confirming ? (
-                            <button type="button" className="small" onClick={() => setConfirming(true)}>
-                                Discard all…
-                            </button>
+                            <Button onClick={() => setConfirming(true)}>Discard all…</Button>
                         ) : null}
-                    </p>
+                    </Box>
                     {confirming ? (
-                        <p className="confirm" role="alert">
+                        <Alert
+                            severity="warning"
+                            className="confirm"
+                            action={
+                                <>
+                                    <Button
+                                        color="error"
+                                        onClick={() => {
+                                            discardAll();
+                                            setConfirming(false);
+                                            setSaid(null);
+                                        }}
+                                    >
+                                        Discard
+                                    </Button>
+                                    <Button onClick={() => setConfirming(false)}>Keep them</Button>
+                                </>
+                            }
+                        >
                             Discard all {edits.length} pending edit{edits.length === 1 ? "" : "s"}? Undo brings them
-                            back until you reload.{" "}
-                            <button
-                                type="button"
-                                className="small"
-                                onClick={() => {
-                                    discardAll();
-                                    setConfirming(false);
-                                    setSaid(null);
-                                }}
-                            >
-                                Discard
-                            </button>{" "}
-                            <button type="button" className="small" onClick={() => setConfirming(false)}>
-                                Keep them
-                            </button>
-                        </p>
+                            back until you reload.
+                        </Alert>
                     ) : null}
                 </section>
             ) : null}
@@ -232,10 +250,10 @@ function ProblemList({
 }) {
     return (
         <section className="psec" aria-label={title}>
-            <h3>
+            <Typography variant="subtitle2" component="h3" className="psec-h">
                 {title}
                 <span className="n"> ({problems.length})</span>
-            </h3>
+            </Typography>
             <ul className="lines">
                 {problems.map((p, i) => (
                     <li key={i} className={`check ${level}`}>

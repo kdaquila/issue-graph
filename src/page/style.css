@@ -1,70 +1,37 @@
-/* The page's look: the lanes page's palette and state colours (#349), in light and dark. */
+/* What MUI doesn't draw (#394): the frame, the graph (React Flow's pieces, the cards, boxes and
+   links, kept as plain classes so hundreds of them pan and zoom smoothly), the panel's lists, and a
+   few touches to MUI's controls. Colours come from the theme (theme.ts) as MUI's CSS variables,
+   which follow the system's light or dark setting; MUI's own styles sit in `@layer mui`, so these
+   plain rules win over them. */
 :root {
-    color-scheme: light dark;
-    --bg: light-dark(#e8e5de, #151412);
-    --panel: light-dark(#f7f5f0, #201e1b);
-    --ink: light-dark(#1b1a17, #ece8df);
-    --mut: light-dark(#6a665d, #9d978b);
-    --rule: light-dark(#c9c3b6, #3b3833);
-    --acc: light-dark(#c8481c, #f2784a);
-    --bad: light-dark(#b3261e, #ff6b62);
-    --box: light-dark(rgb(255 255 255 / 0.35), rgb(255 255 255 / 0.035));
-    --wait-bg: light-dark(#e2c77e, #a88d45);
-    --wait-fg: light-dark(#1b1a17, #151412);
-    --ready-bg: var(--acc);
-    --ready-fg: light-dark(#fff, #151412);
-    --prog-bg: light-dark(#2f5f8a, #7fb0dc);
-    --prog-fg: light-dark(#fff, #151412);
-    --draft-bg: light-dark(#d6d1c6, #3b3833);
-    --draft-fg: light-dark(#4f4b44, #b5afa3);
+    --bg: var(--mui-palette-background-default);
+    --panel: var(--mui-palette-background-paper);
+    --ink: var(--mui-palette-text-primary);
+    --mut: var(--mui-palette-text-secondary);
+    --rule: var(--mui-palette-divider);
+    --acc: var(--mui-palette-primary-main);
+    --bad: var(--mui-palette-error-main);
+    --box: var(--mui-palette-ig-box);
+    --wait-bg: var(--mui-palette-ig-waitBg);
+    --wait-fg: var(--mui-palette-ig-waitFg);
+    --ready-bg: var(--mui-palette-ig-readyBg);
+    --ready-fg: var(--mui-palette-ig-readyFg);
+    --prog-bg: var(--mui-palette-ig-progBg);
+    --prog-fg: var(--mui-palette-ig-progFg);
+    --draft-bg: var(--mui-palette-ig-draftBg);
+    --draft-fg: var(--mui-palette-ig-draftFg);
     --done-bg: var(--ink);
     --done-fg: var(--bg);
-    font:
-        15px/1.45 system-ui,
-        "Segoe UI",
-        Roboto,
-        sans-serif;
-}
-* {
-    box-sizing: border-box;
-}
-body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-}
-button,
-select,
-input,
-textarea {
-    font: inherit;
-    color: inherit;
-}
-button,
-select {
-    border: 1px solid var(--rule);
-    background: var(--panel);
-    border-radius: 8px;
-    padding: 4px 12px;
-    min-height: 36px;
-    cursor: pointer;
-}
-button:focus-visible,
-select:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-a:focus-visible {
-    outline: 3px solid var(--acc);
-    outline-offset: 2px;
-}
-a {
-    color: inherit;
 }
 code {
     font-size: 0.92em;
 }
 .muted {
     color: var(--mut);
+}
+.mono textarea {
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
 }
 
 /* The states (style the chips, the bars, the item chips and the minimap). */
@@ -124,10 +91,6 @@ code {
     gap: 4px 16px;
     padding: 10px max(2vw, 16px) 8px;
 }
-.top h1 {
-    font-size: 20px;
-    margin: 0;
-}
 .source {
     margin: 0;
     color: var(--mut);
@@ -150,81 +113,41 @@ code {
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 12px;
-    padding: 8px max(2vw, 16px);
+    padding: 10px max(2vw, 16px) 8px;
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
-.toolbar label {
-    font-size: 14px;
-    color: var(--mut);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+.toolbar .check {
+    margin: 0;
 }
-.toolbar input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
+.toolbar .hl {
+    min-width: 168px;
 }
-.toolbar .hl.paused select {
+.toolbar .hl.paused .MuiOutlinedInput-notchedOutline {
     border-style: dashed;
+}
+.toolbar .hl.paused .MuiSelect-select {
     color: var(--mut);
 }
 .toolbar-slot {
     display: contents;
 }
 .search {
-    position: relative;
+    width: 260px;
 }
-.search input {
-    border: 1px solid var(--rule);
-    background: var(--panel);
-    border-radius: 8px;
-    padding: 6px 10px;
-    min-height: 36px;
-    width: 240px;
-    font-size: 16px;
-}
-.search-list {
-    position: absolute;
-    z-index: 30;
-    left: 0;
-    top: calc(100% + 4px);
-    width: min(480px, 90vw);
-    margin: 0;
-    padding: 4px;
-    list-style: none;
-    max-height: min(360px, 60vh);
-    overflow: auto;
-    background: var(--panel);
-    border: 1px solid var(--ink);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-}
-.search-list li {
-    display: flex;
+
+/* An item picker's options (the search, the parent and blocker pickers). */
+.pick-opt {
     gap: 8px;
-    align-items: center;
-    padding: 6px 8px;
-    min-height: 40px;
-    border-radius: 6px;
-    cursor: pointer;
 }
-.search-list li .ti {
+.pick-opt .ti {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.search-list li.act {
-    background: color-mix(in srgb, var(--acc) 16%, var(--panel));
-    outline: 2px solid var(--acc);
-    outline-offset: -2px;
-}
-.search-list li.none {
-    cursor: default;
-    color: var(--mut);
-}
-/* The filters (#360): one line each, the first pick a chip and the rest a "+n" badge. */
+
+/* The filters (#360): one line each, the first pick a chip and the rest a "+n" chip. */
 .filters {
     display: flex;
     flex-wrap: wrap;
@@ -233,178 +156,39 @@ code {
     width: 100%;
 }
 .cb {
-    position: relative;
     flex: 1 1 200px;
     max-width: 360px;
 }
-.cbf {
-    display: flex;
+.cb .MuiAutocomplete-inputRoot {
     flex-wrap: nowrap;
-    gap: 6px;
-    align-items: center;
-    height: 44px;
-    padding: 0 4px 0 8px;
-    border: 1px solid var(--rule);
-    background: var(--panel);
-    border-radius: 8px;
-    cursor: text;
     overflow: hidden;
 }
-.cbf:focus-within {
-    outline: 3px solid var(--acc);
-    outline-offset: 1px;
-    border-color: var(--acc);
-}
-.cbf > label {
-    flex: none;
-    font-size: 13px;
-    color: var(--mut);
-    cursor: text;
-}
-.picks {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    flex: 0 1 auto;
-    min-width: 0;
-}
-.pick {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    background: var(--ink);
-    color: var(--bg);
-    border-radius: 999px;
-    padding: 0 0 0 10px;
-    font-size: 13px;
-    height: 32px;
-    min-width: min(76px, 100%);
-    flex: 0 1 auto;
-}
-.pick > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.pick button {
-    flex: none;
-    border: 0;
-    background: none;
-    color: inherit;
-    border-radius: 999px;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
-}
-.pick button:hover {
-    background: color-mix(in srgb, var(--bg) 22%, transparent);
-}
-.more {
-    flex: none;
-    border: 1px solid var(--ink);
-    background: var(--panel);
-    color: var(--ink);
-    border-radius: 999px;
-    height: 32px;
-    min-width: 36px;
-    padding: 0 8px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-}
-.cbf input {
-    flex: 1 1 44px;
+.cb .MuiAutocomplete-inputRoot .MuiAutocomplete-input {
     min-width: 44px;
-    border: 0;
-    background: none;
-    color: var(--ink);
-    outline: none;
-    font-size: 16px;
-    min-height: 32px;
-    padding: 0 2px;
 }
-.cbf input::placeholder {
-    color: var(--mut);
+.cb .pick {
+    min-width: 0;
+    flex: 0 1 auto;
 }
-.cbl {
-    position: absolute;
-    z-index: 30;
-    left: 0;
-    min-width: 100%;
-    width: max-content;
-    max-width: min(480px, 90vw);
-    top: calc(100% + 4px);
-    margin: 0;
-    padding: 4px;
-    list-style: none;
-    max-height: min(360px, 60vh);
-    overflow: auto;
-    background: var(--panel);
-    border: 1px solid var(--ink);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-}
-.cbl li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 15px;
-}
-.cbl li[role="option"]::before {
-    content: "";
-    box-sizing: border-box;
+.cb .more {
     flex: none;
-    width: 16px;
-    height: 16px;
-    border: 1px solid var(--mut);
-    border-radius: 4px;
+    font-weight: 700;
 }
-.cbl[aria-multiselectable="false"] li[role="option"]::before {
-    border-radius: 999px;
+.cb-opt {
+    gap: 6px;
 }
-.cbl li[aria-selected="true"]::before {
-    content: "✓";
-    display: grid;
-    place-items: center;
-    font-size: 12px;
-    background: var(--ink);
-    border-color: var(--ink);
-    color: var(--bg);
+.cb-opt .cb-mark {
+    padding: 2px;
 }
-.cbl li .nm {
+.cb-opt .nm {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.cbl li small {
+.cb-opt small {
     color: var(--mut);
     font-size: 12px;
-}
-.cbl li.act {
-    background: color-mix(in srgb, var(--acc) 16%, var(--panel));
-    outline: 2px solid var(--acc);
-    outline-offset: -2px;
-}
-.cbl li.grp {
-    min-height: 28px;
-    cursor: default;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--mut);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-.cbl li.none {
-    cursor: default;
-    color: var(--mut);
 }
 .swatch {
     flex: none;
@@ -412,23 +196,13 @@ code {
     height: 10px;
     border-radius: 999px;
 }
-/* A date or number field's range (#375): one line, like a combobox, from and to either open. */
+/* A date or number field's range (#375): one line, its name, a from and a to, either open. */
 .rng {
     display: flex;
     flex: 0 1 auto;
     align-items: center;
     gap: 4px;
-    height: 44px;
-    padding: 0 4px 0 8px;
-    border: 1px solid var(--rule);
-    background: var(--panel);
-    border-radius: 8px;
     max-width: 100%;
-}
-.rng:focus-within {
-    outline: 3px solid var(--acc);
-    outline-offset: 1px;
-    border-color: var(--acc);
 }
 .rng-l {
     flex: none;
@@ -436,57 +210,18 @@ code {
     color: var(--mut);
     margin-right: 2px;
 }
-.rng input {
-    min-width: 0;
-    min-height: 32px;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: none;
-    color: var(--ink);
-    font: inherit;
-    font-size: 15px;
-    padding: 0 4px;
-}
 .rng input[type="number"] {
     width: 72px;
 }
-.rng input:focus {
-    outline: none;
-    border-color: var(--acc);
-}
 .rng-to {
     color: var(--mut);
-}
-.rng-x {
-    flex: none;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--ink);
-    cursor: pointer;
-    font-size: 16px;
-}
-.rng-x:hover {
-    background: color-mix(in srgb, var(--ink) 12%, transparent);
 }
 .filter-count {
     font-size: 14px;
     font-weight: 700;
 }
 .filter-note {
-    margin: 0;
-    font-size: 14px;
-    color: var(--mut);
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.filter-note .dismiss {
-    min-width: 32px;
-    min-height: 32px;
+    padding: 0 8px;
 }
 .key {
     font-weight: 700;
@@ -548,6 +283,11 @@ code {
 .react-flow__node {
     cursor: default;
 }
+.react-flow__controls-button {
+    min-height: 0;
+    padding: 4px;
+    border-radius: 0;
+}
 
 .card {
     position: relative;
@@ -574,7 +314,8 @@ code {
     border-radius: 8px;
 }
 .card-main:focus-visible,
-.box-main:focus-visible {
+.box-main:focus-visible,
+.toggle:focus-visible {
     outline: 3px solid var(--acc);
     outline-offset: 2px;
 }
@@ -605,6 +346,11 @@ code {
     opacity: 0.6;
 }
 .toggle {
+    font: inherit;
+    color: inherit;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    cursor: pointer;
     position: absolute;
     right: 4px;
     top: 4px;
@@ -795,16 +541,13 @@ code {
     max-height: calc(100% - 32px);
     display: flex;
     flex-direction: column;
-    background: var(--panel);
-    border: 1px solid var(--ink);
-    border-radius: 10px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    border: 1px solid var(--rule);
 }
 .panel-hd {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px 8px 14px;
+    gap: 4px;
+    padding: 6px 8px 6px 14px;
     border-bottom: 1px solid var(--rule);
 }
 .panel:not([data-open]) .panel-hd {
@@ -812,24 +555,17 @@ code {
 }
 .panel-hd h2 {
     flex: 1;
-    font-size: 15px;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.icon {
-    min-width: 36px;
-    padding: 0;
+    font-weight: 600;
 }
 .panel-body {
     overflow: auto;
-    padding: 4px 14px 14px;
+    padding: 0 14px 14px;
 }
-.psec h3 {
-    font-size: 13px;
+.ptabs {
+    border-bottom: 1px solid var(--rule);
+}
+.psec-h {
     color: var(--mut);
-    font-weight: 500;
     margin: 14px 0 4px;
 }
 .psec .n {
@@ -854,20 +590,19 @@ code {
     padding: 2px 0;
     border-bottom: 1px dotted var(--rule);
 }
-.ichip {
-    border: 0;
+.chips li {
+    min-width: 0;
+}
+.ichip.MuiChip-root {
     background: var(--sb);
     color: var(--sf);
     border-radius: 6px;
-    padding: 1px 8px;
-    min-height: 28px;
-    font-size: 13px;
     font-weight: 600;
-    text-align: left;
     max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    justify-content: flex-start;
+}
+.ichip.MuiChip-root:hover {
+    background: color-mix(in srgb, var(--sb) 82%, var(--ink));
 }
 .ichip-title {
     font-weight: 400;
@@ -906,25 +641,11 @@ dl.fields dd {
 .check.error .lvl {
     color: var(--bad);
 }
-dialog.paste {
-    width: min(720px, 92vw);
-    background: var(--panel);
-    color: var(--ink);
-    border: 1px solid var(--ink);
-    border-radius: 10px;
+.check.warning .lvl {
+    color: var(--mui-palette-warning-main);
 }
-dialog.paste textarea {
-    width: 100%;
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
-    background: var(--bg);
-    border: 1px solid var(--rule);
-    border-radius: 6px;
-}
-dialog.paste .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
+.source-link {
+    margin-top: 12px;
 }
 
 /* Editing (#361): pending edits on the graph, the editors, the Changes tab. */
@@ -952,45 +673,10 @@ dialog.paste .actions {
     border-color: var(--prog-bg);
     color: var(--prog-bg);
 }
-button.small {
-    min-height: 28px;
-    padding: 1px 8px;
-    font-size: 13px;
-}
-button:disabled {
-    opacity: 0.45;
-    cursor: default;
-}
 .edit-controls {
     display: inline-flex;
     flex-wrap: wrap;
     gap: 6px;
-}
-.changes-btn.some {
-    border-color: var(--prog-bg);
-    color: var(--prog-bg);
-    font-weight: 600;
-}
-.changes-btn.bad {
-    border-color: var(--bad);
-    color: var(--bad);
-    font-weight: 600;
-}
-.ptabs {
-    display: flex;
-    gap: 4px;
-    margin: 6px 0 0;
-}
-.ptabs button,
-.tabs button {
-    min-height: 28px;
-    padding: 1px 10px;
-    font-size: 13px;
-}
-.ptabs button[aria-selected="true"],
-.tabs button[aria-selected="true"] {
-    background: var(--ink);
-    color: var(--bg);
 }
 .title-line {
     display: flex;
@@ -1007,44 +693,23 @@ button:disabled {
     flex-direction: column;
     align-items: stretch;
 }
-.title-line input,
-.picker input,
-.new-item input[type="text"],
-.body-sec textarea {
-    width: 100%;
-    box-sizing: border-box;
-    border: 1px solid var(--rule);
-    background: var(--bg);
-    border-radius: 6px;
-    padding: 6px 8px;
-}
-.body-sec textarea {
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
-}
-.field-error {
-    color: var(--bad);
-    font-size: 13px;
-    margin: 4px 0 0;
-}
 .picker {
-    position: relative;
     margin-top: 6px;
 }
-.edit-row {
+.edit-row,
+.actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
     margin: 6px 0 0;
 }
+.body-sec .actions {
+    justify-content: flex-end;
+}
 .chips li.removable {
     display: flex;
     gap: 4px;
     align-items: center;
-}
-.icon.x {
-    min-width: 28px;
-    min-height: 28px;
 }
 .md {
     font-size: 14px;
@@ -1064,12 +729,6 @@ button:disabled {
     font-size: 15px;
     margin: 12px 0 4px;
 }
-.body-sec .actions,
-.new-item .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-}
 .new-item .field {
     display: block;
     margin: 8px 0;
@@ -1083,31 +742,15 @@ ol.ops li {
     padding: 4px 0;
     border-bottom: 1px dotted var(--rule);
 }
-ol.ops li > button {
+ol.ops li > .MuiChip-root,
+ol.ops li > .MuiButton-root {
     margin-left: 6px;
 }
-.flag {
-    display: inline-block;
-    margin-left: 6px;
-    padding: 0 6px;
-    border-radius: 4px;
-    font-size: 11px;
-    border: 1px solid var(--mut);
-    color: var(--mut);
-}
-.flag.can-t-apply {
-    border-color: var(--bad);
-    color: var(--bad);
-}
-.flag.changed-since,
-.flag.older-snapshot {
-    border-color: var(--wait-bg);
-}
-.check.warning .lvl {
-    color: var(--wait-bg);
+.said {
+    margin-top: 6px;
 }
 .confirm {
-    font-size: 14px;
+    margin-top: 8px;
 }
 
 @media (max-width: 899.98px) {
@@ -1132,9 +775,4 @@ ol.ops li > button {
         margin: 12px;
         box-shadow: none;
     }
-}
-.react-flow__controls-button {
-    min-height: 0;
-    padding: 4px;
-    border-radius: 0;
 }

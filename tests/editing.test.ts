@@ -79,6 +79,8 @@ function changes(): string {
 
 function pick(name: string | RegExp, query: string) {
     const box = within(panel()).getByRole("combobox", { name });
+    // Focused first, as a person would: MUI's Autocomplete puts back an unfocused field's text (#394).
+    act(() => box.focus());
     fireEvent.change(box, { target: { value: query } });
     fireEvent.keyDown(box, { key: "Enter" });
 }
