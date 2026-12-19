@@ -34,6 +34,7 @@ export function Filters() {
         () => (model === null ? [] : parents(model).map((p) => ({ id: p.id, name: p.name, depth: p.depth }))),
         [model],
     );
+    const underPick = useMemo(() => (filters.under === null ? NONE : [filters.under]), [filters.under]);
     const options = useMemo(
         () =>
             model === null
@@ -54,7 +55,7 @@ export function Filters() {
                 label="Under"
                 single
                 options={under}
-                picked={filters.under === null ? [] : [filters.under]}
+                picked={underPick}
                 onChange={(ids) => setUnder(ids[0] ?? null)}
                 placeholder="Anywhere"
             />
@@ -64,7 +65,7 @@ export function Filters() {
                     id={f.id}
                     label={f.name}
                     options={options[i] ?? []}
-                    picked={filters.picks[f.id] ?? []}
+                    picked={filters.picks[f.id] ?? NONE}
                     onChange={(ids) => setPicks(f.id, ids)}
                     placeholder="Any"
                 />
@@ -101,6 +102,7 @@ export function Filters() {
 }
 
 const OPEN: Range = { from: null, to: null };
+const NONE: readonly string[] = [];
 
 interface RangeBoxProps {
     readonly filter: RangeFilter;
@@ -201,7 +203,9 @@ interface ComboProps {
  */
 export function Combo({ id, label, options, picked, onChange, single = false, placeholder }: ComboProps) {
     const byId = useMemo(() => new Map(options.map((o) => [o.id, o] as const)), [options]);
-    const value = picked.map((p) => byId.get(p) ?? { id: p, name: p });
+    // The same array while the picks are (the store keeps theirs; NONE stands for none): Autocomplete
+    // takes a new value as a change, and a change puts the field's text back, even mid-typing.
+    const value = useMemo(() => picked.map((p) => byId.get(p) ?? { id: p, name: p }), [picked, byId]);
     const grouped = options.some((o) => o.group !== undefined);
     return (
         <Autocomplete<ComboOption, true, true, false>
@@ -222,6 +226,13 @@ export function Combo({ id, label, options, picked, onChange, single = false, pl
             getOptionKey={(o) => o.id}
             isOptionEqualToValue={(o, v) => o.id === v.id}
             {...(grouped ? { groupBy: (o: ComboOption) => o.group ?? "" } : {})}
+            renderGroup={(params) => (
+                // "No …" has no group: no empty heading over it.
+                <li key={params.key} className="cb-grp">
+                    {params.group === "" ? null : <div className="cb-grp-h">{params.group}</div>}
+                    <ul className="cb-grp-ul">{params.children}</ul>
+                </li>
+            )}
             noOptionsText="No matches"
             slotProps={{ listbox: { "aria-label": label } }}
             renderValue={(picks, getItemProps) => {
