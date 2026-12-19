@@ -2,8 +2,9 @@
 // with undo and redo, and what follows from them: the input and analysis on screen, the verdict
 // that gates export, and the marks the graph draws. Pending edits are kept in localStorage per
 // source with the snapshot each was made on (.claude/rules/page.md).
+import { Value } from "typebox/value";
 import type { StoreApi } from "zustand";
-import type { Op } from "../../schema/changeset.ts";
+import { Op } from "../../schema/changeset.ts";
 import type { Input } from "../../schema/input.ts";
 import { analyse, type Analysis } from "../core/analyse.ts";
 import { applyOps, type Applied } from "../core/apply.ts";
@@ -81,7 +82,13 @@ function readEdits(storage: Storage | undefined, input: Input): SavedEdits {
         const edits = Array.isArray(v.edits)
             ? v.edits.filter(
                   (e): e is Edit =>
-                      typeof e === "object" && e !== null && typeof e.asOf === "string" && typeof e.op === "object",
+                      // Each op must be a whole changeset op: a malformed one (a hand edit, another
+                      // version) would throw in applyOps on every load, so it's dropped here.
+                      typeof e === "object" &&
+                      e !== null &&
+                      typeof e.asOf === "string" &&
+                      !Number.isNaN(Date.parse(e.asOf)) &&
+                      Value.Check(Op, e.op),
               )
             : [];
         const ex = v.exported;

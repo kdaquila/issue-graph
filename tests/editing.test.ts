@@ -300,4 +300,24 @@ describe("pending edits across a reload", () => {
         fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
         expect(within(panel()).getByText("older snapshot")).toBeTruthy();
     });
+
+    it("drops a malformed stored op rather than failing to load", async () => {
+        const store = await open();
+        const key = editsKey(store.getState().base!);
+        cleanup();
+        const good = {
+            op: {
+                op: "setTitle",
+                item: "PLAT-3",
+                title: "Settings",
+                base: { title: "Account settings" },
+                updatedAt: null,
+            },
+            asOf: "2026-12-01T12:00:00Z",
+        };
+        const bad = { op: { op: "setTitle", item: "PLAT-3", title: "No base" }, asOf: "2026-12-01T12:00:00Z" };
+        localStorage.setItem(key, JSON.stringify({ edits: [bad, good, { op: null, asOf: "x" }], exported: null }));
+        const again = await open();
+        expect(again.getState().ops).toEqual([good.op]);
+    });
 });
