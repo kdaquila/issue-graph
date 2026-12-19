@@ -1,0 +1,43 @@
+name: Step
+description: A step of work with its spec, for one session and one PR.
+type: Task
+body:
+    - type: markdown
+      attributes:
+          value: |
+              A step is built by one session on one branch and closed by one PR (`Closes #n`). Leave the status **Draft** while it's wanted but still hazy (the open questions say what's unknown), **Backlog** once it's complete. Set Priority on the issue, and the type (Task, Bug or Feature). The repository is public: link images rather than attach them, and attach none that aren't ours.
+    - type: textarea
+      id: goal
+      attributes:
+          label: Goal
+          description: What is true when this step is done, in a sentence or two.
+      validations:
+          required: true
+    - type: textarea
+      id: approach
+      attributes:
+          label: Approach
+          description: How it will be done, as far as it's known; the rules in `.claude/rules/` it changes.
+      validations:
+          required: true
+    - type: textarea
+      id: acceptance
+      attributes:
+          label: Acceptance checks
+          description: How the PR shows it's done; `npm run check` passes.
+      validations:
+          required: true
+    - type: textarea
+      id: open-questions
+      attributes:
+          label: Open questions
+          description: What the building session settles first, each with a recommendation, with the owner or by its own judgement in batch. "None" if none.
+      validations:
+          required: true
+    - type: textarea
+      id: out-of-scope
+      attributes:
+          label: Out of scope
+          description: What this step won't do, and where it goes instead.
+      validations:
+          required: true
