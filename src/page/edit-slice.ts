@@ -1,0 +1,217 @@
+// The store's edit slice (#361): the snapshot as loaded (`base`), the pending edits laid over it
+// with undo and redo, and what follows from them: the input and analysis on screen, the verdict
+// that gates export, and the marks the graph draws. Pending edits are kept in localStorage per
+// source with the snapshot each was made on (.claude/rules/page.md).
+import type { StoreApi } from "zustand";
+import type { Op } from "../../schema/changeset.ts";
+import type { Input } from "../../schema/input.ts";
+import { analyse, type Analysis } from "../core/analyse.ts";
+import { applyOps, type Applied } from "../core/apply.ts";
+import {
+    changeMarks,
+    clearEdits,
+    fold,
+    judge,
+    NO_MARKS,
+    opKey,
+    withdraw,
+    type Change,
+    type Edit,
+    type Marks,
+    type Verdict,
+} from "./edits.ts";
+import type { GraphState } from "./store.ts";
+
+/** The last export: when, and each op it held (by `opKey`), for "Clear exported edits". */
+export interface Exported {
+    readonly at: string;
+    readonly keys: readonly string[];
+}
+
+export interface EditState {
+    /** The snapshot as loaded, before any edit. `input` is it with the edits applied. */
+    readonly base: Input | null;
+    readonly edits: readonly Edit[];
+    /** The edits' ops, one array per change (applyOps is memoised on it). */
+    readonly ops: readonly Op[];
+    readonly applied: Applied | null;
+    readonly verdict: Verdict;
+    readonly marks: Marks;
+    /** Earlier edit lists, the last the most recent, for undo; and the undone ones, for redo. */
+    readonly past: readonly (readonly Edit[])[];
+    readonly future: readonly (readonly Edit[])[];
+    readonly exported: Exported | null;
+    /** What the panel shows: the selection or overview, or the Changes list. */
+    readonly panelTab: "item" | "changes";
+
+    /** Folds a change into the edits; returns a create's new ref. */
+    edit(change: Change): string | undefined;
+    /** Creates an item, under `parent` if one is given, as one step to undo; returns its `new:n`. */
+    createItem(title: string, body: string, parent: string | null): string | undefined;
+    /** Takes back one pending op (a create with every op naming it). */
+    withdrawEdit(index: number): void;
+    undo(): void;
+    redo(): void;
+    /** Records that the edits as they are now were exported. */
+    markExported(at: string): void;
+    /** Drops the ops last exported, unchanged since, and any op left naming a dropped new item. */
+    clearExported(): void;
+    discardAll(): void;
+    setPanelTab(tab: "item" | "changes"): void;
+}
+
+const EDITS_KEY = "issue-graph:edits:1:";
+const HISTORY = 200;
+
+/** The localStorage key for a source's pending edits, as the view's (`viewKey`). */
+export function editsKey(input: Input): string {
+    return `${EDITS_KEY}${input.source.kind}:${input.source.name ?? ""}`;
+}
+
+interface SavedEdits {
+    edits: Edit[];
+    exported: Exported | null;
+}
+
+function readEdits(storage: Storage | undefined, input: Input): SavedEdits {
+    try {
+        const raw = storage?.getItem(editsKey(input));
+        if (raw === null || raw === undefined) return { edits: [], exported: null };
+        const v = JSON.parse(raw) as Partial<SavedEdits>;
+        const edits = Array.isArray(v.edits)
+            ? v.edits.filter(
+                  (e): e is Edit =>
+                      typeof e === "object" && e !== null && typeof e.asOf === "string" && typeof e.op === "object",
+              )
+            : [];
+        const ex = v.exported;
+        const exported =
+            ex !== null && ex !== undefined && typeof ex.at === "string" && Array.isArray(ex.keys) ? ex : null;
+        return { edits, exported };
+    } catch {
+        return { edits: [], exported: null };
+    }
+}
+
+function writeEdits(storage: Storage | undefined, input: Input, saved: SavedEdits): void {
+    try {
+        if (saved.edits.length === 0 && saved.exported === null) storage?.removeItem(editsKey(input));
+        else storage?.setItem(editsKey(input), JSON.stringify(saved));
+    } catch {
+        // A full or refused store loses the edits on reload only: they're still on the page.
+    }
+}
+
+const NO_VERDICT: Verdict = { errors: [], warnings: [] };
+
+/** Everything that follows from the snapshot and the edits. */
+export function derive(
+    base: Input,
+    edits: readonly Edit[],
+): Pick<EditState, "ops" | "applied" | "verdict" | "marks"> & { input: Input; analysis: Analysis } {
+    const ops = edits.map((e) => e.op);
+    const applied = applyOps(base, ops);
+    const analysis = analyse(applied.input);
+    const verdict = edits.length === 0 ? NO_VERDICT : judge(base, edits, applied, analyse(base), analysis);
+    return { ops, applied, verdict, marks: changeMarks(edits), input: applied.input, analysis };
+}
+
+/** The slice's initial state, and what `setLoaded` sets when a new snapshot comes in. */
+export function loadEdits(storage: Storage | undefined, base: Input) {
+    const saved = readEdits(storage, base);
+    return { base, edits: saved.edits, exported: saved.exported, past: [], future: [], ...derive(base, saved.edits) };
+}
+
+export function createEditSlice(
+    set: StoreApi<GraphState>["setState"],
+    get: StoreApi<GraphState>["getState"],
+    storage: Storage | undefined,
+): EditState {
+    /** Moves to a new edit list: recomputes, keeps the selection only if its item still exists, saves. */
+    const commit = (
+        edits: readonly Edit[],
+        history: Pick<EditState, "past" | "future">,
+        exported?: Exported | null,
+    ) => {
+        const { base, selected } = get();
+        if (base === null) return;
+        const next = derive(base, edits);
+        const keep = selected !== null && next.analysis.model.items.has(selected);
+        const ex = exported === undefined ? get().exported : exported;
+        set({ edits, ...history, ...next, exported: ex, selected: keep ? selected : null });
+        writeEdits(storage, base, { edits: [...edits], exported: ex });
+    };
+    const push = (edits: readonly Edit[], exported?: Exported | null) => {
+        const { past, edits: now } = get();
+        commit(edits, { past: [...past, now].slice(-HISTORY), future: [] }, exported);
+    };
+    return {
+        base: null,
+        edits: [],
+        ops: [],
+        applied: null,
+        verdict: NO_VERDICT,
+        marks: NO_MARKS,
+        past: [],
+        future: [],
+        exported: null,
+        panelTab: "item",
+
+        edit(change) {
+            const { base, edits } = get();
+            if (base === null) return undefined;
+            const result = fold(base, edits, change);
+            if (result.edits.length === edits.length && result.edits.every((e, i) => e === edits[i])) {
+                return result.ref;
+            }
+            push(result.edits);
+            return result.ref;
+        },
+        createItem(title, body, parent) {
+            const { base, edits } = get();
+            if (base === null) return undefined;
+            const made = fold(base, edits, { kind: "create", title, body });
+            const ref = made.ref;
+            if (ref === undefined) return undefined;
+            const placed = parent === null ? made : fold(base, made.edits, { kind: "setParent", item: ref, parent });
+            push(placed.edits);
+            return ref;
+        },
+        withdrawEdit(index) {
+            push(withdraw(get().edits, index));
+        },
+        undo() {
+            const { past, future, edits } = get();
+            const prev = past.at(-1);
+            if (prev === undefined) return;
+            commit(prev, { past: past.slice(0, -1), future: [edits, ...future] });
+        },
+        redo() {
+            const { past, future, edits } = get();
+            const next = future[0];
+            if (next === undefined) return;
+            commit(next, { past: [...past, edits], future: future.slice(1) });
+        },
+        markExported(at) {
+            const { base, edits } = get();
+            const exported = { at, keys: edits.map((e) => opKey(e.op)) };
+            set({ exported });
+            if (base !== null) writeEdits(storage, base, { edits: [...edits], exported });
+        },
+        clearExported() {
+            const { exported, edits } = get();
+            if (exported === null) return;
+            const keys = new Set(exported.keys);
+            push(
+                clearEdits(edits, (e) => keys.has(opKey(e.op))),
+                null,
+            );
+        },
+        discardAll() {
+            push([], null);
+        },
+        setPanelTab(panelTab) {
+            set({ panelTab, panelOpen: true });
+        },
+    };
+}

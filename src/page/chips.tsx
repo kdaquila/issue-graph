@@ -56,3 +56,10 @@ export function ItemChip({ id, withTitle = false }: { id: string; withTitle?: bo
         </button>
     );
 }
+
+/** "New" or "Edited", on an item a pending edit creates or changes (#361). */
+export function ChangeChip({ id }: { id: string }) {
+    const mark = useGraph((s) => s.marks.items.get(id));
+    if (mark === undefined) return null;
+    return <span className={`chip change ${mark}`}>{mark === "new" ? "New" : "Edited"}</span>;
+}

@@ -9,6 +9,12 @@ export interface ViewOptions {
     readonly expanded: ReadonlySet<string>;
     /** Whether closed items are shown; an open item's closed ancestors always are. */
     readonly showDone: boolean;
+    /** The pending edits' links (#361): added ones are marked, removed ones drawn faded. */
+    readonly links?: {
+        /** Added links, as `blocker>item`. */
+        readonly added: ReadonlySet<string>;
+        readonly removed: readonly Link[];
+    };
 }
 
 export interface ViewNode {
@@ -38,6 +44,10 @@ export interface ViewEdge {
     readonly crossing: boolean;
     /** Whether every one of its links is met (its blocker, or the item, is closed). */
     readonly met: boolean;
+    /** Whether any of its links is added by a pending edit. */
+    readonly added: boolean;
+    /** Whether it stands for links a pending edit removes (drawn faded, apart from the rest). */
+    readonly removed: boolean;
 }
 
 export interface View {
@@ -90,21 +100,26 @@ export function buildView(analysis: Analysis, options: ViewOptions): View {
     for (const r of model.roots) if (shown.has(r)) visit(r, null);
 
     const byId = new Map(nodes.map((n) => [n.id, n] as const));
-    const merged = new Map<string, { source: string; target: string; links: Link[] }>();
+    const merged = new Map<string, { source: string; target: string; links: Link[]; removed: boolean }>();
+    const draw = (link: Link, removed: boolean): void => {
+        const { blocker, item } = link;
+        const t = standIn.get(item);
+        const s = standIn.get(blocker);
+        if (s === undefined || t === undefined || s === t) return; // hidden, or inside one closed box
+        if (!options.showDone && (isClosed(model, blocker) || isClosed(model, item))) return;
+        if (isAncestor(model, s, t) || isAncestor(model, t, s)) return; // inside an open box
+        const id = `${s}->${t}${removed ? ":removed" : ""}`;
+        const entry = merged.get(id) ?? { source: s, target: t, links: [], removed };
+        entry.links.push(link);
+        merged.set(id, entry);
+    };
     for (const item of model.items.values()) {
-        const t = standIn.get(item.id);
-        if (t === undefined) continue;
-        for (const blocker of item.blockedBy) {
-            const s = standIn.get(blocker);
-            if (s === undefined || s === t) continue; // hidden, or inside one closed box
-            if (!options.showDone && (isClosed(model, blocker) || isClosed(model, item.id))) continue;
-            if (isAncestor(model, s, t) || isAncestor(model, t, s)) continue; // inside an open box
-            const id = `${s}->${t}`;
-            const entry = merged.get(id) ?? { source: s, target: t, links: [] };
-            entry.links.push({ blocker, item: item.id });
-            merged.set(id, entry);
-        }
+        for (const blocker of item.blockedBy) draw({ blocker, item: item.id }, false);
     }
+    for (const link of options.links?.removed ?? []) {
+        if (model.items.has(link.blocker) && model.items.has(link.item)) draw(link, true);
+    }
+    const added = options.links?.added;
     const edges: ViewEdge[] = [...merged].map(([id, e]) => ({
         id,
         source: e.source,
@@ -112,6 +127,8 @@ export function buildView(analysis: Analysis, options: ViewOptions): View {
         links: e.links,
         crossing: e.links.some((l) => model.items.get(l.blocker)?.parent !== model.items.get(l.item)?.parent),
         met: e.links.every((l) => isClosed(model, l.blocker) || isClosed(model, l.item)),
+        added: !e.removed && added !== undefined && e.links.some((l) => added.has(`${l.blocker}>${l.item}`)),
+        removed: e.removed,
     }));
     return { nodes, byId, standIn, edges };
 }

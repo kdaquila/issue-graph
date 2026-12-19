@@ -6,7 +6,9 @@ import type { ReactNode } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { STATES, STATE_NAMES, waitingOn, type State } from "../core/states.ts";
+import { Changes } from "./Changes.tsx";
 import { ItemChip, StateChip } from "./chips.tsx";
+import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
 import { fieldValues, names } from "./describe.ts";
 import { useGraph } from "./store.ts";
 
@@ -16,16 +18,24 @@ export function Panel() {
     const open = useGraph((s) => s.panelOpen);
     const setOpen = useGraph((s) => s.setPanelOpen);
     const select = useGraph((s) => s.select);
+    const tab = useGraph((s) => s.panelTab);
+    const setTab = useGraph((s) => s.setPanelTab);
+    const count = useGraph((s) => s.edits.length);
     if (analysis === null) return null;
     const item = selected === null ? undefined : analysis.model.items.get(selected);
-    const heading = item === undefined ? "Overview" : `${label(analysis.model, item.id)} ${item.title}`;
+    const heading =
+        tab === "changes"
+            ? "Changes"
+            : item === undefined
+              ? "Overview"
+              : `${label(analysis.model, item.id)} ${item.title}`;
     return (
         <aside className="panel" data-open={open ? "" : undefined} aria-labelledby="panel-title">
             <header className="panel-hd">
                 <h2 id="panel-title" title={heading}>
                     {heading}
                 </h2>
-                {item !== undefined ? (
+                {item !== undefined && tab === "item" ? (
                     <button
                         type="button"
                         className="icon"
@@ -48,7 +58,22 @@ export function Panel() {
             </header>
             {open ? (
                 <div className="panel-body" id="panel-body">
-                    {item === undefined ? (
+                    <p className="ptabs" role="tablist" aria-label="The panel">
+                        <button type="button" role="tab" aria-selected={tab === "item"} onClick={() => setTab("item")}>
+                            {item === undefined ? "Overview" : label(analysis.model, item.id)}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === "changes"}
+                            onClick={() => setTab("changes")}
+                        >
+                            Changes ({count})
+                        </button>
+                    </p>
+                    {tab === "changes" ? (
+                        <Changes />
+                    ) : item === undefined ? (
                         <Overview analysis={analysis} />
                     ) : (
                         <ItemDetails analysis={analysis} id={item.id} />
@@ -98,21 +123,26 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
     const people = names(input.meta.people, item.assignees);
     return (
         <div className="details">
+            <TitleEditor key={`title:${id}`} id={id} title={item.title} />
             <p className="state-line">
                 <StateChip id={id} /> <span className="muted">{status?.name}</span>
                 {type === undefined ? null : <span className="tag">{type.name}</span>}
             </p>
-            {under.length > 0 ? (
+            <ParentEditor key={`parent:${id}`} analysis={analysis} id={id}>
                 <p className="under">
                     Under:{" "}
-                    {under.map((a, i) => (
-                        <span key={a}>
-                            {i > 0 ? " › " : ""}
-                            <ItemChip id={a} />
-                        </span>
-                    ))}
+                    {under.length === 0 ? (
+                        <span className="muted">the top level</span>
+                    ) : (
+                        under.map((a, i) => (
+                            <span key={a}>
+                                {i > 0 ? " › " : ""}
+                                <ItemChip id={a} />
+                            </span>
+                        ))
+                    )}
                 </p>
-            ) : null}
+            </ParentEditor>
             <dl className="fields">
                 {fieldValues(input, item).map((f) => (
                     <div key={f.name}>
@@ -133,9 +163,7 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                     </div>
                 ) : null}
             </dl>
-            <Section title="Blocked by" count={item.blockedBy.length}>
-                <Chips ids={item.blockedBy} />
-            </Section>
+            <BlockersEditor key={`blockers:${id}`} analysis={analysis} id={id} />
             <Section title="Blocks" count={model.blocks.get(id)?.length ?? 0}>
                 <Chips ids={model.blocks.get(id) ?? []} />
             </Section>
@@ -155,6 +183,7 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                     <Chips ids={model.children.get(id) ?? []} />
                 </Section>
             ) : null}
+            <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
             {item.url === undefined ? null : (
                 <p>
                     <a href={item.url} target="_blank" rel="noreferrer">

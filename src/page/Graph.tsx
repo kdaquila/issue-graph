@@ -22,7 +22,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { stateLabel } from "../core/states.ts";
-import { LeafBar, StateChip, stateClass } from "./chips.tsx";
+import { ChangeChip, LeafBar, StateChip, stateClass } from "./chips.tsx";
 import { absolute, fromElk, toElk, type Layout, type LayoutEngine, type Point } from "./layout.ts";
 import { useGraph } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
@@ -52,10 +52,18 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const selected = useGraph((s) => s.selected);
     const highlight = useGraph((s) => s.highlight);
     const select = useGraph((s) => s.select);
+    const changes = useGraph((s) => s.marks);
 
     const view = useMemo(
-        () => (analysis === null ? null : buildView(analysis, { expanded, showDone })),
-        [analysis, expanded, showDone],
+        () =>
+            analysis === null
+                ? null
+                : buildView(analysis, {
+                      expanded,
+                      showDone,
+                      links: { added: changes.added, removed: changes.removed },
+                  }),
+        [analysis, expanded, showDone, changes],
     );
     const [laid, setLaid] = useState<{ view: View; layout: Layout } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -214,6 +222,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
                     <span className="key">{key}</span>
                     <StateChip id={id} />
                     {data.children > 0 ? <span className="count">{data.children} inside</span> : null}
+                    <ChangeChip id={id} />
                 </span>
                 <span className="ti">{item?.title}</span>
             </button>
@@ -255,6 +264,7 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                 >
                     <span className="key">{key}</span>
                     <StateChip id={id} />
+                    <ChangeChip id={id} />
                     <span className="ti">{item?.title}</span>
                 </button>
                 <LeafBar id={id} />
@@ -272,9 +282,12 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
-        .join("\n");
+        .join("\n")
+        .concat(edge.removed ? "\n(removed by a pending edit)" : edge.added ? "\n(added by a pending edit)" : "");
     const mid = middle(points);
-    const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}`;
+    const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${
+        edge.added ? " added" : ""
+    }${edge.removed ? " removed" : ""}`;
     return (
         <>
             <g className={cls} data-edge={id}>
@@ -282,14 +295,15 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                 <path className="link-hit" d={d} />
                 <path className="link-line" d={d} markerEnd={`url(#ig-arrow-${mark})`} />
             </g>
-            {edge.links.length > 1 ? (
+            {edge.links.length > 1 || edge.added ? (
                 <EdgeLabelRenderer>
                     <span
-                        className={`link-count m-${mark}`}
+                        className={`link-count m-${mark}${edge.added ? " added" : ""}`}
                         style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)` }}
                         title={tip}
                     >
-                        {edge.links.length}
+                        {edge.added ? "+" : ""}
+                        {edge.links.length > 1 ? edge.links.length : ""}
                     </span>
                 </EdgeLabelRenderer>
             ) : null}

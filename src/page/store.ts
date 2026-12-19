@@ -4,8 +4,9 @@
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
 import type { Input } from "../../schema/input.ts";
-import { analyse, type Analysis } from "../core/analyse.ts";
+import type { Analysis } from "../core/analyse.ts";
 import { ancestors } from "../core/model.ts";
+import { createEditSlice, loadEdits, type EditState } from "./edit-slice.ts";
 import type { Loaded } from "./load.ts";
 import type { Highlight } from "./trace.ts";
 import { openable } from "./view.ts";
@@ -21,10 +22,10 @@ export interface Focus {
     readonly fit: boolean;
 }
 
-export interface GraphState {
+export interface GraphState extends EditState {
     readonly loaded: Loaded;
     readonly origin: Origin;
-    /** The input on screen, once one is loaded. */
+    /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
     readonly input: Input | null;
     readonly analysis: Analysis | null;
     readonly expanded: ReadonlySet<string>;
@@ -100,6 +101,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone });
         };
         return {
+            ...createEditSlice(set, get, storage),
             loaded: { state: "loading" },
             origin: { kind: "server" },
             input: null,
@@ -113,18 +115,17 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
 
             setLoaded(loaded, origin) {
                 if (loaded.state !== "ready") {
-                    set({ loaded, origin, input: null, analysis: null, selected: null });
+                    set({ loaded, origin, input: null, analysis: null, base: null, selected: null });
                     return;
                 }
-                const input = loaded.input;
-                const analysis = analyse(input);
+                const edits = loadEdits(storage, loaded.input);
+                const { input, analysis } = edits;
                 const saved = readSaved(storage, input);
                 const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
                 set({
+                    ...edits,
                     loaded,
                     origin,
-                    input,
-                    analysis,
                     expanded: known(saved?.expanded ?? []),
                     showDone: saved?.showDone ?? false,
                     selected: null,
@@ -163,7 +164,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             select(id) {
-                set({ selected: id });
+                set(id === null ? { selected: id } : { selected: id, panelTab: "item" });
             },
             jump(id) {
                 const { analysis, showDone } = get();
@@ -171,7 +172,14 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const expanded = new Set(get().expanded);
                 for (const a of ancestors(analysis.model, id)) expanded.add(a);
                 const closed = analysis.model.status.get(id)?.category === "closed";
-                set({ expanded, selected: id, showDone: showDone || closed, focus: focus(id), panelOpen: true });
+                set({
+                    expanded,
+                    selected: id,
+                    showDone: showDone || closed,
+                    focus: focus(id),
+                    panelOpen: true,
+                    panelTab: "item",
+                });
                 save();
             },
             setHighlight(highlight) {

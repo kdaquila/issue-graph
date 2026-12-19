@@ -54,6 +54,8 @@ describe("the view", () => {
                 links: [{ blocker: "PLAT-1", item: "PLAT-12" }],
                 crossing: false,
                 met: false,
+                added: false,
+                removed: false,
             },
         ]);
         // PLAT-2 blocks PLAT-3, PLAT-7 blocks PLAT-10: both inside PLAT-1, so hidden there.
