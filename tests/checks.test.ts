@@ -22,6 +22,13 @@ describe("the checks", () => {
         ]);
     });
 
+    it("refuses an item blocked by itself", () => {
+        expect(kinds(makeInput([["1", "todo", null, ["1"]]]))).toEqual(["error selfLink 1"]);
+        expect(analyse(makeInput([["1", "todo", null, ["1"]]])).checks[0]?.message).toBe(
+            "#1 is blocked by itself: it can never start.",
+        );
+    });
+
     it("reports a cycle once, as an error", () => {
         expect(
             kinds(

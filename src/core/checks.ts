@@ -6,6 +6,7 @@ import { ancestors, byOrder, isAncestor, isClosed, label, type Model } from "./m
 export type CheckLevel = "error" | "warning" | "note";
 
 export type CheckKind =
+    | "selfLink" // an item blocked by itself
     | "ancestorLink" // a blocked-by link between an item and its own ancestor or descendant
     | "cycle" // items that wait on each other, through links or the hierarchy
     | "tooDeep" // past the profile's maxDepth
@@ -89,6 +90,10 @@ export function runChecks(model: Model, cycles: readonly (readonly string[])[]):
 
         for (const b of item.blockedBy) {
             if (isClosed(model, b)) continue;
+            if (b === id) {
+                add("error", "selfLink", [id], `${k(id)} is blocked by itself: it can never start.`);
+                continue;
+            }
             if (isAncestor(model, b, id) || isAncestor(model, id, b)) {
                 const which = isAncestor(model, b, id) ? "ancestor" : "descendant";
                 add(
