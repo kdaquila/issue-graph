@@ -488,8 +488,8 @@ code {
 .react-flow__node {
     cursor: default;
 }
-/* Drag to link (#376): a card's handles show on hover (the right one starts a link), and every
-   card's left one while a link is held; one that would refuse the link shows no green. */
+/* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
+   on hover; every card's left one shows while a link is held, green where the drop would be taken. */
 .card .react-flow__handle.connectable {
     width: 12px;
     height: 12px;
@@ -500,11 +500,11 @@ code {
 }
 .card .react-flow__handle.source.connectable {
     cursor: crosshair;
+    pointer-events: all;
 }
 .react-flow__node:hover .card .react-flow__handle.source.connectable,
 .card .react-flow__handle.connectingfrom {
     opacity: 1;
-    pointer-events: all;
 }
 .graph[data-connecting] .card .react-flow__handle.target.connectable {
     opacity: 0.6;
@@ -562,6 +562,14 @@ code {
 .card .count {
     color: var(--mut);
     font-size: 12px;
+}
+/* One line: a card with a count and two chips (#376's "n edited") clips rather than wraps. */
+.card .hd {
+    overflow: hidden;
+}
+.card .hd > * {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 .card .ti,
 .box .ti {
