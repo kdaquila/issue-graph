@@ -39,4 +39,5 @@ What `src/page/` shows and how it's built. The analysis it shows is the core's (
     - A floor of zoom 0.5 on the opening view, anchored top left, rather than fitting the whole graph: the live graph is about 7,000 px wide (its longest chain is 23 items), and fitted it's unreadable.
     - Boxes at least 380 wide: a box one card wide cut its title to a word.
     - The trace of a parent starts from its open descendants too, so a closed box traces what's inside it.
+    - Test files run one at a time (`fileParallelism: false` in `vitest.config.ts`), rather than raising #357's 100 ms analysis budget: the new jsdom and ELK files, run beside it, pushed it past 100 ms about 2 runs in 5; one at a time, the suite takes about 9 s instead of 4.
     - The system font, not the lanes page's Google Font: the app is local and loads nothing remote.
