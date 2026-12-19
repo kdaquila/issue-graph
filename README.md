@@ -28,7 +28,7 @@ claude plugin install issue-graph@issue-graph
 }
 ```
 
-Claude Code honours a project's settings once the folder is trusted; each person installs the plugin once (`/plugin`, or `claude plugin install issue-graph@issue-graph --scope project`). Moving to a new release is changing `ref`.
+Claude Code honours a project's settings once the folder is trusted, but doesn't load a plugin a project enables until it's installed. So each person installs it once, at user scope: `claude plugin marketplace add "kdaquila/issue-graph#v0.1.0"` if the marketplace isn't known yet, then `claude plugin install issue-graph@issue-graph` (a project-scope install is recorded for one folder, so each worktree would need its own). Moving to a new release is changing `ref`.
 
 Then ask Claude to **"open the issue graph"**. The first run installs the app's dependencies into the plugin's folder (`npm ci`, no install scripts). Each project's snapshot lives in its own `.issue-graph/` folder, which ignores itself in git.
 
