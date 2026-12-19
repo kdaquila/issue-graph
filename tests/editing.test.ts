@@ -321,3 +321,84 @@ describe("pending edits across a reload", () => {
         expect(again.getState().ops).toEqual([good.op]);
     });
 });
+
+/** A card's handle: its right one (`source`, the blocker's) or its left (`target`). */
+function handle(id: string, side: "source" | "target"): HTMLElement {
+    const el = card(id).querySelector<HTMLElement>(`.react-flow__handle.${side}`);
+    if (el === null) throw new Error(`no ${side} handle on ${id}`);
+    return el;
+}
+
+/** Links two cards as a drag does, through React Flow's connect (its click-to-connect path). */
+function connect(from: string, to: string) {
+    const end = handle(to, "target");
+    // jsdom has no layout: the pointer is over the handle clicked.
+    document.elementFromPoint = () => end;
+    fireEvent.click(handle(from, "source"));
+    fireEvent.click(end);
+}
+
+async function both(store: StoreApi<GraphState>, ...ids: string[]) {
+    for (const id of ids) act(() => store.getState().jump(id));
+    await waitFor(() => ids.forEach(card));
+}
+
+describe("drag to link and edits inside closed boxes (#376)", () => {
+    it("adds the link to the changeset, as the picker does, and undoes it in one step", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        connect("PLAT-14", "PLAT-13");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(store.getState().ops[0]).toEqual({
+            op: "addBlocker",
+            item: "PLAT-13",
+            blocker: "PLAT-14",
+            base: { blockedBy: [] },
+            updatedAt: null,
+        });
+        await waitFor(() => expect(document.querySelector(".link.added")).not.toBeNull());
+        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("shows every card's left handle while a link is held, from a drag or a click", async () => {
+        await open();
+        const graph = document.querySelector(".graph");
+        expect(graph?.hasAttribute("data-connecting")).toBe(false);
+        fireEvent.click(handle("PLAT-12", "source"));
+        await waitFor(() => expect(graph?.hasAttribute("data-connecting")).toBe(true));
+    });
+
+    it("refuses a self-link, a duplicate and a cycle, saying why", async () => {
+        const store = await open();
+        await both(store, "PLAT-13", "PLAT-1");
+        // Each through the store's link, as onConnect calls it, and the handles where React Flow lets them through.
+        expect(store.getState().link("PLAT-13", "PLAT-13")).toMatch(/can't block itself/);
+        expect(store.getState().link("PLAT-1", "PLAT-12")).toMatch(/already blocks/);
+        connect("PLAT-13", "PLAT-13");
+        connect("PLAT-1", "PLAT-12");
+        expect(store.getState().ops).toEqual([]);
+
+        // PLAT-12 waits on PLAT-1, so PLAT-13 (under PLAT-12) blocking PLAT-1 closes a loop.
+        connect("PLAT-13", "PLAT-1");
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Not linked: .*wait on each other/));
+        expect(store.getState().ops).toEqual([]);
+        expect(store.getState().past).toEqual([]);
+    });
+
+    it("marks a closed box whose items carry pending edits, with how many", async () => {
+        const store = await open();
+        act(() => {
+            store.getState().edit({ kind: "setTitle", item: "PLAT-10", title: "Deeper" });
+            store.getState().edit({ kind: "addBlocker", item: "PLAT-4", blocker: "PLAT-14" });
+            store.getState().collapseAll();
+        });
+        await waitFor(() => expect(within(card("PLAT-1")).getByText("2 edited")).toBeTruthy());
+        expect(within(card("PLAT-1")).getByText("2 edited").getAttribute("title")).toMatch(
+            /2 items inside with pending edits/,
+        );
+        expect(within(card("PLAT-12")).queryByText(/edited$/)).toBeNull();
+        act(() => store.getState().undo());
+        await waitFor(() => expect(within(card("PLAT-1")).getByText("1 edited")).toBeTruthy());
+    });
+});
