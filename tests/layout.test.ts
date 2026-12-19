@@ -103,7 +103,7 @@ describe("the layout", () => {
             await elk.layout(structuredClone(graph));
             best = Math.min(best, performance.now() - t);
         }
-        // Measured about 0.2 s on the owner's machine (.claude/rules/page.md); the budget is 2 s.
+        // Measured about 0.1 s on the owner's machine (.claude/rules/page.md); the budget is 2 s.
         expect(view.nodes.length).toBe(ogp.model.items.size);
         expect(best).toBeLessThan(2000);
     }, 30000);

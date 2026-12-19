@@ -32,8 +32,13 @@ const ROOT: LayoutOptions = {
     "elk.aspectRatio": "1.8",
 };
 
+/** A box is at least this wide, so its header's key, state and title fit. */
+export const BOX_MIN_WIDTH = 380;
+
 const BOX: LayoutOptions = {
     ...SHARED,
+    "elk.nodeSize.constraints": "MINIMUM_SIZE",
+    "elk.nodeSize.minimum": `(${BOX_MIN_WIDTH}, ${BOX_PADDING.top + CARD.height + BOX_PADDING.bottom})`,
     "elk.padding": `[top=${BOX_PADDING.top},left=${BOX_PADDING.left},bottom=${BOX_PADDING.bottom},right=${BOX_PADDING.right}]`,
 };
 

@@ -116,6 +116,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 <MiniMap pannable zoomable position="bottom-left" nodeClassName={(n) => miniClass(analysis, n)} />
                 <Markers />
                 <FocusOnRequest laid={pending ? null : laid} />
+                <PanToFocused laid={laid} />
             </ReactFlow>
             {pending ? (
                 <p className="graph-status" role="status">
@@ -357,16 +358,65 @@ function FocusOnRequest({ laid }: { laid: { view: View; layout: Layout } | null 
             const zoom = Math.max(flow.getZoom(), 0.6);
             const tall = box.height > 400 || box.width > 900;
             if (tall) void flow.fitBounds(box, { padding: 0.1, duration: 250 });
-            else void flow.setCenter(box.x + box.width / 2, box.y + box.height / 2, { zoom, duration: 250 });
+            else
+                void flow.setCenter(box.x + box.width / 2 + panelShift(zoom), box.y + box.height / 2, {
+                    zoom,
+                    duration: 250,
+                });
         });
         return () => cancelAnimationFrame(frame);
     }, [laid, focus, flow, width, height]);
     return null;
 }
 
+/**
+ * How far right of a node to centre the view, in graph units, so the node lands in the middle of
+ * what the floating panel leaves uncovered (0 when the panel is docked below or collapsed).
+ */
+function panelShift(zoom: number): number {
+    const panel = document.querySelector<HTMLElement>(".panel[data-open]");
+    if (panel === null || getComputedStyle(panel).position !== "absolute") return 0;
+    return (panel.offsetWidth + 16) / 2 / zoom;
+}
+
+/** Pans a card that keyboard focus lands on into view, if it's outside it, keeping the zoom. */
+function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null }) {
+    const flow = useReactFlow();
+    const width = useViewportStore((s) => s.width);
+    const height = useViewportStore((s) => s.height);
+    useEffect(() => {
+        if (laid === null) return;
+        const onFocus = (e: FocusEvent) => {
+            const el = e.target instanceof Element ? e.target.closest("[data-item]") : null;
+            const id = el?.getAttribute("data-item");
+            if (id === null || id === undefined) return;
+            const box = absolute(laid.layout, laid.view, id);
+            if (box === undefined) return;
+            const { x, y, zoom } = flow.getViewport();
+            const left = box.x * zoom + x;
+            const top = box.y * zoom + y;
+            const inside =
+                left >= 0 &&
+                top >= 0 &&
+                left + box.width * zoom <= width &&
+                top + Math.min(box.height, 60) * zoom <= height;
+            if (!inside)
+                void flow.setCenter(box.x + box.width / 2, box.y + Math.min(box.height, 300) / 2, {
+                    zoom,
+                    duration: 150,
+                });
+        };
+        document.addEventListener("focusin", onFocus);
+        return () => document.removeEventListener("focusin", onFocus);
+    }, [laid, flow, width, height]);
+    return null;
+}
+
 /** The smallest zoom the overview drops to: below it a card's words can't be read. */
 export const READABLE_ZOOM = 0.5;
 const MARGIN = 24;
+/** Room on the left for the zoom controls, so they don't sit on the first cards. */
+const LEFT = 72;
 
 /**
  * The view a load or a reset opens on: the whole graph if it fits at a readable zoom, centred;
@@ -388,9 +438,9 @@ export function overview(layout: Layout, view: View, width: number, height: numb
     if (!Number.isFinite(left)) return { x: 0, y: 0, zoom: 1 };
     const w = right - left;
     const h = bottom - top;
-    const fit = Math.min(1, (width - 2 * MARGIN) / Math.max(w, 1), (height - 2 * MARGIN) / Math.max(h, 1));
+    const fit = Math.min(1, (width - LEFT - MARGIN) / Math.max(w, 1), (height - 2 * MARGIN) / Math.max(h, 1));
     const zoom = Math.max(fit, READABLE_ZOOM);
-    const x = (w * zoom <= width ? (width - w * zoom) / 2 : MARGIN) - left * zoom;
+    const x = (w * zoom <= width - LEFT - MARGIN ? (width + LEFT - MARGIN - w * zoom) / 2 : LEFT) - left * zoom;
     const y = (h * zoom <= height ? (height - h * zoom) / 2 : MARGIN) - top * zoom;
     return { x, y, zoom };
 }

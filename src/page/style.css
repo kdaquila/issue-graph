@@ -666,6 +666,9 @@ dialog.paste .actions {
         height: 70vh;
         flex: none;
     }
+    .react-flow__minimap {
+        display: none;
+    }
     .panel {
         position: static;
         width: auto;
