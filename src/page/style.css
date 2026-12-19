@@ -412,6 +412,66 @@ code {
     height: 10px;
     border-radius: 999px;
 }
+/* A date or number field's range (#375): one line, like a combobox, from and to either open. */
+.rng {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    padding: 0 4px 0 8px;
+    border: 1px solid var(--rule);
+    background: var(--panel);
+    border-radius: 8px;
+    max-width: 100%;
+}
+.rng:focus-within {
+    outline: 3px solid var(--acc);
+    outline-offset: 1px;
+    border-color: var(--acc);
+}
+.rng-l {
+    flex: none;
+    font-size: 13px;
+    color: var(--mut);
+    margin-right: 2px;
+}
+.rng input {
+    min-width: 0;
+    min-height: 32px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    padding: 0 4px;
+}
+.rng input[type="number"] {
+    width: 72px;
+}
+.rng input:focus {
+    outline: none;
+    border-color: var(--acc);
+}
+.rng-to {
+    color: var(--mut);
+}
+.rng-x {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink);
+    cursor: pointer;
+    font-size: 16px;
+}
+.rng-x:hover {
+    background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
 .filter-count {
     font-size: 14px;
     font-weight: 700;

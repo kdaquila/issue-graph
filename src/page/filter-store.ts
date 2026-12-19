@@ -10,9 +10,12 @@ import {
     facets,
     matching,
     NO_FILTERS,
+    rangeFilters,
     sanitize,
     type Facet,
     type Filters,
+    type Range,
+    type RangeFilter,
 } from "./filters.ts";
 
 export interface FilterState {
@@ -22,6 +25,8 @@ export interface FilterState {
 
     /** Sets a facet's picks (an empty list clears it). */
     setPicks(facet: string, ids: readonly string[]): void;
+    /** Sets a range's ends (both null clears it). */
+    setRange(id: string, range: Range): void;
     /** Keeps only a parent's subtree (null: everything), opening it and its ancestors. */
     setUnder(id: string | null): void;
     clearFilters(): void;
@@ -31,6 +36,7 @@ export interface FilterState {
 /** What the view needs from the filters, derived from the input on screen and the picks. */
 export interface FilterView {
     readonly facets: readonly Facet[];
+    readonly ranges: readonly RangeFilter[];
     /** The items kept, or null when nothing's picked. */
     readonly matches: ReadonlySet<string> | null;
     /** Whether closed items show: Done ticked, or a closed status picked. */
@@ -45,6 +51,7 @@ export function filtersKey(input: Input): string {
 }
 
 const facetsMemo = new WeakMap<Input["meta"], Facet[]>();
+const rangesMemo = new WeakMap<Input["meta"], RangeFilter[]>();
 const viewMemo = new WeakMap<Model, { filters: Filters; showDone: boolean; view: FilterView }>();
 
 /** The facets of an input, memoised on its metadata. */
@@ -57,7 +64,17 @@ export function facetsOf(input: Input): Facet[] {
     return list;
 }
 
-const EMPTY: FilterView = { facets: [], matches: null, showDone: false };
+/** The range filters of an input, memoised on its metadata. */
+export function rangesOf(input: Input): RangeFilter[] {
+    let list = rangesMemo.get(input.meta);
+    if (list === undefined) {
+        list = rangeFilters(input);
+        rangesMemo.set(input.meta, list);
+    }
+    return list;
+}
+
+const EMPTY: FilterView = { facets: [], ranges: [], matches: null, showDone: false };
 const EMPTY_DONE: FilterView = { ...EMPTY, showDone: true };
 
 /** The view's filter, memoised on the analysis, the picks and Done, so selectors return one object. */
@@ -71,9 +88,11 @@ export function filterView(s: {
     const last = viewMemo.get(model);
     if (last !== undefined && last.filters === s.filters && last.showDone === s.showDone) return last.view;
     const list = facetsOf(model.input);
+    const ranges = rangesOf(model.input);
     const view: FilterView = {
         facets: list,
-        matches: matching(model, list, s.filters),
+        ranges,
+        matches: matching(model, list, s.filters, ranges),
         showDone: s.showDone || asksForClosed(model.input, s.filters),
     };
     viewMemo.set(model, { filters: s.filters, showDone: s.showDone, view });
@@ -92,7 +111,7 @@ export function restoreFilters(
     } catch {
         saved = null;
     }
-    const { filters, dropped } = sanitize(saved, facetsOf(model.input), model);
+    const { filters, dropped } = sanitize(saved, facetsOf(model.input), model, rangesOf(model.input));
     return { filters, filterNote: droppedNote(dropped) };
 }
 

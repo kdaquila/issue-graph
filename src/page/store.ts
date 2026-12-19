@@ -226,6 +226,13 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, true) });
                 saveF();
             },
+            setRange(id, range) {
+                const ranges = { ...get().filters.ranges };
+                if (range.from === null && range.to === null) delete ranges[id];
+                else ranges[id] = { from: range.from, to: range.to };
+                set({ filters: { ...get().filters, ranges }, filterNote: null, focus: focus(null, true) });
+                saveF();
+            },
             setUnder(id) {
                 const { analysis } = get();
                 if (analysis === null) return;

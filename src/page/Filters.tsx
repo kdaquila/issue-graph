@@ -1,10 +1,11 @@
 // The filters' row in the toolbar (#360): Under, then one combobox per facet the input's metadata
-// offers (filters.ts), a count of what they keep, Clear filters, and the filters' one note. Nothing
-// here names a field: another source's types, statuses and fields just work (.claude/rules/filters.md).
+// offers (filters.ts), a from-to range per date and number field (#375), a count of what they keep,
+// Clear filters, and the filters' one note. Nothing here names a field: another source's types,
+// statuses and fields just work (.claude/rules/filters.md).
 import { useId, useMemo, useRef, useState } from "react";
 import { isClosed } from "../core/model.ts";
 import { filterView } from "./filter-store.ts";
-import { active, counts, cssColor, parents } from "./filters.ts";
+import { active, counts, cssColor, parents, validEnd, type Range, type RangeFilter } from "./filters.ts";
 import { useGraph } from "./store.ts";
 
 export function Filters() {
@@ -13,9 +14,10 @@ export function Filters() {
     const note = useGraph((s) => s.filterNote);
     const setPicks = useGraph((s) => s.setPicks);
     const setUnder = useGraph((s) => s.setUnder);
+    const setRange = useGraph((s) => s.setRange);
     const clearFilters = useGraph((s) => s.clearFilters);
     const dismiss = useGraph((s) => s.dismissFilterNote);
-    const { facets, matches, showDone } = useGraph(filterView);
+    const { facets, ranges, matches, showDone } = useGraph(filterView);
 
     const model = analysis?.model ?? null;
     const under = useMemo(
@@ -57,6 +59,14 @@ export function Filters() {
                     placeholder="Any"
                 />
             ))}
+            {ranges.map((r) => (
+                <RangeBox
+                    key={r.id}
+                    filter={r}
+                    range={filters.ranges[r.id] ?? OPEN}
+                    onChange={(range) => setRange(r.id, range)}
+                />
+            ))}
             {active(filters) ? (
                 <>
                     <span className="filter-count" role="status">
@@ -75,6 +85,71 @@ export function Filters() {
                     </button>
                 </p>
             )}
+        </div>
+    );
+}
+
+const OPEN: Range = { from: null, to: null };
+
+interface RangeBoxProps {
+    readonly filter: RangeFilter;
+    readonly range: Range;
+    readonly onChange: (range: Range) => void;
+}
+
+/**
+ * A date or number field's range: one line, its name, a from and a to (either may stay open), and ×
+ * to clear both. What's typed is kept while it doesn't read as a value yet (a half-typed number);
+ * only a value that does reaches the filters.
+ */
+export function RangeBox({ filter, range, onChange }: RangeBoxProps) {
+    const { id, name, kind } = filter;
+    const [draft, setDraft] = useState<Readonly<Record<"from" | "to", string>>>({ from: "", to: "" });
+    const commit = (text: string) => (validEnd(kind, text) ? text : null);
+    // The draft shows while it means what the filters hold; otherwise (Clear filters, a reload) theirs does.
+    const shown = (end: "from" | "to") => (commit(draft[end]) === range[end] ? draft[end] : (range[end] ?? ""));
+    const edit = (end: "from" | "to", text: string) => {
+        setDraft({ ...draft, [end]: text });
+        const value = commit(text);
+        if (value !== range[end]) onChange({ ...range, [end]: value });
+    };
+    const set = range.from !== null || range.to !== null;
+    const type = kind === "date" ? "date" : "number";
+    return (
+        <div className="rng" data-range={id} role="group" aria-label={`${name} range`}>
+            <span className="rng-l" aria-hidden="true">
+                {name}
+            </span>
+            <input
+                type={type}
+                aria-label={`${name} from`}
+                value={shown("from")}
+                max={kind === "date" ? (range.to ?? undefined) : undefined}
+                onChange={(e) => edit("from", e.target.value)}
+            />
+            <span className="rng-to" aria-hidden="true">
+                –
+            </span>
+            <input
+                type={type}
+                aria-label={`${name} to`}
+                value={shown("to")}
+                min={kind === "date" ? (range.from ?? undefined) : undefined}
+                onChange={(e) => edit("to", e.target.value)}
+            />
+            {set ? (
+                <button
+                    type="button"
+                    className="rng-x"
+                    aria-label={`Clear ${name} range`}
+                    onClick={() => {
+                        setDraft({ from: "", to: "" });
+                        onChange(OPEN);
+                    }}
+                >
+                    ×
+                </button>
+            ) : null}
         </div>
     );
 }

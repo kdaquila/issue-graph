@@ -1,6 +1,8 @@
 // The filters, discovered from the input's metadata (#354, section 7): type, status (grouped by its
-// category), every single- and multi-select field, labels and assignees, each a facet of options in
-// their defined order; and Under, a subtree. Picks are or-ed within a facet and and-ed across them.
+// category), every single- and multi-select field, milestone, labels, assignees and author, each a
+// facet of options in their defined order with a "No …" option for items lacking a value (#375);
+// a from-to range on every date and number field (#375); and Under, a subtree. Picks are or-ed
+// within a facet and and-ed across them, and with the ranges.
 // Pure: no DOM, no React. What's saved per source, and how a saved view is checked against a new
 // input, is here too (.claude/rules/filters.md).
 import type { Input, Item } from "../../schema/input.ts";
@@ -25,29 +27,63 @@ export interface Facet {
     readonly values: (item: Item) => readonly string[];
 }
 
-/** What's picked: an Under subtree, and each facet's option ids. */
+/** A range filter made from a date or number field. Its id is `field:<its id>`, as a facet's. */
+export interface RangeFilter {
+    readonly id: string;
+    readonly name: string;
+    readonly kind: "date" | "number";
+    /** The item's value, or undefined when it has none (or one of the wrong kind). */
+    readonly value: (item: Item) => string | number | undefined;
+}
+
+/** A range's ends, as the inputs give them (a date such as 2026-12-19, or a number); null is open. */
+export interface Range {
+    readonly from: string | null;
+    readonly to: string | null;
+}
+
+/** What's picked: an Under subtree, each facet's option ids, and each range's ends. */
 export interface Filters {
     readonly under: string | null;
     readonly picks: Readonly<Record<string, readonly string[]>>;
+    readonly ranges: Readonly<Record<string, Range>>;
 }
 
-export const NO_FILTERS: Filters = { under: null, picks: {} };
+export const NO_FILTERS: Filters = { under: null, picks: {}, ranges: {} };
+
+/**
+ * The "No …" option's id, for items lacking a value. Never a real option's: ids are never empty
+ * (schema/common.ts).
+ */
+export const NO_VALUE = "";
 
 const NONE: readonly string[] = [];
+const ONLY_NO_VALUE: readonly string[] = [NO_VALUE];
 const CATEGORY_NAMES = { open: "Open", active: "Active", closed: "Closed" } as const;
 
 /** The facets an input's metadata offers, in a fixed order: type, status, the fields as listed, labels, assignees. */
 export function facets(input: Input): Facet[] {
     const { meta } = input;
     const out: Facet[] = [];
+    // Every facet but Status (which every item has) offers "No …" first, for items without a value.
+    const push = (id: string, name: string, options: FacetOption[], values: (i: Item) => readonly string[]) =>
+        out.push({
+            id,
+            name,
+            options: [{ id: NO_VALUE, name: `No ${name}` }, ...options],
+            values: (i) => {
+                const v = values(i);
+                return v.length === 0 ? ONLY_NO_VALUE : v;
+            },
+        });
     const types = meta.types ?? [];
     if (types.length > 0)
-        out.push({
-            id: "type",
-            name: "Type",
-            options: types.map((t) => opt(t.id, t.name, t.color)),
-            values: (i) => (i.type === undefined || i.type === null ? NONE : [i.type]),
-        });
+        push(
+            "type",
+            "Type",
+            types.map((t) => opt(t.id, t.name, t.color)),
+            (i) => one(i.type),
+        );
     // Grouped by category, open first, each group in the metadata's own order.
     const statuses = (["open", "active", "closed"] as const).flatMap((c) =>
         meta.statuses.filter((s) => s.category === c),
@@ -60,33 +96,98 @@ export function facets(input: Input): Facet[] {
     });
     for (const f of meta.fields ?? []) {
         if ((f.kind !== "single" && f.kind !== "multi") || (f.options ?? []).length === 0) continue;
-        out.push({
-            id: fieldFacet(f.id),
-            name: f.name,
-            options: (f.options ?? []).map((o) => opt(o.id, o.name, o.color)),
-            values: (i) => {
+        push(
+            fieldFacet(f.id),
+            f.name,
+            (f.options ?? []).map((o) => opt(o.id, o.name, o.color)),
+            (i) => {
                 const v = i.fields?.[f.id];
                 return typeof v === "string" ? [v] : Array.isArray(v) ? v : NONE;
             },
-        });
+        );
+    }
+    // Open milestones first, then closed ones, each in the metadata's order; grouped only if any closed.
+    const milestones = meta.milestones ?? [];
+    if (milestones.length > 0) {
+        const grouped = milestones.some((m) => m.closed === true);
+        const ordered = [
+            ...milestones.filter((m) => m.closed !== true),
+            ...milestones.filter((m) => m.closed === true),
+        ];
+        push(
+            "milestone",
+            "Milestone",
+            ordered.map((m) =>
+                grouped ? { ...opt(m.id, m.name), group: m.closed === true ? "Closed" : "Open" } : opt(m.id, m.name),
+            ),
+            (i) => one(i.milestone),
+        );
     }
     const labels = meta.labels ?? [];
     if (labels.length > 0)
-        out.push({
-            id: "labels",
-            name: "Labels",
-            options: labels.map((l) => opt(l.id, l.name, l.color)),
-            values: (i) => i.labels ?? NONE,
-        });
+        push(
+            "labels",
+            "Labels",
+            labels.map((l) => opt(l.id, l.name, l.color)),
+            (i) => i.labels ?? NONE,
+        );
     const people = meta.people ?? [];
-    if (people.length > 0)
-        out.push({
-            id: "assignees",
-            name: "Assignees",
-            options: people.map((p) => opt(p.id, p.name)),
-            values: (i) => i.assignees ?? NONE,
-        });
+    if (people.length > 0) {
+        const options = people.map((p) => opt(p.id, p.name));
+        push("assignees", "Assignees", options, (i) => i.assignees ?? NONE);
+        push("author", "Author", options, (i) => one(i.author));
+    }
     return out;
+}
+
+function one(v: string | null | undefined): readonly string[] {
+    return v === undefined || v === null ? NONE : [v];
+}
+
+/** A from-to range for every date and number field, in `meta.fields`' order. */
+export function rangeFilters(input: Input): RangeFilter[] {
+    const out: RangeFilter[] = [];
+    for (const f of input.meta.fields ?? []) {
+        const kind = f.kind;
+        if (kind !== "date" && kind !== "number") continue;
+        out.push({
+            id: fieldFacet(f.id),
+            name: f.name,
+            kind,
+            value: (i) => {
+                const v = i.fields?.[f.id];
+                if (kind === "number") return typeof v === "number" ? v : undefined;
+                return typeof v === "string" && isDate(v) ? v.slice(0, 10) : undefined;
+            },
+        });
+    }
+    return out;
+}
+
+/** A date such as 2026-12-19 (a time after it is ignored). */
+function isDate(v: string): boolean {
+    return /^\d{4}-\d{2}-\d{2}/.test(v);
+}
+
+/** Whether a range's end reads as its kind: a date, or a finite number. */
+export function validEnd(kind: RangeFilter["kind"], v: string): boolean {
+    return kind === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(v) : v.trim() !== "" && Number.isFinite(Number(v));
+}
+
+/** Whether a range sets either end. */
+function setRange(r: Range | undefined): r is Range {
+    return r !== undefined && (r.from !== null || r.to !== null);
+}
+
+/** Whether a value lies in a range, both ends included; an item with no value lies in no range. */
+export function inRange(kind: RangeFilter["kind"], value: string | number | undefined, r: Range): boolean {
+    if (value === undefined) return false;
+    if (kind === "number") {
+        const n = value as number;
+        return (r.from === null || n >= Number(r.from)) && (r.to === null || n <= Number(r.to));
+    }
+    const d = value as string;
+    return (r.from === null || d >= r.from) && (r.to === null || d <= r.to);
 }
 
 /** A field's facet id: saved views key fields by id, so a renamed field keeps its picks. */
@@ -100,7 +201,11 @@ function opt(id: string, name: string, color?: string): FacetOption {
 
 /** Whether anything is picked. */
 export function active(filters: Filters): boolean {
-    return filters.under !== null || Object.values(filters.picks).some((p) => p.length > 0);
+    return (
+        filters.under !== null ||
+        Object.values(filters.picks).some((p) => p.length > 0) ||
+        Object.values(filters.ranges).some(setRange)
+    );
 }
 
 /** The item and everything under it. */
@@ -117,18 +222,29 @@ export function subtree(model: Model, id: string): Set<string> {
 
 /**
  * The items the filters keep, or null when nothing is picked. An item matches when it's under the
- * Under item (or is it), and carries one of the picks of every facet with picks.
+ * Under item (or is it), carries one of the picks of every facet with picks ("No …" for none), and
+ * has a value inside every range set.
  */
-export function matching(model: Model, list: readonly Facet[], filters: Filters): Set<string> | null {
+export function matching(
+    model: Model,
+    list: readonly Facet[],
+    filters: Filters,
+    ranges: readonly RangeFilter[] = rangeFilters(model.input),
+): Set<string> | null {
     if (!active(filters)) return null;
     const under = filters.under === null ? null : subtree(model, filters.under);
     const checks = list
         .map((f) => ({ f, picked: new Set(filters.picks[f.id] ?? NONE) }))
         .filter((c) => c.picked.size > 0);
+    const spans = ranges.flatMap((rf) => {
+        const r = filters.ranges[rf.id];
+        return setRange(r) ? [{ rf, r }] : [];
+    });
     const out = new Set<string>();
     for (const item of model.items.values()) {
         if (under !== null && !under.has(item.id)) continue;
-        if (checks.every(({ f, picked }) => f.values(item).some((v) => picked.has(v)))) out.add(item.id);
+        if (!checks.every(({ f, picked }) => f.values(item).some((v) => picked.has(v)))) continue;
+        if (spans.every(({ rf, r }) => inRange(rf.kind, rf.value(item), r))) out.add(item.id);
     }
     return out;
 }
@@ -167,11 +283,17 @@ export function parents(model: Model): { id: string; name: string; depth: number
 
 /**
  * A saved view checked against this input: picks of a facet, an option or an item that no longer
- * exists are dropped, and counted, so the page can say so once.
+ * exists are dropped, and so are ranges of a field that's gone or no longer a date or number field
+ * (an end that doesn't read as one too), each counted, so the page can say so once.
  */
-export function sanitize(saved: unknown, list: readonly Facet[], model: Model): { filters: Filters; dropped: number } {
+export function sanitize(
+    saved: unknown,
+    list: readonly Facet[],
+    model: Model,
+    rangeList: readonly RangeFilter[] = rangeFilters(model.input),
+): { filters: Filters; dropped: number } {
     if (typeof saved !== "object" || saved === null) return { filters: NO_FILTERS, dropped: 0 };
-    const raw = saved as { under?: unknown; picks?: unknown };
+    const raw = saved as { under?: unknown; picks?: unknown; ranges?: unknown };
     let dropped = 0;
     let under: string | null = null;
     if (typeof raw.under === "string") {
@@ -189,7 +311,21 @@ export function sanitize(saved: unknown, list: readonly Facet[], model: Model): 
             if (kept.length > 0) picks[id] = kept;
         }
     }
-    return { filters: { under, picks }, dropped };
+    const ranges: Record<string, Range> = {};
+    if (typeof raw.ranges === "object" && raw.ranges !== null) {
+        const kinds = new Map(rangeList.map((r) => [r.id, r.kind] as const));
+        for (const [id, value] of Object.entries(raw.ranges as Record<string, unknown>)) {
+            const v = (typeof value === "object" && value !== null ? value : {}) as { from?: unknown; to?: unknown };
+            const ends = [v.from, v.to].filter((e): e is string => typeof e === "string");
+            if (ends.length === 0) continue;
+            const kind = kinds.get(id);
+            const ok = (e: unknown) => (kind !== undefined && typeof e === "string" && validEnd(kind, e) ? e : null);
+            const r: Range = { from: ok(v.from), to: ok(v.to) };
+            dropped += ends.length - [r.from, r.to].filter((e) => e !== null).length;
+            if (setRange(r)) ranges[id] = r;
+        }
+    }
+    return { filters: { under, picks, ranges }, dropped };
 }
 
 /** The note for picks a saved view lost. */

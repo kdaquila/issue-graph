@@ -177,6 +177,11 @@ function filterNames(): string[] {
     return [...document.querySelectorAll("[data-facet] label")].map((l) => l.textContent ?? "");
 }
 
+/** The ranges' names, in order. */
+function rangeNames(): string[] {
+    return [...document.querySelectorAll("[data-range]")].map((r) => r.getAttribute("aria-label") ?? "");
+}
+
 function facetBox(facet: string): HTMLElement {
     const el = document.querySelector<HTMLElement>(`[data-facet="${facet}"]`);
     if (el === null) throw new Error(`no filter ${facet}`);
@@ -199,12 +204,54 @@ describe("the filters", () => {
 
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        expect(filterNames()).toEqual(["Under", "Type", "Status", "Labels", "Assignees"]);
+        expect(filterNames()).toEqual(["Under", "Type", "Status", "Milestone", "Labels", "Assignees", "Author"]);
         cleanup();
 
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        expect(filterNames()).toEqual(["Under", "Type", "Status", "Team", "Platforms", "Labels", "Assignees"]);
+        expect(filterNames()).toEqual([
+            "Under",
+            "Type",
+            "Status",
+            "Team",
+            "Platforms",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
+        expect(rangeNames()).toEqual(["Story points range"]);
+        cleanup();
+
+        render(createElement(App, { engine, fetcher: serve(ogp) }));
+        await waitFor(() => expect(rangeNames().length).toBeGreaterThan(0));
+        expect(rangeNames()).toEqual(["Start date range", "Target date range"]);
+        expect(screen.getByLabelText("Target date from").getAttribute("type")).toBe("date");
+    });
+
+    it("find the items without a value with No …", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("milestone", "No Milestone");
+        await waitFor(() => expect(screen.getByText("10 of 11 match")).toBeTruthy());
+        expect(document.querySelector('[data-facet="milestone"] .pick')?.textContent).toContain("No Milestone");
+    });
+
+    it("keep a range, either end open, cleared by its ×, and saved across a reload", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.change(screen.getByLabelText("Story points from"), { target: { value: "2" } });
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        expect(screen.getByText("1 of 11 match")).toBeTruthy();
+        cleanup();
+
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-1"));
+        expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("2");
+        expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Clear Story points range" }));
+        await waitFor(() => card("PLAT-12"));
+        expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("");
     });
 
     it("hide what they don't keep, count the matches in a closed box, and stay one line", async () => {

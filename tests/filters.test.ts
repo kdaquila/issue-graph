@@ -13,10 +13,15 @@ import {
     droppedNote,
     facets,
     fieldFacet,
+    inRange,
     matching,
     NO_FILTERS,
+    NO_VALUE,
     parents,
+    rangeFilters,
     sanitize,
+    validEnd,
+    type Range,
 } from "../src/page/filters.ts";
 import { buildView, matchCounts, shownItems } from "../src/page/view.ts";
 import { otherWithFields, readJson } from "./helpers.ts";
@@ -32,19 +37,65 @@ const other = valid(readJson("fixtures/other/input.json"));
 const fielded = valid(otherWithFields());
 const names = (input: Input) => facets(input).map((f) => f.name);
 
+const milestone = (input: Input) =>
+    facets(input)
+        .find((f) => f.id === "milestone")
+        ?.options.slice(1);
+
 describe("facets from the metadata", () => {
-    it("ogp: type, status, its single- and multi-select fields in their order, and no date fields", () => {
+    it("ogp: type, status, its single- and multi-select fields in their order; its date fields as ranges", () => {
         expect(names(ogp)).toEqual(["Type", "Status", "Component", "Priority", "Workstream"]);
         const priority = facets(ogp).find((f) => f.id === fieldFacet("priority"));
-        expect(priority?.options.map((o) => o.name)).toEqual(["High", "Medium", "Low"]);
+        expect(priority?.options.map((o) => o.name)).toEqual(["No Priority", "High", "Medium", "Low"]);
+        expect(rangeFilters(ogp).map((r) => `${r.kind}:${r.name}`)).toEqual(["date:Start date", "date:Target date"]);
     });
 
-    it("other: no fields, so type, status, labels and assignees only", () => {
-        expect(names(other)).toEqual(["Type", "Status", "Labels", "Assignees"]);
+    it("other: no fields, so type, status, milestone, labels, assignees and author, and no ranges", () => {
+        expect(names(other)).toEqual(["Type", "Status", "Milestone", "Labels", "Assignees", "Author"]);
+        expect(rangeFilters(other)).toEqual([]);
     });
 
-    it("other with fields of its own: its single and multi fields, not its number or text ones", () => {
-        expect(names(fielded)).toEqual(["Type", "Status", "Team", "Platforms", "Labels", "Assignees"]);
+    it("other with fields of its own: its single and multi fields, its number field as a range, not its text one", () => {
+        expect(names(fielded)).toEqual([
+            "Type",
+            "Status",
+            "Team",
+            "Platforms",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
+        expect(rangeFilters(fielded).map((r) => `${r.kind}:${r.name}`)).toEqual(["number:Story points"]);
+    });
+
+    it("offers No … first in every facet but Status, which every item has", () => {
+        const first = facets(fielded).map((f) => [f.id, f.options[0]?.id === NO_VALUE ? f.options[0].name : null]);
+        expect(first).toEqual([
+            ["type", "No Type"],
+            ["status", null],
+            [fieldFacet("cf-team"), "No Team"],
+            [fieldFacet("cf-plat"), "No Platforms"],
+            ["milestone", "No Milestone"],
+            ["labels", "No Labels"],
+            ["assignees", "No Assignees"],
+            ["author", "No Author"],
+        ]);
+        expect(
+            facets(fielded)
+                .find((f) => f.id === "status")
+                ?.options.some((o) => o.id === NO_VALUE),
+        ).toBe(false);
+    });
+
+    it("milestones: open first, grouped only when some are closed", () => {
+        expect(milestone(other)).toEqual([{ id: "m-q1", name: "Q1" }]);
+        const more = structuredClone(other);
+        more.meta.milestones = [
+            { id: "m-0", name: "Q0", closed: true },
+            { id: "m-q1", name: "Q1" },
+        ];
+        expect(milestone(more)?.map((o) => `${o.group}:${o.name}`)).toEqual(["Open:Q1", "Closed:Q0"]);
     });
 
     it("groups statuses by category, open first, closed ones included", () => {
@@ -71,7 +122,7 @@ describe("matching", () => {
     const model = analyse(fielded).model;
     const list = facets(fielded);
     const match = (picks: Record<string, string[]>, under: string | null = null) =>
-        [...(matching(model, list, { under, picks }) ?? [])].toSorted();
+        [...(matching(model, list, { under, picks, ranges: {} }) ?? [])].toSorted();
 
     it("is off with nothing picked", () => {
         expect(matching(model, list, NO_FILTERS)).toBeNull();
@@ -84,6 +135,57 @@ describe("matching", () => {
         );
         expect(match({ labels: ["backend"], assignees: ["u-ada"] })).toEqual([]);
         expect(match({ type: ["epic"] })).toEqual(["PLAT-2", "PLAT-3"]);
+    });
+
+    it("No … keeps the items without a value, alone or beside a pick", () => {
+        expect(match({ milestone: ["m-q1"] })).toEqual(["PLAT-4"]);
+        expect(match({ author: ["u-ada"] })).toEqual(["PLAT-9"]);
+        expect(match({ [fieldFacet("cf-team")]: [NO_VALUE] }).length).toBe(10); // 14 items, 4 with a team
+        expect(match({ [fieldFacet("cf-team")]: [NO_VALUE, "t-core"] })).not.toContain("PLAT-7");
+        expect(match({ [fieldFacet("cf-team")]: [NO_VALUE, "t-core"] }).length).toBe(12);
+        expect(match({ labels: [NO_VALUE], assignees: [NO_VALUE] })).not.toContain("PLAT-8");
+        const team = list.find((f) => f.id === fieldFacet("cf-team"));
+        if (team === undefined) throw new Error("no team facet");
+        expect(counts(model, team, true).get(NO_VALUE)).toBe(10);
+    });
+
+    it("ranges keep the values inside both ends, either open, and nothing without a value", () => {
+        const points = (r: Range) => [
+            ...(matching(model, list, { under: null, picks: {}, ranges: { [fieldFacet("cf-points")]: r } }) ?? []),
+        ];
+        expect(points({ from: "3", to: "3" })).toEqual(["PLAT-6"]);
+        expect(points({ from: null, to: "2" })).toEqual([]);
+        expect(points({ from: "1", to: null })).toEqual(["PLAT-6"]);
+        expect(matching(model, list, { under: null, picks: {}, ranges: { x: { from: null, to: null } } })).toBeNull();
+
+        const ogpModel = analyse(ogp).model;
+        const target = (r: Range) =>
+            [
+                ...(matching(ogpModel, facets(ogp), {
+                    under: null,
+                    picks: {},
+                    ranges: { [fieldFacet("target-date")]: r },
+                }) ?? []),
+            ].toSorted();
+        const inside = [...ogpModel.items.values()]
+            .filter((i) => {
+                const d = i.fields?.["target-date"];
+                return typeof d === "string" && d >= "2026-12-15" && d <= "2026-12-16";
+            })
+            .map((i) => i.id)
+            .toSorted();
+        expect(inside.length).toBeGreaterThan(0);
+        expect(target({ from: "2026-12-15", to: "2026-12-16" })).toEqual(inside);
+    });
+
+    it("reads a range's ends by kind", () => {
+        expect(validEnd("date", "2026-12-19")).toBe(true);
+        expect(validEnd("date", "2026-12")).toBe(false);
+        expect(validEnd("number", "-2.5")).toBe(true);
+        expect(validEnd("number", "")).toBe(false);
+        expect(validEnd("number", "x")).toBe(false);
+        expect(inRange("number", 10, { from: "9", to: null })).toBe(true); // numbers, not text: "10" < "9"
+        expect(inRange("date", undefined, { from: null, to: null })).toBe(false);
     });
 
     it("Under keeps the parent and everything under it", () => {
@@ -100,10 +202,14 @@ describe("matching", () => {
     });
 
     it("a closed status picked shows closed items, as Done does", () => {
-        expect(asksForClosed(fielded, { under: null, picks: { status: ["10002"] } })).toBe(true);
-        expect(asksForClosed(fielded, { under: null, picks: { status: ["10000"] } })).toBe(false);
+        expect(asksForClosed(fielded, { under: null, picks: { status: ["10002"] }, ranges: {} })).toBe(true);
+        expect(asksForClosed(fielded, { under: null, picks: { status: ["10000"] }, ranges: {} })).toBe(false);
         const a = analyse(fielded);
-        const v = filterView({ analysis: a, filters: { under: null, picks: { status: ["10002"] } }, showDone: false });
+        const v = filterView({
+            analysis: a,
+            filters: { under: null, picks: { status: ["10002"] }, ranges: {} },
+            showDone: false,
+        });
         expect(v.showDone).toBe(true);
         expect([...(v.matches ?? [])].toSorted()).toEqual(["PLAT-5", "PLAT-8"]);
     });
@@ -121,7 +227,11 @@ describe("matching", () => {
 
 describe("the view under a filter", () => {
     const a = analyse(fielded);
-    const matches = matching(a.model, facets(fielded), { under: null, picks: { assignees: ["u-grace"] } });
+    const matches = matching(a.model, facets(fielded), {
+        under: null,
+        picks: { assignees: ["u-grace"] },
+        ranges: {},
+    });
     if (matches === null) throw new Error("no filter");
 
     it("keeps the matches and what holds them, and hides the rest with their links", () => {
@@ -156,10 +266,35 @@ describe("saved views", () => {
             list,
             model,
         );
-        expect(filters).toEqual({ under: "PLAT-2", picks: { [fieldFacet("cf-team")]: ["t-core"], labels: ["ux"] } });
+        expect(filters).toEqual({
+            under: "PLAT-2",
+            picks: { [fieldFacet("cf-team")]: ["t-core"], labels: ["ux"] },
+            ranges: {},
+        });
         expect(dropped).toBe(3);
         expect(droppedNote(dropped)).toBe("3 saved filter picks no longer exist in this input and were dropped.");
         expect(droppedNote(0)).toBeNull();
+    });
+
+    it("keeps known ranges, drops those of a field that's gone and ends that don't read, and counts them", () => {
+        const { filters, dropped } = sanitize(
+            {
+                under: null,
+                picks: {},
+                ranges: {
+                    [fieldFacet("cf-points")]: { from: "2", to: "soon" },
+                    [fieldFacet("cf-gone")]: { from: "1", to: "2" },
+                    [fieldFacet("cf-notes")]: { from: "a", to: null },
+                    junk: 3,
+                },
+            },
+            list,
+            model,
+        );
+        expect(filters.ranges).toEqual({ [fieldFacet("cf-points")]: { from: "2", to: null } });
+        expect(dropped).toBe(4);
+        // A view saved before ranges existed has none.
+        expect(sanitize({ under: null, picks: { labels: ["ux"] } }, list, model).filters.ranges).toEqual({});
     });
 
     it("drops an Under that's no longer a parent, and ignores what isn't a view", () => {
