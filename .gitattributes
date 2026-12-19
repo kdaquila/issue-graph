@@ -1,0 +1,2 @@
+# LF in the repository and the working tree on every machine, so Prettier and the diffs agree.
+* text=auto eol=lf
