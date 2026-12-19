@@ -42,7 +42,10 @@ function run(...changes: Change[]): Edit[] {
 }
 
 function verdict(edits: readonly Edit[]) {
-    const applied = applyOps(base, edits.map((e) => e.op));
+    const applied = applyOps(
+        base,
+        edits.map((e) => e.op),
+    );
     return judge(base, edits, applied, analyse(base), analyse(applied.input));
 }
 
@@ -244,7 +247,10 @@ describe("the verdict that gates export", () => {
         const deep: Input = { ...base, profile: { maxDepth: 4 } };
         // PLAT-14 is at level 2; under PLAT-9 (level 5) it would be at 6.
         const edits = fold(deep, [], { kind: "setParent", item: "PLAT-14", parent: "PLAT-9" }).edits;
-        const applied = applyOps(deep, edits.map((e) => e.op));
+        const applied = applyOps(
+            deep,
+            edits.map((e) => e.op),
+        );
         const v = judge(deep, edits, applied, analyse(deep), analyse(applied.input));
         expect(v.errors.map((e) => e.message).join("\n")).toMatch(/deep|level/i);
     });
@@ -256,7 +262,10 @@ describe("the verdict that gates export", () => {
             source: { ...base.source, asOf: "2026-12-05T12:00:00Z" },
             items: base.items.map((i) => (i.id === "PLAT-3" ? { ...i, title: "Account page" } : i)),
         };
-        const applied = applyOps(newer, edits.map((e) => e.op));
+        const applied = applyOps(
+            newer,
+            edits.map((e) => e.op),
+        );
         const v = judge(newer, edits, applied, analyse(newer), analyse(applied.input));
         expect(v.errors).toEqual([]);
         expect(v.warnings.map((w) => w.message).join("\n")).toMatch(/older snapshot/);

@@ -26,5 +26,6 @@ paths:
 - The stack, the folder and the local server: #354, sections 1 and 2 (the owner, 2026-12-19): no HTML artifact, no single-file build.
 - Versions, read from the npm registry on 2026-12-19, the newest of each published by 2026-12-05: Vite 8.4.1, React 19.3.1, TypeScript 7.0.2, Vitest 5.1.2, typebox 1.4.8, @vitejs/plugin-react 6.3.1, Prettier 3.10.2, oxlint 1.95.0, @types/node 26.6.11. #354 named Vite 8.4.4, TypeScript 7.1.2 and typebox 1.4.10, all published after 2026-12-05, so the two-week rule (#356) picked their predecessors.
 - Added by #359 (read 2026-12-19, the same rule): @xyflow/react 13.0.3, elkjs 0.12.2 and zustand 5.0.16 for the page; jsdom 31.0.1, @testing-library/react 16.3.3 and @testing-library/dom 10.4.2 for its component tests ([page.md](page.md)).
+- Added by #361 (read 2026-12-19, the same rule): react-markdown 10.1.0 for the body's preview, its dependencies resolved with `npm install --before 2026-12-05`.
 - oxlint over ESLint (#356): typescript-eslint 8.76 declares `typescript >=4.8.4 <6.1.0`, and TypeScript 7's package exports no compiler API at its root (only `./unstable/*`), so typescript-eslint can't parse with it (read 2026-12-19). The engine made the same choice ([engine/.claude/rules/dependencies.md](../../../engine/.claude/rules/dependencies.md)).
 - Settled on 2026-12-19 (#356).

@@ -210,7 +210,9 @@ describe("undo, redo and the Changes tab", () => {
         expect(s().ops).toHaveLength(2);
 
         fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
-        const items = within(panel()).getAllByRole("listitem").filter((li) => li.hasAttribute("data-op"));
+        const items = within(panel())
+            .getAllByRole("listitem")
+            .filter((li) => li.hasAttribute("data-op"));
         expect(items.map((li) => li.textContent)).toEqual([
             expect.stringMatching(/title “Account settings” → “Two”/),
             expect.stringMatching(/now blocked by PLAT-14/),
@@ -289,7 +291,12 @@ describe("pending edits across a reload", () => {
         const doc = JSON.parse(other) as { source: { asOf: string } };
         doc.source.asOf = "2026-12-05T12:00:00Z";
         const newer = await open(undefined, JSON.stringify(doc));
-        expect(newer.getState().verdict.warnings.map((w) => w.message).join("\n")).toMatch(/older snapshot/);
+        expect(
+            newer
+                .getState()
+                .verdict.warnings.map((w) => w.message)
+                .join("\n"),
+        ).toMatch(/older snapshot/);
         fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
         expect(within(panel()).getByText("older snapshot")).toBeTruthy();
     });
