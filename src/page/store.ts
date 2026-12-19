@@ -211,7 +211,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const picks = { ...get().filters.picks };
                 if (ids.length === 0) delete picks[facet];
                 else picks[facet] = [...ids];
-                set({ filters: { ...get().filters, picks }, filterNote: null });
+                set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, true) });
                 saveF();
             },
             setUnder(id) {
@@ -230,7 +230,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 saveF();
             },
             clearFilters() {
-                set({ filters: NO_FILTERS, filterNote: null });
+                set({ filters: NO_FILTERS, filterNote: null, focus: focus(null, true) });
                 saveF();
             },
             dismissFilterNote() {
