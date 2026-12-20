@@ -185,7 +185,6 @@ code {
     flex: none;
     width: 32px;
     height: 32px;
-    color: var(--ink);
 }
 .addr-glyph {
     display: block;
