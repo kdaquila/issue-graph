@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { App } from "../src/page/App.tsx";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { sideFor } from "../src/page/menus.tsx";
@@ -543,6 +543,31 @@ describe("the graph", () => {
         expect(viewport()).toEqual(before);
     });
 
+    it("brings a wide box's ▾, at its header's right end, into view on keyboard focus (#64)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        await viewItem("Expand all");
+        await waitFor(() => card("PLAT-9"));
+        await settled();
+        act(() => {
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+        });
+        await settled();
+        const node = document.querySelector<HTMLElement>('.react-flow__node[data-id="PLAT-1"]')!;
+        const right = () => onScreen("PLAT-1").x + Number.parseFloat(node.style.width) * viewport().zoom;
+        expect(right()).toBeGreaterThan(1200);
+        fireEvent.keyDown(document.body, { key: "Tab" });
+        act(() => screen.getByRole("button", { name: "Close PLAT-1" }).focus());
+        await settled();
+        // The header's last 380 is on screen: its right end, where ▾ sits, inside the pane.
+        expect(right()).toBeLessThanOrEqual(1200);
+        expect(right()).toBeGreaterThan(0);
+    });
+
     it("jumps to a search match, opening its ancestors", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
@@ -1024,6 +1049,108 @@ function cardColor(id: string): string | null {
     const el = card(id);
     return el.classList.contains("cb") ? el.style.getPropertyValue("--cb") : null;
 }
+
+/** The classes of a header's two lines, in order: the title, then what the second line holds. */
+function headerLines(main: Element): string[][] {
+    return [...main.children].map((line) =>
+        line.classList.contains("hd") ? [...line.children].map((c) => c.classList[0] ?? "") : [line.className],
+    );
+}
+
+describe("cards and boxes (#64)", () => {
+    const style = document.createElement("style");
+    beforeAll(() => {
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+    });
+    afterAll(() => style.remove());
+
+    it("puts the title on the first line, the key, status, count and bar on the second, and ▸ or ▾ last", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const main = card("PLAT-1").querySelector(".card-main")!;
+        expect(headerLines(main)).toEqual([["ti"], ["key", "chip", "count", "leafbar"]]);
+        expect(main.querySelector(".ti")!.textContent).toBe("Self-service onboarding");
+        // The bar describes the card's button, which it now sits in.
+        expect(main.getAttribute("aria-describedby")).toBe(main.querySelector(".leafbar")!.id);
+        const buttons = [...card("PLAT-1").querySelectorAll("button")];
+        expect(buttons.at(-1)!.getAttribute("aria-label")).toBe("Open PLAT-1 (3 inside)");
+
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
+        // A leaf has a title and a second line, and no ▸.
+        expect(headerLines(card("PLAT-14").querySelector(".card-main")!)).toEqual([["ti"], ["key", "chip"]]);
+        expect(card("PLAT-14").querySelector(".toggle")).toBeNull();
+        const header = card("PLAT-1").querySelector(".box-hd")!;
+        expect(headerLines(header.querySelector(".box-main")!)).toEqual([["ti"], ["key", "chip", "count", "leafbar"]]);
+        expect(header.lastElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1");
+    });
+
+    it("shows a cut title in full in a hover card, and an uncut one not at all", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const cut = card("PLAT-12").querySelector<HTMLElement>(".ti")!;
+        Object.defineProperty(cut, "scrollWidth", { configurable: true, value: 400 });
+        Object.defineProperty(cut, "clientWidth", { configurable: true, value: 200 });
+        fireEvent.pointerOver(card("PLAT-12").querySelector(".card-main")!);
+        const tip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
+        expect(tip.textContent).toBe("PLAT-12 Billing");
+        // A press (a pan starting) puts it away.
+        fireEvent.pointerDown(document.body);
+        await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
+
+        // A press before the delay is up (a click, or a pan starting) cancels it.
+        fireEvent.pointerOut(card("PLAT-12").querySelector(".card-main")!);
+        fireEvent.pointerOver(card("PLAT-12").querySelector(".card-main")!);
+        fireEvent.pointerDown(card("PLAT-12").querySelector(".card-main")!);
+        await act(() => new Promise((r) => setTimeout(r, 900)));
+        expect(screen.queryByRole("tooltip")).toBeNull();
+
+        // jsdom lays nothing out, so an unstubbed title is as wide as its box: not cut.
+        fireEvent.pointerOver(card("PLAT-1").querySelector(".card-main")!);
+        await act(() => new Promise((r) => setTimeout(r, 900)));
+        expect(screen.queryByRole("tooltip")).toBeNull();
+    });
+
+    it("draws a selected card and box with one border and no ring", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("m-up")).toBe(true));
+        for (const id of ["PLAT-12", "PLAT-1"]) {
+            const css = getComputedStyle(card(id));
+            expect(css.boxShadow).not.toMatch(/\dpx/);
+            expect(css.outlineStyle === "" || css.outlineStyle === "none").toBe(true);
+            expect(css.getPropertyValue("--bw").trim()).toBe("3px");
+        }
+
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
+        fireEvent.click(within(card("PLAT-1")).getByRole("button", { name: /^PLAT-1 Self-service/ }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("m-selected")).toBe(true));
+        const css = getComputedStyle(card("PLAT-1"));
+        expect(css.boxShadow).not.toMatch(/\dpx/);
+        expect(css.outlineStyle === "" || css.outlineStyle === "none").toBe(true);
+        expect(css.getPropertyValue("--bw").trim()).toBe("3px");
+    });
+
+    it("draws the clicked box's one border in the ink with Color by on too", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        await closeView();
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
+        fireEvent.click(within(card("PLAT-1")).getByRole("button", { name: /^PLAT-1 Self-service/ }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("m-selected")).toBe(true));
+        expect(card("PLAT-1").classList.contains("cb")).toBe(true);
+        const ink = document.createElement("span");
+        ink.style.color = "var(--ink)";
+        card("PLAT-1").append(ink);
+        expect(getComputedStyle(card("PLAT-1")).borderTopColor).toBe(getComputedStyle(ink).color);
+        ink.remove();
+    });
+});
 
 describe("the bar and the header (#62)", () => {
     it("holds View, Filters and ⋯ in that order, no Undo or Redo, and Changes in the header", async () => {
