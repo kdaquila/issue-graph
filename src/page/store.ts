@@ -8,7 +8,6 @@ import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
-import { createPanelSlice, type PanelState } from "./panel-slice.ts";
 import { coloring, type Coloring } from "./color-by.ts";
 import {
     facetsOf,
@@ -56,8 +55,8 @@ export interface SelectedArrow {
     readonly grips: boolean | "source" | "target";
 }
 
-/** The page's state; the filters', the edits' and the panel's slices are their own (filter-store.ts, edit-slice.ts, panel-slice.ts). */
-export interface GraphState extends FilterState, EditState, PanelState {
+/** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
+export interface GraphState extends FilterState, EditState {
     readonly loaded: Loaded;
     readonly origin: Origin;
     /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
@@ -161,7 +160,6 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         };
         return {
             ...createEditSlice(set, get, storage),
-            ...createPanelSlice(set, get, storage),
             loaded: { state: "loading" },
             origin: { kind: "server" },
             input: null,
@@ -267,10 +265,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             select(id) {
-                set(id === null ? { selected: id, arrow: null } : { selected: id, arrow: null, panelTab: "item" });
+                set({ selected: id, arrow: null });
             },
             selectArrow(arrow) {
-                set(arrow === null ? { arrow } : { arrow, selected: null, panelTab: "item" });
+                set(arrow === null ? { arrow } : { arrow, selected: null });
             },
             followArrow(arrow) {
                 set({ arrow });
@@ -295,7 +293,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: done,
                     focus: focus(id),
                     panelOpen: true,
-                    panelTab: "item",
+                    // A jump from the Changes dialog (an op's item chip) closes it, to show the item.
+                    changesOpen: false,
                     ...(hidden
                         ? { filters: NO_FILTERS, filterNote: `Filters cleared to show ${label(analysis.model, id)}.` }
                         : {}),
