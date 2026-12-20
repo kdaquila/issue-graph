@@ -71,7 +71,7 @@ export interface GraphState extends FilterState, EditState, DockState {
     /** The facet the cards are coloured by (#39), by its id, or null for none; saved with the view. */
     readonly colorBy: string | null;
     readonly focus: Focus;
-    /** Whether the floating panel is open (it collapses to its title bar); the docked one's collapse is the dock's (#55). */
+    /** Whether the panel below the graph, under 900px, is open (it collapses to its title bar); the docked one's collapse is the dock's (#55, #73). */
     readonly panelOpen: boolean;
 
     setLoaded(loaded: Loaded, origin: Origin): void;
@@ -266,11 +266,14 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ showDone: on });
                 save();
             },
+            // A selection opens a collapsed panel (#73); clearing it leaves the panel as it is.
             select(id) {
                 set({ selected: id, arrow: null });
+                if (id !== null) get().openDock();
             },
             selectArrow(arrow) {
                 set(arrow === null ? { arrow } : { arrow, selected: null });
+                if (arrow !== null) get().openDock();
             },
             followArrow(arrow) {
                 set({ arrow });
@@ -303,6 +306,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 });
                 save();
                 if (hidden) saveF();
+                get().openDock();
             },
             setColorBy(id) {
                 const { input } = get();
