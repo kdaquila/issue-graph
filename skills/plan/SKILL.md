@@ -6,19 +6,19 @@ argument-hint: "[start <title> | open]"
 
 # Session plans
 
-Lay out the work as steps, what waits on what, and mark each step as it moves. The plan is a small file in the project, `.issue-graph/plans/<name>.json`, which the Issue Graph page shows as a graph and follows live, so the user watches the session's progress without asking. Each session writes its own plan, and the file stays when the session ends, as the record of how the work was done; a later session on the same work starts its own.
+Lay out the work as steps, what waits on what, and mark each step as it moves. The plan is a small file, `<name>.json`, kept in the plugin's own data folder (never in the project), which the Issue Graph page shows as a graph and follows live, so the user watches the session's progress without asking. Each session writes its own plan, and the file stays when the session ends, as the record of how the work was done; a later session on the same work starts its own.
 
-**Where things are.** The command line is this plugin's own copy, at `${CLAUDE_PLUGIN_ROOT}`; `$IG` below stands for that path (write it out in full in each command: shell variables don't carry between commands). Install once per plugin version, if `$IG/node_modules` is missing: `npm ci --prefix "$IG"` (Node 24.15 or later). Run every command from the **project's root**. **Never edit the JSON by hand:** the commands check each change and write it whole, and a refused change leaves the file as it was.
+**Where things are.** The command line is this plugin's own copy, at `${CLAUDE_PLUGIN_ROOT}`; `$IG` below stands for that path (write it out in full in each command: shell variables don't carry between commands). Install once per plugin version, if `$IG/node_modules` is missing: `npm ci --prefix "$IG"` (Node 24.15 or later). Run every command from the **project's root**. The project's plans go in its folder in the plugin's data: `node "$IG/src/cli/main.ts" where "${CLAUDE_PLUGIN_DATA}"` prints that folder (`…/github/<owner>/<name>` for the repository `gh` sees, else one for the git repository), and `$P` below stands for it (write it out in full too). Worktrees of one repository share it, each session's plan under its own name. **Never edit the JSON by hand:** the commands check each change and write it whole, and a refused change leaves the file as it was.
 
 ## Start a plan
 
 At the start of a piece of work with more than two or three steps, before the first step:
 
 ```
-node "$IG/src/cli/main.ts" plan init --title "<what this session is doing>" [--issue <url>] [--pr <url>]
+node "$IG/src/cli/main.ts" plan init --dir "$P/plans" --title "<what this session is doing>" [--issue <url>] [--pr <url>]
 ```
 
-It prints the plan's path (`.issue-graph/plans/397-20261219-1432.json`: the issue's key, or a short slug of the title when there's no issue, then the session's start time), and makes `.issue-graph/` ignore itself in git. Use that path, as `<plan>`, in every command after. `--issue` and `--pr` take a URL (its label made from its end: `#397`, `PR #12`) or `label=URL`, on any tracker; a plan may name nothing.
+It prints the plan's path (`$P/plans/397-20261219-1432.json`: the issue's key, or a short slug of the title when there's no issue, then the session's start time). Use that path, as `<plan>`, in every command after. `--issue` and `--pr` take a URL (its label made from its end: `#397`, `PR #12`) or `label=URL`, on any tracker; a plan may name nothing.
 
 Then add the steps, each with a short id you'll use from then on, in the order they'll be done:
 
@@ -55,13 +55,13 @@ The statuses are the tracker's: **Draft, Backlog, Todo, In progress, In review, 
 
 ## Show it
 
-The page shows the plans in the project's `.issue-graph/plans/` beside the issues. Start a server as the `issue-graph` skill does (its _Serve_ step), pointing it at the project's folder, or reuse one already serving this project:
+The page shows the plans in `$P/plans/` beside the issues. Start a server as the `issue-graph` skill does (its _Serve_ step), pointing it at the project's folder, or reuse one already serving this project:
 
 ```
-ISSUE_GRAPH_PLANS="$PWD/.issue-graph/plans" npm run --prefix "$IG" serve -- --port <n>
+ISSUE_GRAPH_PLANS="$P/plans" npm run --prefix "$IG" serve -- --port <n>
 ```
 
-(In PowerShell: `$env:ISSUE_GRAPH_PLANS = "$PWD\.issue-graph\plans"; npm run --prefix "$IG" serve -- --port <n>`.) A server started for the issues (`ISSUE_GRAPH_INPUT` naming `.issue-graph/input.json`) already serves the `plans/` folder beside it. Give the link `http://127.0.0.1:<port>/?plan=<file name>`. The page:
+(In PowerShell: `$env:ISSUE_GRAPH_PLANS = "$P\plans"; npm run --prefix "$IG" serve -- --port <n>`.) A server started for the issues (`ISSUE_GRAPH_INPUT` naming `$P/input.json`) already serves the `plans/` folder beside it. Give the link `http://127.0.0.1:<port>/?plan=<file name>`. The page:
 
 - reads the plan again every 2 seconds and redraws without a reload, keeping what's open, the selection and the zoom;
 - heads it with the plan's title, its issue and PR links, and when it last changed, warning after 15 minutes without a change;

@@ -8,29 +8,29 @@ argument-hint: "[open | apply <changeset>]"
 
 A local web app that reads a project's issues from a file and shows their graph; edits made in it come back as a changeset for you to carry out. The app knows no tracker: a producer writes its input. For GitHub, the plugin ships one (`recipes/github/`), which reads the issues with the user's own `gh` login, read-only.
 
-**Where things are.** The app is this plugin's own copy, at `${CLAUDE_PLUGIN_ROOT}`; `$IG` below stands for that path (write it out in full in each command: shell variables don't carry between commands). Run every command from the **project's root**, so `gh` sees the project's repository and the paths stay the project's. The project's input goes in `.issue-graph/input.json`, a folder of the project's own that ignores itself in git.
+**Where things are.** The app is this plugin's own copy, at `${CLAUDE_PLUGIN_ROOT}`; `$IG` below stands for that path (write it out in full in each command: shell variables don't carry between commands). Run every command from the **project's root**, so `gh` sees the project's repository. **Nothing goes into the project:** its snapshot lives in the plugin's own data folder, `${CLAUDE_PLUGIN_DATA}`, in a folder of the project's own that `where` prints (step 2); `$P` below stands for that folder (write it out in full too). Worktrees of one repository share it, and so one snapshot.
 
 **The project's own conventions come first.** If the project has a note at `.claude/issue-graph/project.md`, read it before anything else: it gives the project's fetch options, the body a new item starts from, and how a changeset's ops are carried out there (its own tools, in place of the raw `gh` commands below). Where it says something, it wins over this page.
 
 ## Open the graph
 
 1. **Install, once per plugin version** (if `$IG/node_modules` is missing): `npm ci --prefix "$IG"`. It needs Node 24.15 or later, and runs no install scripts.
-2. **Make the project's folder,** if it's missing: `.issue-graph/` holding a `.gitignore` that says `*`, so git never sees the snapshot.
-3. **Fetch** the issues into `.issue-graph/input.json`, with the project note's options (none, if it gives none):
+2. **Find the project's folder:** `node "$IG/src/cli/main.ts" where "${CLAUDE_PLUGIN_DATA}"` prints it, `…/github/<owner>/<name>` for the repository `gh` sees from here. That's `$P`.
+3. **Fetch** the issues into `$P/input.json`, with the project note's options (none, if it gives none):
     ```
-    node "$IG/recipes/github/fetch.ts" --out .issue-graph/input.json [the note's options]
+    node "$IG/recipes/github/fetch.ts" --out "$P/input.json" [the note's options]
     ```
     About 15 s for 300 issues; progress goes to stderr. It prints counts only (issues open and closed, statuses, fields, people), never titles or bodies, and writes the file only if it's valid. Quote its summary. A failure is one line (`gh` not signed in, a status or field that doesn't exist); say it and stop. The options are in [producing-input.md](../../docs/producing-input.md). Another tracker: write the input with a producer of its own, following the same page, then go on from step 4.
-4. **Validate:** `node "$IG/src/cli/main.ts" validate .issue-graph/input.json` prints one line, the items and statuses counted.
-5. **Serve:** a server already up is reused only if it serves _this_ project's file (each project, and each worktree, has its own, and a server reads the one it was started with). Compare the `asOf` it serves with the one just written (5181 is the default port; use the one a server of this session gave):
+4. **Validate:** `node "$IG/src/cli/main.ts" validate "$P/input.json"` prints one line, the items and statuses counted.
+5. **Serve:** a server already up is reused only if it serves _this_ project's file (each repository has its own, and a server reads the one it was started with). Compare the `asOf` it serves with the one just written (5181 is the default port; use the one a server of this session gave):
     ```
-    node -e "fetch('http://127.0.0.1:5181/data/input.json').then(r=>r.json()).then(d=>console.log(d.source.asOf===require('./.issue-graph/input.json').source.asOf?'same':'other')).catch(()=>console.log('none'))"
+    node -e "fetch('http://127.0.0.1:5181/data/input.json').then(r=>r.json()).then(d=>console.log(d.source.asOf===require(process.argv[1]).source.asOf?'same':'other')).catch(()=>console.log('none'))" "$P/input.json"
     ```
-    `same`: reuse it, since the page reads the file on every load. `other` or `none`: start the server in the background, pointing it at the project's file with `ISSUE_GRAPH_INPUT` (an absolute path):
+    `same`: reuse it, since the page reads the file on every load. `other` or `none`: start the server in the background, pointing it at the project's file with `ISSUE_GRAPH_INPUT`:
     ```
-    ISSUE_GRAPH_INPUT="$PWD/.issue-graph/input.json" npm run --prefix "$IG" serve
+    ISSUE_GRAPH_INPUT="$P/input.json" npm run --prefix "$IG" serve
     ```
-    (In PowerShell: `$env:ISSUE_GRAPH_INPUT = "$PWD\.issue-graph\input.json"; npm run --prefix "$IG" serve`.) It builds, then serves on 127.0.0.1:5181; wait for its output's `Local:` line, which gives the port: if 5181 is taken, Vite moves to the next free one. Add `-- --port <n>` to ask for another.
+    (In PowerShell: `$env:ISSUE_GRAPH_INPUT = "$P\input.json"; npm run --prefix "$IG" serve`.) It builds, then serves on 127.0.0.1:5181; wait for its output's `Local:` line, which gives the port: if 5181 is taken, Vite moves to the next free one. Add `-- --port <n>` to ask for another.
 6. **Give the link:** `http://127.0.0.1:<port>/`. A reload after a new fetch shows the new snapshot. The server runs until it's stopped.
 
 To refresh, fetch again (step 3) and reload the page.
@@ -63,8 +63,8 @@ A `new:n` names the issue its `create` made. After the last op, fetch again.
 Fetch (steps 1 to 4 of _Open the graph_), then:
 
 ```
-node "$IG/src/cli/main.ts" report .issue-graph/input.json                 # every section
-node "$IG/src/cli/main.ts" report --only ready .issue-graph/input.json    # one: states, ready, critical, stalled, cycles, checks
+node "$IG/src/cli/main.ts" report "$P/input.json"                 # every section
+node "$IG/src/cli/main.ts" report --only ready "$P/input.json"    # one: states, ready, critical, stalled, cycles, checks
 ```
 
 Each section is `key [Status] title` lines under its heading, `(under W › E)` saying where an item sits, so quote them: what's ready and in flight (sorted by the profile's sort field), the critical path, the not-startable items holding work up (most first), cycles and the checks. What each means: [analysis.md](../../.claude/rules/analysis.md).

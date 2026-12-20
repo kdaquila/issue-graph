@@ -1,5 +1,6 @@
 // The command line: `npm run issue-graph -- <command> <file>`, offline, reading files.
-// Commands: validate, report, check and plan (src/plan/cli.ts). Later steps add theirs to COMMANDS.
+// Commands: validate, report, check, plan (src/plan/cli.ts) and where (where.ts, which alone asks
+// `gh` and `git`, for the project's name). Later steps add theirs to COMMANDS.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Input } from "../../schema/input.ts";
@@ -8,6 +9,7 @@ import { formatProblem } from "../core/problems.ts";
 import { checkLine, report, SECTION_NAMES, type Section } from "../core/report.ts";
 import { parseJson, validateDocument, validateInput } from "../core/validate.ts";
 import { runPlan } from "../plan/cli.ts";
+import { runWhere, WHERE_USAGE } from "./where.ts";
 
 /** A command's output and exit code. */
 export interface Outcome {
@@ -22,6 +24,7 @@ const USAGE = [
     `       issue-graph report [--only ${SECTION_NAMES.join("|")}]... <input>`,
     "       issue-graph check <input>",
     "       issue-graph plan <init|add|status|note|edit|link|show> … (issue-graph plan, for its usage)",
+    WHERE_USAGE,
 ].join("\n");
 
 /** A file's text, or the outcome saying it can't be read. */
@@ -113,6 +116,10 @@ const COMMANDS: Record<string, Command> = {
     // A session's plan (#1): init, add, status, note, edit, link and show.
     plan(args) {
         return runPlan(args);
+    },
+    // The project's folder in the plugin's data folder (#10): its snapshot and its plans.
+    where(args) {
+        return runWhere(args);
     },
 };
 

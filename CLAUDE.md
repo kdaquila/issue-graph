@@ -34,5 +34,6 @@ Work is tracked in this repository's GitHub issues, one per step, each with a sp
 - `npm run fetch:github -- [options]`: reads a GitHub repository's issues through the user's `gh`, read-only, into `.data/input.json`; prints counts only. Its options are in [docs/producing-input.md](docs/producing-input.md).
 - `npm run issue-graph -- report [--only <section>]... <input>`: the analysis as text (states, ready, critical, stalled, cycles, checks), `#n [Status] title` lines.
 - `npm run issue-graph -- check <input>`: the checks, one per line; exits 1 on an error.
-- `npm run issue-graph -- plan <init|add|status|note|edit|link|show> …`: a session's plan, in `.issue-graph/plans/` ([.claude/rules/plans.md](.claude/rules/plans.md)); `plan` alone prints its usage.
+- `npm run issue-graph -- plan <init|add|status|note|edit|link|show> …`: a session's plan, in the folder `--dir` names, else `.data/plans/` ([.claude/rules/plans.md](.claude/rules/plans.md)); `plan` alone prints its usage.
+- `npm run issue-graph -- where <data folder>`: the project's folder in the plugin's data folder, which holds its snapshot and plans ([.claude/rules/plugin.md](.claude/rules/plugin.md)).
 - `npm run schema`: regenerates `schema/*.schema.json` after a change to their TypeBox sources.
