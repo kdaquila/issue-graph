@@ -1248,16 +1248,31 @@ dl.fields dd {
 }
 ol.ops {
     margin: 0;
-    padding-left: 20px;
+    padding: 0;
+    list-style: none;
     font-size: 14px;
 }
+/* An op (#70): its item's chip, what it does, its flags, and the trash button at the line's right end. */
 ol.ops li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
     padding: 4px 0;
     border-bottom: 1px dotted var(--rule);
 }
+/* The words take the room and wrap in place, so a long title keeps the chip and the trash on its line;
+   on a narrow window, rather than crushing the words, the flags and the trash wrap below them. */
+ol.ops .op-text {
+    flex: 1 1 12em;
+    min-width: 0;
+}
 ol.ops li > .MuiChip-root,
-ol.ops li > .MuiButton-root {
-    margin-left: 6px;
+ol.ops .op-undo {
+    flex: none;
+}
+ol.ops .op-undo {
+    margin-left: auto;
 }
 .said {
     margin-top: 6px;
@@ -1270,8 +1285,34 @@ ol.ops li > .MuiButton-root {
 .changes-title > span {
     flex: 1;
 }
-.changes > .edit-row:first-child {
-    margin-top: 0;
+/* The dialog in the panel's background (#70): `background` resets the image MUI's dark scheme lays
+   over a raised paper to lighten it. */
+.changes-paper {
+    background: var(--panel);
+}
+.changes-sub {
+    color: var(--mut);
+    padding: 0 24px 12px;
+    margin-top: -8px;
+}
+.changes .problems-list {
+    margin-top: 12px;
+}
+.exported-row,
+.export-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.exported-row > p {
+    flex: 1;
+    min-width: 16em;
+}
+/* Discard all… at the row's right end. */
+.export-row .discard-all {
+    margin-left: auto;
 }
 .confirm {
     margin-top: 8px;
