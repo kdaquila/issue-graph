@@ -2,12 +2,12 @@
 // them as an issue-graph/input@1 document. Prints a summary only, never the data.
 //
 //   node recipes/github/fetch.ts [--repo owner/name] [--out file] [--not-startable <status>]...
-//                                [--max-depth n] [--sort-field <field>] [--new-item-body <file>]
+//                                [--max-depth n] [--sort-field <field>]
 //
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
@@ -43,7 +43,6 @@ export interface Options {
     notStartable: string[];
     maxDepth?: number;
     sortField?: string;
-    newItemBody?: string;
 }
 
 /** What the run found, for the summary. */
@@ -80,8 +79,7 @@ const USAGE = `Usage: node recipes/github/fetch.ts [options]
   --out <file>             where to write (default: .data/input.json beside the app)
   --not-startable <status> a status whose issues aren't ready to work on (repeatable)
   --max-depth <n>          the profile's nesting convention
-  --sort-field <field>     the single-select field whose option order sorts lists
-  --new-item-body <file>   the body a new issue starts from`;
+  --sort-field <field>     the single-select field whose option order sorts lists`;
 
 // --- gh -------------------------------------------------------------------------------------------
 
@@ -286,7 +284,6 @@ export function fetchInput(
         }
         profile.sortField = field.id;
     }
-    if (options.newItemBody !== undefined) profile.newItemBody = options.newItemBody;
 
     progress("Reading labels, people and milestones…");
     const labels = paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name).map((l) => ({
@@ -446,7 +443,7 @@ export function fetchInput(
 // --- The command line -----------------------------------------------------------------------------
 
 /** The options from a command line (without `node` and the script); throws Failed on a bad one. */
-export function parseArgs(argv: readonly string[], readFile: (path: string) => string): Options | "help" {
+export function parseArgs(argv: readonly string[]): Options | "help" {
     const options: Options = { out: DEFAULT_OUT, notStartable: [] };
     for (let k = 0; k < argv.length; k++) {
         const flag = argv[k]!;
@@ -471,13 +468,6 @@ export function parseArgs(argv: readonly string[], readFile: (path: string) => s
             }
             case "--sort-field":
                 options.sortField = value;
-                break;
-            case "--new-item-body":
-                try {
-                    options.newItemBody = readFile(value);
-                } catch (e) {
-                    throw new Failed(`--new-item-body: ${value} can't be read (${(e as Error).message}).`);
-                }
                 break;
             default:
                 throw new Failed(`Unknown option ${flag}.\n${USAGE}`);
@@ -515,7 +505,7 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
 /** Runs the command line; returns the exit code. */
 export function main(argv: readonly string[], gh: Gh = realGh, now = new Date()): number {
     try {
-        const options = parseArgs(argv, (p) => readFileSync(p, "utf8"));
+        const options = parseArgs(argv);
         if (options === "help") {
             console.log(USAGE);
             return 0;

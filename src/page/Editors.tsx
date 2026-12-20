@@ -185,7 +185,7 @@ export function Picker({
                 if (reason === "input") setOpen(true);
             }}
             onKeyDown={(e) => {
-                // Enter here picks a match, never submits a form round the picker (New item…).
+                // Enter here picks a match, never submits a form round the picker.
                 if (e.key === "Enter") e.preventDefault();
             }}
             onChange={(_, id) => {

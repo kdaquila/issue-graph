@@ -1,6 +1,6 @@
 # Issue Graph
 
-A local web app that shows a project's issues as a dependency graph: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists what's ready, what's in flight, the longest chain, what's holding work up, cycles and other checks. Edits made on the page (titles, bodies, parents, blockers, new items) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
+A local web app that shows a project's issues as a dependency graph: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists what's ready, what's in flight, the longest chain, what's holding work up, cycles and other checks. Edits made on the page (titles, bodies, parents, blockers) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
 
 The app knows no tracker. It reads one file in its own format (`issue-graph/input@1`), which a _producer_ writes; a GitHub producer ships with it, reading through the user's own `gh` login, read-only. It runs on 127.0.0.1 only, and its server serves files and nothing else.
 

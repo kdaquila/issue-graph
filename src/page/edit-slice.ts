@@ -48,8 +48,8 @@ export interface EditState {
     /** What the panel shows: the selection or overview, or the Changes list. */
     readonly panelTab: "item" | "changes";
 
-    /** Folds a change into the edits; returns a create's new ref. */
-    edit(change: Change): string | undefined;
+    /** Folds a change into the edits, as one step to undo. */
+    edit(change: Change): void;
     /**
      * Adds a link dragged on the graph (#376): `blocker` now blocks `item`, as one undo step, unless
      * it's a self-link, already there, or brings in an error the edits didn't have (a cycle, an
@@ -62,15 +62,13 @@ export interface EditState {
      * `mayBringError` flags; `link` itself always judges in full.
      */
     linkRefused(blocker: string, item: string): string | null;
-    /** Creates an item, under `parent` if one is given, as one step to undo; returns its `new:n`. */
-    createItem(title: string, body: string, parent: string | null): string | undefined;
-    /** Takes back one pending op (a create with every op naming it). */
+    /** Takes back one pending op. */
     withdrawEdit(index: number): void;
     undo(): void;
     redo(): void;
     /** Records that the edits as they are now were exported. */
     markExported(at: string): void;
-    /** Drops the ops last exported, unchanged since, and any op left naming a dropped new item. */
+    /** Drops the ops last exported, unchanged since. */
     clearExported(): void;
     discardAll(): void;
     setPanelTab(tab: "item" | "changes"): void;
@@ -94,18 +92,30 @@ function readEdits(storage: Storage | undefined, input: Input): SavedEdits {
         const raw = storage?.getItem(editsKey(input));
         if (raw === null || raw === undefined) return { edits: [], exported: null };
         const v = JSON.parse(raw) as Partial<SavedEdits>;
-        const edits = Array.isArray(v.edits)
-            ? v.edits.filter(
-                  (e): e is Edit =>
-                      // Each op must be a whole changeset op: a malformed one (a hand edit, another
-                      // version) would throw in applyOps on every load, so it's dropped here.
-                      typeof e === "object" &&
-                      e !== null &&
-                      typeof e.asOf === "string" &&
-                      !Number.isNaN(Date.parse(e.asOf)) &&
-                      Value.Check(Op, e.op),
-              )
-            : [];
+        const saved: unknown[] = Array.isArray(v.edits) ? v.edits : [];
+        // A `create` saved before the app stopped making new items (#9) is dropped below, so the
+        // ops naming its `new:n` ref go with it, rather than staying to block export.
+        const created = new Set(
+            saved.flatMap((e) => {
+                const op = (e as { op?: { op?: unknown; ref?: unknown } } | null)?.op;
+                return op?.op === "create" && typeof op.ref === "string" ? [op.ref] : [];
+            }),
+        );
+        const namesCreated = (op: Op) =>
+            created.has(op.item) ||
+            (op.op === "setParent" && op.parent !== null && created.has(op.parent)) ||
+            ((op.op === "addBlocker" || op.op === "removeBlocker") && created.has(op.blocker));
+        const edits = saved.filter(
+            (e): e is Edit =>
+                // Each op must be a whole changeset op: a malformed one (a hand edit, another
+                // version) would throw in applyOps on every load, so it's dropped here.
+                typeof e === "object" &&
+                e !== null &&
+                typeof (e as Edit).asOf === "string" &&
+                !Number.isNaN(Date.parse((e as Edit).asOf)) &&
+                Value.Check(Op, (e as Edit).op) &&
+                !namesCreated((e as Edit).op),
+        );
         const ex = v.exported;
         const exported =
             ex !== null && ex !== undefined && typeof ex.at === "string" && Array.isArray(ex.keys) ? ex : null;
@@ -152,7 +162,7 @@ function judgeLink(
     if (base === null || analysis === null) return { refused: "Nothing is loaded." };
     const refused = linkRefusal(analysis.model, blocker, item);
     if (refused !== null) return { refused };
-    const next = fold(base, edits, { kind: "addBlocker", item, blocker }).edits;
+    const next = fold(base, edits, { kind: "addBlocker", item, blocker });
     const brought = newErrors(verdict, derive(base, next).verdict);
     if (brought[0] !== undefined) return { refused: `Not linked: ${brought[0].message}` };
     return { edits: next };
@@ -201,13 +211,10 @@ export function createEditSlice(
 
         edit(change) {
             const { base, edits } = get();
-            if (base === null) return undefined;
-            const result = fold(base, edits, change);
-            if (result.edits.length === edits.length && result.edits.every((e, i) => e === edits[i])) {
-                return result.ref;
-            }
-            push(result.edits);
-            return result.ref;
+            if (base === null) return;
+            const next = fold(base, edits, change);
+            if (next.length === edits.length && next.every((e, i) => e === edits[i])) return;
+            push(next);
         },
         link(blocker, item) {
             const judged = judgeLink(get(), blocker, item);
@@ -225,16 +232,6 @@ export function createEditSlice(
             if (clear) return null;
             const judged = judgeLink(state, blocker, item);
             return "refused" in judged ? judged.refused : null;
-        },
-        createItem(title, body, parent) {
-            const { base, edits } = get();
-            if (base === null) return undefined;
-            const made = fold(base, edits, { kind: "create", title, body });
-            const ref = made.ref;
-            if (ref === undefined) return undefined;
-            const placed = parent === null ? made : fold(base, made.edits, { kind: "setParent", item: ref, parent });
-            push(placed.edits);
-            return ref;
         },
         withdrawEdit(index) {
             push(withdraw(get().edits, index));

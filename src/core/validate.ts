@@ -1,7 +1,7 @@
 // The validator: a document's version, then its schema, then the semantic checks the schema can't
 // express (.claude/rules/schema.md). Plain TypeScript: no DOM, no network.
 import { Value } from "typebox/value";
-import { Changeset, CHANGESET_MAJOR, NEW_REF_PATTERN, OPS, RESERVED_OPS, type OpName } from "../../schema/changeset.ts";
+import { Changeset, CHANGESET_MAJOR, CHANGESET_MINOR, OPS, RESERVED_OPS, type OpName } from "../../schema/changeset.ts";
 import { DateOnly } from "../../schema/common.ts";
 import { Input, INPUT_MAJOR, type Field } from "../../schema/input.ts";
 import { jsonPath, type Problem, type Segment } from "./problems.ts";
@@ -46,7 +46,7 @@ export function readVersion(
 ): { ok: true; version: Version } | { ok: false; problems: Problem[] } {
     const wanted =
         expected === undefined
-            ? "issue-graph/input@1.0 or issue-graph/changeset@1.0"
+            ? `issue-graph/input@${INPUT_MAJOR}.0 or issue-graph/changeset@${CHANGESET_MAJOR}.0`
             : `issue-graph/${expected}@${MAJORS[expected]}.0`;
     if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
         return fail([], `Not an Issue Graph document: it should be a JSON object whose \`schema\` is ${wanted}.`);
@@ -267,12 +267,12 @@ function parentLoops(input: Input): Problem[] {
 
 // --- Changesets --------------------------------------------------------------------------------
 
-const NEW_REF = new RegExp(NEW_REF_PATTERN);
 const OP_NAMES = Object.keys(OPS) as OpName[];
 
 /**
  * Checks a changeset on its own: its version, its schema (op by op, so each op's problems are its
- * own), the reserved ops, and its `new:n` refs. Checking it against a snapshot is applyOps' job.
+ * own), the reserved ops, and two ops changing the same thing. Checking it against a snapshot is
+ * applyOps' job.
  */
 export function validateChangeset(doc: unknown): Validation<Changeset> {
     const read = readVersion(doc, "changeset");
@@ -305,47 +305,15 @@ export function validateChangeset(doc: unknown): Validation<Changeset> {
 /** The checks of a changeset the schema has passed, without its snapshot. */
 export function changesetProblems(changeset: Changeset): Problem[] {
     const problems: Problem[] = [];
-    const created = new Map<string, number>();
-    changeset.ops.forEach((op, i) => {
-        if (op.op !== "create") return;
-        const first = created.get(op.ref);
-        if (first !== undefined) {
-            problems.push({
-                path: jsonPath(["ops", i, "ref"]),
-                message: `${op.ref} is created twice: ${jsonPath(["ops", first, "ref"])} creates it too.`,
-            });
-        } else {
-            created.set(op.ref, i);
-        }
-    });
-
     const seen = new Map<string, number>(); // one net op per item and kind (per link for links)
     changeset.ops.forEach((op, i) => {
         const at: Segment[] = ["ops", i];
         if (RESERVED_OPS.includes(op.op)) {
             problems.push({
                 path: jsonPath([...at, "op"]),
-                message: `${op.op} is reserved for a later version: changeset@1.0 doesn't accept it.`,
+                message: `${op.op} is reserved for a later version: changeset@${CHANGESET_MAJOR}.${CHANGESET_MINOR} doesn't accept it.`,
             });
             return;
-        }
-        if (op.op === "create") return;
-        const refs: [Segment, string][] = [["item", op.item]];
-        if (op.op === "setParent" && op.parent !== null) refs.push(["parent", op.parent]);
-        if (op.op === "addBlocker" || op.op === "removeBlocker") refs.push(["blocker", op.blocker]);
-        for (const [key, ref] of refs) {
-            if (NEW_REF.test(ref) && !created.has(ref)) {
-                problems.push({
-                    path: jsonPath([...at, key]),
-                    message: `${ref} isn't created in this changeset: a new item needs its create op.`,
-                });
-            }
-        }
-        if ((op.op === "setTitle" || op.op === "setBody") && NEW_REF.test(op.item)) {
-            problems.push({
-                path: jsonPath([...at, "item"]),
-                message: `${op.item} is a new item: its ${op.op === "setTitle" ? "title" : "body"} goes in its create op.`,
-            });
         }
         const link = op.op === "addBlocker" || op.op === "removeBlocker" ? ` ${op.blocker}` : "";
         const kind = op.op === "removeBlocker" ? "addBlocker" : op.op; // adding and removing one link clash

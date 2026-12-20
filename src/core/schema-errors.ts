@@ -72,7 +72,7 @@ function capital(s: string): string {
 }
 
 /** One sentence for one error, without its path. */
-function sentence(error: SchemaError, segments: readonly Segment[]): string {
+function sentence(error: SchemaError): string {
     const p = error.params;
     switch (error.keyword) {
         case "type":
@@ -92,7 +92,6 @@ function sentence(error: SchemaError, segments: readonly Segment[]): string {
         case "uniqueItems":
             return "Has the same entry twice.";
         case "pattern":
-            if (segments.at(-1) === "ref") return "Should be a new item's ref, such as new:1.";
             return `Should match the pattern ${String(p["pattern"])}.`;
         default:
             return capital(`${error.message}.`);
@@ -129,7 +128,7 @@ export function schemaProblems(schema: TSchema, value: unknown, prefix: readonly
                 message: `Should be ${describe(resolve(schema, error.schemaPath))}.`,
             });
         } else {
-            problems.push({ path: jsonPath(at), message: sentence(error, at) });
+            problems.push({ path: jsonPath(at), message: sentence(error) });
         }
     }
     return problems;

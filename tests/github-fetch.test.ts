@@ -177,16 +177,22 @@ describe("the command line", () => {
     });
 
     it("parses its options", () => {
-        const options = parseArgs(
-            ["--repo", "o/n", "--not-startable", "Draft", "--not-startable", "Idea", "--max-depth", "3"],
-            () => "",
-        );
+        const options = parseArgs([
+            "--repo",
+            "o/n",
+            "--not-startable",
+            "Draft",
+            "--not-startable",
+            "Idea",
+            "--max-depth",
+            "3",
+        ]);
         expect(options).toMatchObject({ repo: "o/n", notStartable: ["Draft", "Idea"], maxDepth: 3 });
-        expect(parseArgs(["--new-item-body", "f"], () => "## Goal\n")).toMatchObject({ newItemBody: "## Goal\n" });
-        expect(parseArgs(["--help"], () => "")).toBe("help");
-        expect(() => parseArgs(["--max-depth", "0"], () => "")).toThrow(/whole number/);
-        expect(() => parseArgs(["--repo"], () => "")).toThrow(/needs a value/);
-        expect(() => parseArgs(["--colour", "red"], () => "")).toThrow(/Unknown option/);
+        expect(() => parseArgs(["--new-item-body", "f"])).toThrow(/Unknown option/);
+        expect(parseArgs(["--help"])).toBe("help");
+        expect(() => parseArgs(["--max-depth", "0"])).toThrow(/whole number/);
+        expect(() => parseArgs(["--repo"])).toThrow(/needs a value/);
+        expect(() => parseArgs(["--colour", "red"])).toThrow(/Unknown option/);
     });
 
     it("writes a valid file and prints counts only, never titles or bodies", () => {

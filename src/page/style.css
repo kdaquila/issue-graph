@@ -749,10 +749,6 @@ dl.fields dd {
     line-height: 15px;
     font-weight: 700;
 }
-.chip.change.new {
-    background: var(--prog-bg);
-    color: var(--prog-fg);
-}
 .link.added .link-line {
     stroke: var(--prog-bg);
     stroke-width: 2.5;
@@ -827,10 +823,6 @@ dl.fields dd {
 .md h4 {
     font-size: 15px;
     margin: 12px 0 4px;
-}
-.new-item .field {
-    display: block;
-    margin: 8px 0;
 }
 ol.ops {
     margin: 0;
