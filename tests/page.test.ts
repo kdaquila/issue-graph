@@ -954,6 +954,10 @@ describe("Color by (#39)", () => {
 const pathNodes = (): (string | undefined)[] =>
     [...document.querySelectorAll(".addr-path .addr-node")].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
 const nav = (): HTMLElement => screen.getByRole("navigation", { name: "The selection's path" });
+/** An open › or "…" menu's options, by its name ("Under #n", "More on the path"). */
+const menuOptions = (name: string): HTMLElement[] =>
+    within(screen.getByRole("listbox", { name: `${name}: items` })).getAllByRole("option");
+const narrowField = (name: string): HTMLElement => screen.getByRole("combobox", { name: `${name}: narrow` });
 
 async function openSample(store = createGraphStore(), fetcher: typeof fetch = serve(sample)) {
     render(createElement(App, { engine, store, fetcher }));
@@ -997,13 +1001,13 @@ describe("the address row (#36)", () => {
         const store = await openSample();
         act(() => store.getState().jump("335"));
         fireEvent.click(screen.getByRole("button", { name: "Items under #334" }));
-        const menu = screen.getByRole("menu", { name: "Under #334" });
-        const items = within(menu).getAllByRole("menuitem");
+        expect(screen.getByRole("dialog", { name: "Under #334" })).toBeTruthy();
+        const items = menuOptions("Under #334");
         expect(items.map((i) => i.textContent)).toEqual([
-            "#335 Read the CSV export In progress",
-            "#336 Read the JSON export Todo",
+            "#335Read the CSV exportIn progress",
+            "#336Read the JSON exportTodo",
         ]);
-        expect(items[0]!.classList.contains("Mui-selected")).toBe(true);
+        expect(items[0]!.hasAttribute("data-marked")).toBe(true);
         fireEvent.click(items[1]!);
         expect(store.getState().selected).toBe("336");
         expect(store.getState().expanded.has("334")).toBe(true);
@@ -1011,13 +1015,52 @@ describe("the address row (#36)", () => {
         // A leaf has no ›; the source's lists the top-level items.
         expect(screen.queryByRole("button", { name: "Items under #336" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Items under example-org/sample-app" }));
-        const top = within(screen.getByRole("menu", { name: "Under example-org/sample-app" })).getAllByRole("menuitem");
+        const top = menuOptions("Under example-org/sample-app");
         expect(top.length).toBe(store.getState().analysis!.model.roots.length);
-        expect(top.find((i) => i.classList.contains("Mui-selected"))?.textContent).toMatch(/^#332/);
+        expect(top.find((i) => i.hasAttribute("data-marked"))?.textContent).toMatch(/^#332/);
         // Escape closes the menu and goes no further: the selection stays.
-        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        fireEvent.keyDown(narrowField("Under example-org/sample-app"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(store.getState().selected).toBe("336");
+    });
+
+    it("narrows a › menu as you type, by key or title; Enter picks the highlighted, Escape closes (#45)", async () => {
+        const store = await openSample();
+        act(() => store.getState().jump("335"));
+        fireEvent.click(screen.getByRole("button", { name: "Items under #334" }));
+        const field = narrowField("Under #334");
+        // The field has the focus, and with nothing typed the next node on the path is highlighted.
+        await waitFor(() => expect(document.activeElement).toBe(field));
+        expect(menuOptions("Under #334")[0]!.classList.contains("Mui-focused")).toBe(true);
+        // By title.
+        type(field, "json");
+        expect(menuOptions("Under #334").map((i) => i.textContent?.slice(0, 4))).toEqual(["#336"]);
+        // By key, with or without its #; a key that's no child's lists nothing.
+        type(field, "#335");
+        expect(menuOptions("Under #334").map((i) => i.textContent?.slice(0, 4))).toEqual(["#335"]);
+        type(field, "33");
+        expect(menuOptions("Under #334").map((i) => i.textContent?.slice(0, 4))).toEqual(["#335", "#336"]);
+        type(field, "#332");
+        expect(screen.queryByRole("listbox", { name: "Under #334: items" })).toBeNull();
+        expect(screen.getByText("No match")).toBeTruthy();
+        // Enter picks the highlighted one: the first match, or the one the arrows reach.
+        type(field, "read");
+        fireEvent.keyDown(field, { key: "ArrowDown" });
+        expect(menuOptions("Under #334")[1]!.classList.contains("Mui-focused")).toBe(true);
+        fireEvent.keyDown(field, { key: "Enter" });
+        expect(store.getState().selected).toBe("336");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        // Enter at once takes the marked one, the next node on the path: up to it by keyboard alone.
+        fireEvent.click(screen.getByRole("button", { name: "Items under #332" }));
+        fireEvent.keyDown(narrowField("Under #332"), { key: "Enter" });
+        expect(store.getState().selected).toBe("333");
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        // Escape with text typed still closes the menu, and the selection stays.
+        fireEvent.click(screen.getByRole("button", { name: "Items under #333" }));
+        type(narrowField("Under #333"), "file");
+        fireEvent.keyDown(narrowField("Under #333"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(store.getState().selected).toBe("333");
     });
 
     it("goes up one level, and from the top level clears the selection", async () => {
@@ -1094,7 +1137,7 @@ describe("the address row (#36)", () => {
             // Still too wide with the middle folded, so the titles go too.
             expect(document.querySelector(".address")!.classList.contains("compact")).toBe(true);
             fireEvent.click(screen.getByRole("button", { name: "2 more on the path" }));
-            const more = within(screen.getByRole("menu", { name: "More on the path" })).getAllByRole("menuitem");
+            const more = menuOptions("More on the path");
             expect(more.map((i) => i.textContent?.slice(0, 4))).toEqual(["#332", "#333"]);
             fireEvent.click(more[1]!);
             expect(store.getState().selected).toBe("333");

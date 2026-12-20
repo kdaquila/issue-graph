@@ -4,17 +4,21 @@
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
 // filter that hides it is cleared with a note); the source's button clears the selection. When the
 // row is too narrow, the titles shrink first, then the path's middle nodes fold into a "…" menu,
-// then the titles go, keeping the source, the parent and the selected item. MUI's, in the page's own glyphs (mui.md).
+// then the titles go, keeping the source, the parent and the selected item. A › or "…" opens a
+// list you can type to narrow (#45), as Search's is. MUI's, in the page's own glyphs (mui.md).
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
-import Menu from "@mui/material/Menu";
-import MenuItem from "@mui/material/MenuItem";
+import Popover from "@mui/material/Popover";
+import type { PopperProps } from "@mui/material/Popper";
+import TextField from "@mui/material/TextField";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
+import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
 import { useGraph } from "./store.ts";
 
@@ -105,6 +109,139 @@ function keepEscape(e: KeyboardEvent) {
     }
 }
 
+/**
+ * Up one level's and Refresh's glyphs, drawn rather than typed: a font's ↑ and ↻ sit at different
+ * heights and sizes (↻ often from a fallback font), where these are centred in one 16 px box (#45).
+ */
+function Glyph({ d }: { d: string }) {
+    return (
+        <svg className="addr-glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+            <path d={d} />
+        </svg>
+    );
+}
+const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
+/** A ›: turned a quarter down while its menu is open. */
+const CHEVRON = "M6 3.5 10.5 8 6 12.5";
+const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
+
+/** The Autocomplete's list shown in place, in the menu's own popover, not in a popper of its own. */
+function InPlace({ open, children, className, role }: PopperProps) {
+    if (!open) return null;
+    return (
+        <div className={`${className ?? ""} addr-list`} role={role}>
+            {typeof children === "function" ? null : children}
+        </div>
+    );
+}
+
+/** An option, wrapped so the marked one can be the Autocomplete's value apart from the option itself. */
+interface Opt {
+    id: string;
+}
+
+/**
+ * A › or "…" menu (#45): a popover holding a field, focused on open, over the list of `ids`, narrowed
+ * as you type by key or title, ranked as Search ranks (`search`). Arrows move, Enter or a click
+ * picks, Escape closes it and goes no further. `marked` (the next node on the path) is marked, and
+ * highlighted while nothing's typed.
+ */
+function NodeMenu({
+    analysis,
+    anchor,
+    name,
+    ids,
+    marked,
+    onPick,
+    onClose,
+}: {
+    analysis: Analysis;
+    anchor: HTMLElement;
+    /** The menu's name: "Under #n", or "More on the path". */
+    name: string;
+    ids: readonly string[];
+    marked: string | undefined;
+    onPick: (id: string) => void;
+    onClose: () => void;
+}) {
+    const { model } = analysis;
+    const [query, setQuery] = useState("");
+    // One object per item for the menu's life: the list keeps its highlight across renders.
+    const [options] = useState(() => new Map(ids.map((id) => [id, { id }])));
+    const shown = search(analysis, query, Infinity, ids).flatMap((id) => options.get(id) ?? []);
+    // A copy, not the option: picking the marked one is still a change, so it still picks.
+    const value = query === "" && marked !== undefined && options.has(marked) ? { id: marked } : null;
+    return (
+        <Popover
+            open
+            anchorEl={anchor}
+            onClose={onClose}
+            onKeyDown={keepEscape}
+            anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+            slotProps={{ paper: { className: "addr-menu", role: "dialog", "aria-label": name } }}
+        >
+            <Autocomplete<Opt, false, true, false>
+                className="addr-narrow"
+                open
+                options={shown}
+                // Null while something's typed, though not clearable: the field has no ×.
+                value={value as Opt}
+                inputValue={query}
+                onInputChange={(_, v, reason) => {
+                    if (reason === "input") setQuery(v);
+                }}
+                onChange={(_, opt) => onPick(opt.id)}
+                onClose={(_, reason) => {
+                    if (reason === "escape") onClose();
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") e.preventDefault();
+                }}
+                filterOptions={(opts) => opts}
+                isOptionEqualToValue={(a, b) => a.id === b.id}
+                getOptionLabel={(o) => `${label(model, o.id)} ${model.items.get(o.id)?.title ?? ""}`}
+                autoHighlight
+                disableClearable
+                forcePopupIcon={false}
+                noOptionsText="No match"
+                slots={{ popper: InPlace }}
+                slotProps={{
+                    listbox: { "aria-label": `${name}: items` },
+                    paper: { elevation: 0, className: "addr-list-paper" },
+                }}
+                renderOption={(props, o) => {
+                    const { key, ...rest } = props;
+                    const mark = o.id === marked;
+                    return (
+                        <li
+                            key={key}
+                            {...rest}
+                            className={`${rest.className ?? ""} pick-opt${mark ? " addr-marked" : ""}`}
+                            data-marked={mark ? "" : undefined}
+                        >
+                            <span className="key">{label(model, o.id)}</span>
+                            <span className="ti">{model.items.get(o.id)?.title}</span>
+                            <span className={`chip ${itemClass(analysis, o.id)}`}>{statusName(analysis, o.id)}</span>
+                        </li>
+                    );
+                }}
+                renderInput={(params) => (
+                    <TextField
+                        {...params}
+                        autoFocus
+                        size="small"
+                        placeholder="Type to narrow: #n or title"
+                        slotProps={{
+                            ...params.slotProps,
+                            htmlInput: { ...params.slotProps.htmlInput, "aria-label": `${name}: narrow` },
+                        }}
+                    />
+                )}
+            />
+        </Popover>
+    );
+}
+
 function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
     const analysis = useGraph((s) => s.analysis);
     const input = useGraph((s) => s.input);
@@ -174,11 +311,13 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
                 className="addr-chev"
                 size="small"
                 aria-label={`Items under ${nameOf(node)}`}
-                aria-haspopup="menu"
+                aria-haspopup="dialog"
                 aria-expanded={open}
                 onClick={(e) => setMenu({ node, anchor: e.currentTarget, at: here })}
             >
-                <span aria-hidden="true">{open ? "⌄" : "›"}</span>
+                <span className={open ? "addr-chev-glyph open" : "addr-chev-glyph"}>
+                    <Glyph d={CHEVRON} />
+                </span>
             </IconButton>
         );
     };
@@ -188,7 +327,7 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
         const i = nodes.indexOf(node);
         return i < 0 ? undefined : nodes[i + 1];
     };
-    const menuItems = menu === null ? [] : menu.node === "…" ? hidden : childrenOf(analysis, menu.node).slice();
+    const menuItems = menu === null ? [] : menu.node === "…" ? hidden : childrenOf(analysis, menu.node);
     const marked = menu === null || menu.node === "…" ? undefined : nextOnPath(menu.node);
 
     return (
@@ -207,7 +346,7 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
                 disabled={selected === null}
                 onClick={up}
             >
-                <span aria-hidden="true">↑</span>
+                <Glyph d={UP} />
             </IconButton>
             <IconButton
                 className="addr-btn"
@@ -223,7 +362,7 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
                 // Not disabled while busy: a disabled button drops the keyboard's focus.
                 onClick={refreshing ? undefined : (onRefresh ?? undefined)}
             >
-                <span aria-hidden="true">↻</span>
+                <Glyph d={REFRESH} />
             </IconButton>
             <nav className="addr-path" aria-label="The selection's path" ref={ref}>
                 {shown.map((node, i) => {
@@ -237,7 +376,7 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
                                         className="addr-chev"
                                         size="small"
                                         aria-label={`${hidden.length} more on the path`}
-                                        aria-haspopup="menu"
+                                        aria-haspopup="dialog"
                                         aria-expanded={menu?.node === "…"}
                                         onClick={(e) => setMenu({ node: "…", anchor: e.currentTarget, at: here })}
                                     >
@@ -268,31 +407,19 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
                     );
                 })}
             </nav>
-            <Menu
-                open={menu !== null}
-                anchorEl={menu?.anchor ?? null}
-                onClose={() => setMenu(null)}
-                onKeyDown={keepEscape}
-                slotProps={{
-                    paper: { className: "addr-menu" },
-                    list: {
-                        "aria-label":
-                            menu === null
-                                ? undefined
-                                : menu.node === "…"
-                                  ? "More on the path"
-                                  : `Under ${nameOf(menu.node)}`,
-                    },
-                }}
-            >
-                {menuItems.map((id) => (
-                    <MenuItem key={id} selected={id === marked} onClick={() => pick(id)}>
-                        <span className="addr-key">{label(model, id)}</span>{" "}
-                        <span className="addr-menu-title">{model.items.get(id)?.title}</span>{" "}
-                        <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>
-                    </MenuItem>
-                ))}
-            </Menu>
+            {menu === null ? null : (
+                <NodeMenu
+                    // A new menu, or a new list under it (a refresh), starts afresh with an empty field.
+                    key={`${menu.node}|${here}|${menuItems.join(" ")}`}
+                    analysis={analysis}
+                    anchor={menu.anchor}
+                    name={menu.node === "…" ? "More on the path" : `Under ${nameOf(menu.node)}`}
+                    ids={menuItems}
+                    marked={marked}
+                    onPick={pick}
+                    onClose={() => setMenu(null)}
+                />
+            )}
         </Box>
     );
 }
