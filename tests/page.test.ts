@@ -15,7 +15,7 @@ import { otherWithFields } from "./helpers.ts";
 
 // jsdom gives this file a URL that isn't a path, so read from the folder the tests run in.
 const other = readFileSync(resolve("fixtures/other/input.json"), "utf8");
-const ogp = readFileSync(resolve("fixtures/ogp/input.json"), "utf8");
+const sample = readFileSync(resolve("fixtures/sample/input.json"), "utf8");
 const fielded = JSON.stringify(otherWithFields(JSON.parse(other)));
 const elk = new ELK();
 const engine: LayoutEngine = (g) => elk.layout(g);
@@ -206,9 +206,20 @@ function pick(facet: string, text: string): void {
 
 describe("the filters", () => {
     it("are built from each input's metadata", async () => {
-        render(createElement(App, { engine, fetcher: serve(ogp) }));
+        render(createElement(App, { engine, fetcher: serve(sample) }));
         await waitFor(() => expect(filterNames().length).toBeGreaterThan(0));
-        expect(filterNames()).toEqual(["Under", "Type", "Status", "Component", "Priority", "Workstream"]);
+        expect(filterNames()).toEqual([
+            "Under",
+            "Type",
+            "Status",
+            "Component",
+            "Priority",
+            "Workstream",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
         cleanup();
 
         render(createElement(App, { engine, fetcher: serve(other) }));
@@ -232,9 +243,9 @@ describe("the filters", () => {
         expect(rangeNames()).toEqual(["Story points range"]);
         cleanup();
 
-        render(createElement(App, { engine, fetcher: serve(ogp) }));
+        render(createElement(App, { engine, fetcher: serve(sample) }));
         await waitFor(() => expect(rangeNames().length).toBeGreaterThan(0));
-        expect(rangeNames()).toEqual(["Start date range", "Target date range"]);
+        expect(rangeNames()).toEqual(["Start date range", "Target date range", "Estimate range"]);
         expect(screen.getByLabelText("Target date from").getAttribute("type")).toBe("date");
     });
 

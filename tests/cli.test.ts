@@ -29,7 +29,7 @@ describe("issue-graph validate", () => {
 });
 
 describe("issue-graph report", () => {
-    it.each(["fixtures/ogp/input.json", "fixtures/other/input.json"])("reports on %s", (file) => {
+    it.each(["fixtures/sample/input.json", "fixtures/other/input.json"])("reports on %s", (file) => {
         const { out, code } = run(["report", here(file)]);
         expect(code).toBe(0);
         const headings = out.split("\n").filter((l) => /^\S/.test(l));
@@ -53,15 +53,15 @@ describe("issue-graph report", () => {
     });
 
     it("prints `#n [Status] title` lines, with where each sits", () => {
-        const { out } = run(["report", "--only=ready", "--only", "stalled", here("fixtures/ogp/input.json")]);
+        const { out } = run(["report", "--only=ready", "--only", "stalled", here("fixtures/sample/input.json")]);
         expect(out).toMatch(/^Ready:\n {2}#\d+ \[Backlog\] /);
-        expect(out).toContain("    #356 [In progress] Issue Graph: scaffold the app");
-        expect(out).toContain("(under #355)");
-        expect(out).toMatch(/\n\nNot ready, holding work up:\n {2}#65 \[Draft\] .*: holds up 16 items\n/);
+        expect(out).toContain("    #35 [In review] Round to sensible kitchen units");
+        expect(out).toContain("(under #16 › #33)");
+        expect(out).toMatch(/\n\nNot ready, holding work up:\n {2}#40 \[Draft\] .*: holds up 8 items\n/);
     });
 
     it("refuses an unknown section or an invalid input", () => {
-        expect(run(["report", "--only", "lanes", here("fixtures/ogp/input.json")]).code).toBe(2);
+        expect(run(["report", "--only", "lanes", here("fixtures/sample/input.json")]).code).toBe(2);
         expect(run(["report"]).code).toBe(2);
         const refused = run(["report", here("fixtures/broken/dangling-parent.json")]);
         expect(refused.code).toBe(1);
@@ -72,10 +72,16 @@ describe("issue-graph report", () => {
 
 describe("issue-graph check", () => {
     it("passes a clean input, counting what it found", () => {
-        expect(run(["check", here("fixtures/ogp/input.json")])).toEqual({
-            out: `${here("fixtures/ogp/input.json")}: 0 errors, 0 warnings, 0 notes.`,
-            code: 0,
-        });
+        const sample = run(["check", here("fixtures/sample/input.json")]);
+        expect(sample.code).toBe(0);
+        const [count, ...lines] = sample.out.split("\n");
+        expect(count).toBe(`${here("fixtures/sample/input.json")}: 0 errors, 0 warnings, 34 notes.`);
+        expect(lines.length).toBe(34);
+        expect(
+            lines.every((l) =>
+                /^note: #\d+ \(under #\d+\) blocks #\d+ \(under (#\d+|the top)\): a link across parents\.$/.test(l),
+            ),
+        ).toBe(true);
         const other = run(["check", here("fixtures/other/input.json")]);
         expect(other.code).toBe(0);
         expect(other.out.split("\n").slice(1)).toEqual([
