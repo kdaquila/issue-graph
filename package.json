@@ -1,7 +1,7 @@
 {
     "name": "issue-graph",
     "private": true,
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Issue Graph: reads issues in its own input format, shows their graph, and writes edits out as a changeset. See CLAUDE.md.",
     "license": "MIT",
     "type": "module",
