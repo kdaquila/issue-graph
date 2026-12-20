@@ -103,6 +103,24 @@ code {
     color: var(--bad);
     font-weight: 600;
 }
+/* A session plan (#1): its title and links in the header, the picker, and a refused live copy. */
+.plan-head .plan-link {
+    margin-left: 10px;
+}
+.top .plan-pick {
+    min-width: 220px;
+}
+.live-problem {
+    margin: 0 max(2vw, 16px) 6px;
+    color: var(--bad);
+    font-size: 14px;
+    white-space: pre-wrap;
+}
+/* The step being worked on now stands out: a plan's in-progress cards are ringed in its blue. */
+.plan .card.s-inProgress {
+    border: 2px solid var(--prog-fg);
+    box-shadow: 0 0 0 4px var(--prog-bg);
+}
 .load {
     margin-left: auto;
     display: flex;
