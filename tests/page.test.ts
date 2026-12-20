@@ -11,7 +11,7 @@ import { App } from "../src/page/App.tsx";
 import { sideFor } from "../src/page/Filters.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
-import { createGraphStore } from "../src/page/store.ts";
+import { createGraphStore, viewKey } from "../src/page/store.ts";
 import { otherWithFields } from "./helpers.ts";
 
 // jsdom gives this file a URL that isn't a path, so read from the folder the tests run in.
@@ -176,6 +176,22 @@ describe("the graph", () => {
         await waitFor(() => card("PLAT-9"));
         fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull());
+    });
+
+    it("has no Highlight field, and loads a view saved with one cleanly (#46)", async () => {
+        // A view saved while the field was there may carry its value: it's ignored, the rest kept.
+        localStorage.setItem(
+            viewKey(JSON.parse(other)),
+            JSON.stringify({ expanded: ["PLAT-1"], showDone: false, highlight: "critical" }),
+        );
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-2"));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        expect(within(bar).queryByLabelText(/Highlight/)).toBeNull();
+        expect(within(bar).queryByRole("combobox")).toBeNull();
+        // Nothing is marked until something is selected; the overview still lists the longest chain.
+        expect(document.querySelector(":is(.card, .box, .link):is(.m-selected, .m-up, .m-lit)")).toBeNull();
+        expect(within(screen.getByRole("complementary")).getByRole("button", { name: /^Longest chain/ })).toBeTruthy();
     });
 
     it("shows each card's status as its plain name, coloured by category, and a parent's leaves by status", async () => {

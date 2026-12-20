@@ -1,5 +1,5 @@
-// The page's state, in one zustand store: the loaded input, what's open, the selection, the
-// highlight and the panel. Components read it through useGraph(selector); later steps add their own
+// The page's state, in one zustand store: the loaded input, what's open, the selection, Color
+// by and the panel. Components read it through useGraph(selector); later steps add their own
 // slices here (filters, #360; edits, #361) rather than keep state of their own (.claude/rules/page.md).
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
@@ -20,7 +20,6 @@ import {
 } from "./filter-store.ts";
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
-import type { Highlight } from "./trace.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
 /** Where the input came from: the local server (its input or one of its plans), a file, or pasted text. */
@@ -69,7 +68,6 @@ export interface GraphState extends FilterState, EditState, PanelState {
     readonly selected: string | null;
     /** The selected arrow, if any: an item and an arrow are never selected together (#31). */
     readonly arrow: SelectedArrow | null;
-    readonly highlight: Highlight;
     /** The facet the cards are coloured by (#39), by its id, or null for none; saved with the view. */
     readonly colorBy: string | null;
     readonly focus: Focus;
@@ -80,7 +78,7 @@ export interface GraphState extends FilterState, EditState, PanelState {
     /**
      * A newer copy of the same source (a plan's live reload, #1): the data changes, the view doesn't.
      * What's open stays open (a plan's new parents open too), the selection stays while its item
-     * does, and the filters, highlight, panel and zoom are kept: no focus request is made.
+     * does, and the filters, panel and zoom are kept: no focus request is made.
      */
     refresh(input: Input): void;
     toggle(id: string): void;
@@ -98,7 +96,6 @@ export interface GraphState extends FilterState, EditState, PanelState {
     reveal(id: string): void;
     /** Opens the item's ancestors, selects it and brings it into view. */
     jump(id: string): void;
-    setHighlight(h: Highlight): void;
     /** Colours the cards by a facet (its id), or with null by nothing. */
     setColorBy(id: string | null): void;
     setPanelOpen(open: boolean): void;
@@ -173,7 +170,6 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             showDone: false,
             selected: null,
             arrow: null,
-            highlight: "none",
             colorBy: null,
             focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
@@ -259,7 +255,6 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: false,
                     selected: null,
                     arrow: null,
-                    highlight: "none",
                     colorBy: null,
                     focus: focus(null, "fit"),
                     ...NO_FILTER_STATE,
@@ -307,9 +302,6 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 });
                 save();
                 if (hidden) saveF();
-            },
-            setHighlight(highlight) {
-                set({ highlight });
             },
             setColorBy(id) {
                 const { input } = get();

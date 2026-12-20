@@ -107,7 +107,7 @@ code {
 }
 /* The step being worked on now stands out: a plan's active cards are ringed in its blue, unless
    they're in the selection's selected state (#39), which draws its own border and ring. */
-.plan .card.c-active:not(.m-selected, .m-up, .m-lit) {
+.plan .card.c-active:not(.m-selected, .m-up) {
     border: 2px solid var(--prog-fg);
     box-shadow: 0 0 0 4px var(--prog-bg);
 }
@@ -124,15 +124,6 @@ code {
     padding: 12px max(2vw, 16px) 10px;
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
-}
-.toolbar .hl {
-    min-width: 168px;
-}
-.toolbar .hl.paused .MuiOutlinedInput-notchedOutline {
-    border-style: dashed;
-}
-.toolbar .hl.paused .MuiSelect-select {
-    color: var(--mut);
 }
 .toolbar-slot {
     display: contents;
@@ -696,7 +687,7 @@ code {
 }
 
 /* The selection's two states (#39). Unselected is the card as it is; selected (the clicked item,
-   what it waits on, a highlight's items: `m-selected`, `m-up`, `m-lit`) a stronger fill and a
+   what it waits on: `m-selected`, `m-up`) a stronger fill and a
    thicker border in the card's own colour: the accent with Color by off, the colour of its option
    (`--cb`, set on the card, class `cb`) with it on, whose unselected state is a light tint and the
    colour as border. The clicked card is also ringed in the ink. Nothing is faded. The tints and
@@ -728,7 +719,7 @@ code {
     background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
     border-color: var(--kb);
 }
-.card:is(.m-selected, .m-up, .m-lit) {
+.card:is(.m-selected, .m-up) {
     background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
     border-color: var(--kb);
     box-shadow: 0 0 0 2px var(--kb);
@@ -744,10 +735,10 @@ code {
     background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
     border-radius: 10px 10px 0 0;
 }
-.box:is(.m-selected, .m-up, .m-lit) {
+.box:is(.m-selected, .m-up) {
     border: 3px solid var(--kb);
 }
-.box:is(.m-selected, .m-up, .m-lit) > .box-hd {
+.box:is(.m-selected, .m-up) > .box-hd {
     background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
     border-radius: 9px 9px 0 0;
 }
@@ -756,7 +747,7 @@ code {
     outline-offset: 4px;
 }
 /* Kept only for the filtered items inside it: drawn quieter than what the filters keep. */
-.card.ctx:not(.m-selected, .m-up, .m-lit),
+.card.ctx:not(.m-selected, .m-up),
 .box.ctx > .box-hd {
     opacity: 0.6;
 }

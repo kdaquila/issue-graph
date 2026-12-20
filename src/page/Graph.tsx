@@ -99,7 +99,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const expanded = useGraph((s) => s.expanded);
     const { matches, showDone } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
-    const highlight = useGraph((s) => s.highlight);
     const select = useGraph((s) => s.select);
     const changes = useGraph((s) => s.marks);
     const link = useGraph((s) => s.link);
@@ -150,8 +149,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const pending = laid === null || laid.view !== view;
     const shown = laid?.view ?? null;
     const m = useMemo(
-        () => (analysis === null || shown === null ? null : marks(analysis, shown, selected, highlight)),
-        [analysis, shown, selected, highlight],
+        () => (analysis === null || shown === null ? null : marks(analysis, shown, selected)),
+        [analysis, shown, selected],
     );
     const nodes = useMemo(
         () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches, arrow)),
