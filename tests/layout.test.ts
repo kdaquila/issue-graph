@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { analyse, type Analysis } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { absolute, CARD, fromElk, layOut, toElk, type Layout } from "../src/page/layout.ts";
+import { absolute, CARD, fromElk, keepInPlace, layOut, toElk, type Layout } from "../src/page/layout.ts";
 import { buildView, openable, type View } from "../src/page/view.ts";
 import { makeInput } from "./build.ts";
 import { readJson } from "./helpers.ts";
@@ -239,6 +239,41 @@ describe("the layout", () => {
         // Y as far left as its link allows: one layer gap after X.
         expect(at("Y").x).toBeLessThan(at("X").x + 2 * CARD.width);
         expect(laid.width).toBeLessThanOrEqual(at("W").width + 2 * left + 0.5);
+    });
+
+    it("keeps a box's top left on screen when it's opened or closed, wherever the layout moves it (#26)", async () => {
+        // Every box open, then each nested one closed and opened again: closing a box inside a box
+        // moves it in the new layout, and the view pans by as much, at the same zoom.
+        const all = openable(sample.model, true);
+        const nested = [...all].filter((id) => sample.model.items.get(id)?.parent != null).slice(0, 5);
+        expect(nested.length).toBe(5);
+        const open = buildView(sample, { expanded: all, showDone: true });
+        const openLaid = { view: open, layout: await lay(open) };
+        const viewport = { x: 40, y: -30, zoom: 0.37 };
+        const screen = (laid: typeof openLaid, vp: typeof viewport, id: string) => {
+            const b = absolute(laid.layout, laid.view, id);
+            if (b === undefined) throw new Error(id);
+            return { x: vp.x + b.x * vp.zoom, y: vp.y + b.y * vp.zoom };
+        };
+        let moved = 0;
+        for (const id of nested) {
+            const closed = buildView(sample, { expanded: new Set([...all].filter((x) => x !== id)), showDone: true });
+            const closedLaid = { view: closed, layout: await lay(closed) };
+            const shut = keepInPlace(id, openLaid, closedLaid, viewport);
+            expect(shut.zoom).toBe(viewport.zoom);
+            expect(screen(closedLaid, shut, id).x).toBeCloseTo(screen(openLaid, viewport, id).x, 6);
+            expect(screen(closedLaid, shut, id).y).toBeCloseTo(screen(openLaid, viewport, id).y, 6);
+            const again = keepInPlace(id, closedLaid, openLaid, shut);
+            expect(again.x).toBeCloseTo(viewport.x, 6);
+            expect(again.y).toBeCloseTo(viewport.y, 6);
+            if (shut.x !== viewport.x || shut.y !== viewport.y) moved++;
+        }
+        // The case the view would jump on: the layout does move most of them.
+        expect(moved).toBeGreaterThan(0);
+        // An item in only one of the pictures leaves the view as it was.
+        const top = buildView(sample, { expanded: new Set(), showDone: true });
+        const nestedOnly = nested[0] ?? "";
+        expect(keepInPlace(nestedOnly, openLaid, { view: top, layout: await lay(top) }, viewport)).toBe(viewport);
     });
 
     it("lays out again without compaction when ELK refuses it, and passes other refusals on", async () => {

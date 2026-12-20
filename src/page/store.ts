@@ -18,12 +18,16 @@ import { openable, shownItems } from "./view.ts";
 export type Origin =
     { kind: "server" } | { kind: "plan"; file: string } | { kind: "file"; name: string } | { kind: "paste" };
 
-/** A request to bring a node into view: the latest wins (`seq` tells two of the same apart). */
+/**
+ * A request to move the view once the next layout is up: the latest wins (`seq` tells two of the
+ * same apart). `centre` brings `id` into view (a jump), `fit` shows the whole graph (a load, Reset
+ * View, Expand all, Collapse all, a filter), and `keep` leaves `id` where it is on screen (opening or
+ * closing its box, #26): the view pans by however far the new layout moved it, at the same zoom.
+ */
 export interface Focus {
     readonly id: string | null;
     readonly seq: number;
-    /** Fit the whole graph rather than centre one node. */
-    readonly fit: boolean;
+    readonly mode: "centre" | "fit" | "keep";
 }
 
 /** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
@@ -106,7 +110,7 @@ function defaultStorage(): Storage | undefined {
 export function createGraphStore(storage: Storage | undefined = defaultStorage()): StoreApi<GraphState> {
     return createStore<GraphState>()((set, get) => {
         let seq = 0;
-        const focus = (id: string | null, fit = false): Focus => ({ id, seq: ++seq, fit });
+        const focus = (id: string | null, mode: Focus["mode"] = "centre"): Focus => ({ id, seq: ++seq, mode });
         const save = () => {
             const { input, expanded, showDone } = get();
             if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone });
@@ -125,7 +129,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             showDone: false,
             selected: null,
             highlight: "none",
-            focus: { id: null, seq: 0, fit: true },
+            focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
             ...NO_FILTER_STATE,
 
@@ -156,7 +160,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
                     showDone: saved?.showDone ?? plan,
                     selected: null,
-                    focus: focus(null, true),
+                    focus: focus(null, "fit"),
                     ...restoreFilters(storage, analysis.model),
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
@@ -185,18 +189,18 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const expanded = new Set(get().expanded);
                 if (expanded.has(id)) expanded.delete(id);
                 else expanded.add(id);
-                set({ expanded, focus: focus(id) });
+                set({ expanded, focus: focus(id, "keep") });
                 save();
             },
             expandAll() {
                 const { analysis } = get();
                 if (analysis === null) return;
                 const { matches, showDone } = filterView(get());
-                set({ expanded: openable(analysis.model, showDone, matches), focus: focus(null, true) });
+                set({ expanded: openable(analysis.model, showDone, matches), focus: focus(null, "fit") });
                 save();
             },
             collapseAll() {
-                set({ expanded: new Set(), focus: focus(null, true) });
+                set({ expanded: new Set(), focus: focus(null, "fit") });
                 save();
             },
             resetView() {
@@ -205,7 +209,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: false,
                     selected: null,
                     highlight: "none",
-                    focus: focus(null, true),
+                    focus: focus(null, "fit"),
                     ...NO_FILTER_STATE,
                 });
                 save();
@@ -253,21 +257,21 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const picks = { ...get().filters.picks };
                 if (ids.length === 0) delete picks[facet];
                 else picks[facet] = [...ids];
-                set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, true) });
+                set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
             setRange(id, range) {
                 const ranges = { ...get().filters.ranges };
                 if (range.from === null && range.to === null) delete ranges[id];
                 else ranges[id] = { from: range.from, to: range.to };
-                set({ filters: { ...get().filters, ranges }, filterNote: null, focus: focus(null, true) });
+                set({ filters: { ...get().filters, ranges }, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
             setUnder(id) {
                 const { analysis } = get();
                 if (analysis === null) return;
                 if (id === null) {
-                    set({ filters: { ...get().filters, under: null }, filterNote: null, focus: focus(null, true) });
+                    set({ filters: { ...get().filters, under: null }, filterNote: null, focus: focus(null, "fit") });
                 } else {
                     if (!analysis.model.items.has(id)) return;
                     const expanded = new Set(get().expanded);
@@ -279,7 +283,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 saveF();
             },
             clearFilters() {
-                set({ filters: NO_FILTERS, filterNote: null, focus: focus(null, true) });
+                set({ filters: NO_FILTERS, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
             dismissFilterNote() {

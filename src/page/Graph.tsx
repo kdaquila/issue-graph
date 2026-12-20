@@ -21,12 +21,21 @@ import {
     type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { memo, useCallback, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
 import { editsInside, linkRefusal } from "./edits.ts";
-import { absolute, fromElk, toElk, type Layout, type LayoutEngine, type Point } from "./layout.ts";
+import {
+    absolute,
+    fromElk,
+    keepInPlace,
+    toElk,
+    type Box,
+    type Layout,
+    type LayoutEngine,
+    type Point,
+} from "./layout.ts";
 import { useGraph } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
@@ -272,7 +281,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
             {data.children > 0 ? (
                 <button
                     type="button"
-                    className="toggle"
+                    className="toggle nopan"
                     aria-expanded="false"
                     aria-label={`Open ${key} (${data.children} inside)`}
                     title={`Open ${key}: ${data.children} inside`}
@@ -336,7 +345,7 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
             <div className="box-hd">
                 <button
                     type="button"
-                    className="toggle"
+                    className="toggle nopan"
                     aria-expanded="true"
                     aria-label={`Close ${key}`}
                     title={`Close ${key}`}
@@ -441,20 +450,37 @@ function Markers() {
     );
 }
 
-/** Brings the requested node into view (or fits the graph) once the layout that holds it is up. */
-function FocusOnRequest({ laid }: { laid: { view: View; layout: Layout } | null }) {
+type Laid = { view: View; layout: Layout };
+
+/**
+ * Moves the view as the latest focus request asks, once the layout that answers it is up: keeps
+ * the toggled item still on screen (`keep`, #26), centres one node (`centre`), or fits the graph.
+ */
+function FocusOnRequest({ laid }: { laid: Laid | null }) {
     const focus = useGraph((s) => s.focus);
     const flow = useReactFlow();
     const width = useViewportStore((s) => s.width);
     const height = useViewportStore((s) => s.height);
     const done = useRef(-1);
-    useEffect(() => {
-        if (laid === null || done.current === focus.seq) return;
+    // The picture on screen when a request is made: a `keep` request is measured against it.
+    const shown = useRef<Laid | null>(null);
+    // Before the browser paints the new layout, so a kept item never shows a frame elsewhere.
+    useLayoutEffect(() => {
+        if (laid === null) return;
+        const before = shown.current;
+        shown.current = laid;
+        if (done.current === focus.seq) return;
         done.current = focus.seq;
+        if (focus.mode === "keep") {
+            // At once, not animated: the item doesn't move, what's beside it does.
+            if (focus.id !== null && before !== null)
+                void flow.setViewport(keepInPlace(focus.id, before, laid, flow.getViewport()));
+            return;
+        }
         // Let React Flow take the new nodes in before moving the viewport.
         const frame = requestAnimationFrame(() => {
             const box = focus.id === null ? undefined : absolute(laid.layout, laid.view, focus.id);
-            if (focus.fit || box === undefined) {
+            if (focus.mode === "fit" || box === undefined) {
                 void flow.setViewport(overview(laid.layout, laid.view, width, height), { duration: 200 });
                 return;
             }
@@ -482,37 +508,64 @@ function panelShift(zoom: number): number {
     return (panel.offsetWidth + 16) / 2 / zoom;
 }
 
-/** Pans a card that keyboard focus lands on into view, if it's outside it, keeping the zoom. */
+/**
+ * Pans a card or box header that keyboard focus lands on into view, if it's outside it, keeping the
+ * zoom. Focus that a press gives (a click on ▸, ▾ or a card) is left alone: what was pressed is on
+ * screen already, and moving the view under the pointer between its press and release lost the
+ * click: a wide open box never fits on screen, so a press on its ▾ panned it away (#26).
+ */
 function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null }) {
     const flow = useReactFlow();
     const width = useViewportStore((s) => s.width);
     const height = useViewportStore((s) => s.height);
     useEffect(() => {
         if (laid === null) return;
+        let pressed = false;
+        const onDown = () => {
+            pressed = true;
+        };
+        const onUp = () => {
+            pressed = false;
+        };
         const onFocus = (e: FocusEvent) => {
+            if (pressed) return;
             const el = e.target instanceof Element ? e.target.closest("[data-item]") : null;
             const id = el?.getAttribute("data-item");
             if (id === null || id === undefined) return;
-            const box = absolute(laid.layout, laid.view, id);
-            if (box === undefined) return;
+            const node = absolute(laid.layout, laid.view, id);
+            if (node === undefined) return;
+            const box = headerOf(node);
             const { x, y, zoom } = flow.getViewport();
             const left = box.x * zoom + x;
             const top = box.y * zoom + y;
             const inside =
-                left >= 0 &&
-                top >= 0 &&
-                left + box.width * zoom <= width &&
-                top + Math.min(box.height, 60) * zoom <= height;
+                left >= 0 && top >= 0 && left + box.width * zoom <= width && top + box.height * zoom <= height;
             if (!inside)
-                void flow.setCenter(box.x + box.width / 2, box.y + Math.min(box.height, 300) / 2, {
+                void flow.setCenter(box.x + box.width / 2, box.y + box.height / 2, {
                     zoom,
                     duration: 150,
                 });
         };
+        document.addEventListener("pointerdown", onDown, true);
+        document.addEventListener("pointerup", onUp, true);
+        document.addEventListener("pointercancel", onUp, true);
+        // A release outside the window never arrives; a key means the next focus is the keyboard's.
+        document.addEventListener("keydown", onUp, true);
         document.addEventListener("focusin", onFocus);
-        return () => document.removeEventListener("focusin", onFocus);
+        return () => {
+            document.removeEventListener("pointerdown", onDown, true);
+            document.removeEventListener("pointerup", onUp, true);
+            document.removeEventListener("pointercancel", onUp, true);
+            document.removeEventListener("keydown", onUp, true);
+            document.removeEventListener("focusin", onFocus);
+        };
     }, [laid, flow, width, height]);
     return null;
+}
+
+/** What keyboard focus needs in view: a card whole, an open box its header's first 380 (its least width). */
+function headerOf(node: Box): Box {
+    return { x: node.x, y: node.y, width: Math.min(node.width, 380), height: Math.min(node.height, 60) };
 }
 
 /** The smallest zoom the overview drops to: below it a card's words can't be read. */
