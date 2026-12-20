@@ -8,12 +8,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { Value } from "typebox/value";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { StoreApi } from "zustand";
 import { validateChangeset } from "../src/core/validate.ts";
 import { App } from "../src/page/App.tsx";
 import { editsKey } from "../src/page/edit-slice.ts";
-import { movedLink } from "../src/page/Graph.tsx";
+import { dropRefusal, movedLink } from "../src/page/Graph.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { createGraphStore, type GraphState } from "../src/page/store.ts";
 
@@ -889,5 +889,133 @@ describe("arrows to a closed box and merged arrows: edit without opening the box
             ["removeBlocker", "PLAT-2", "PLAT-3"],
         ]);
         expect(store.getState().past).toHaveLength(2);
+    });
+});
+
+/**
+ * What a browser finds under the pointer over a card's middle, with the page's stylesheet loaded:
+ * a handle of the card's whose computed style spreads it over the whole card and takes the pointer
+ * (#50), else the card's main button, as before #50.
+ */
+function overCard(id: string): Element {
+    for (const h of card(id).querySelectorAll(".react-flow__handle")) {
+        const s = getComputedStyle(h);
+        const covers = [s.top, s.right, s.bottom, s.left].every((v) => v === "-1px");
+        if (covers && s.pointerEvents === "all") return h;
+    }
+    return card(id).querySelector(".card-main") ?? card(id);
+}
+
+/**
+ * A drag with a real browser's moves: a press on `from`, a move past React Flow's threshold (which
+ * starts the connection and draws the graph's `data-connecting`), another move once it's drawn, and
+ * the release, the pointer over `under()` at each move, far from every handle's centre so only what's
+ * under it counts, not `connectionRadius`.
+ */
+function drag(from: Element, under: () => Element) {
+    document.elementFromPoint = () => under();
+    fireEvent.mouseDown(from, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 4000, clientY: 4000 });
+    fireEvent.mouseMove(document, { clientX: 4001, clientY: 4001 });
+    fireEvent.mouseUp(document, { clientX: 4001, clientY: 4001 });
+}
+
+function gripAt(end: "source" | "target"): Element {
+    const el = document.querySelector(`.react-flow__edgeupdater-${end}`);
+    if (el === null) throw new Error(`no ${end} grip`);
+    return el;
+}
+
+describe("a drop anywhere on a card (#50)", () => {
+    const style = document.createElement("style");
+    beforeAll(() => {
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+    });
+    afterAll(() => style.remove());
+
+    it("spreads the handle that takes the drop over its card while a link is held, and only then", async () => {
+        const store = await open();
+        await both(store, "PLAT-12", "PLAT-13");
+        const graph = document.querySelector(".graph")!;
+        expect(overCard("PLAT-13").classList.contains("card-main")).toBe(true);
+        fireEvent.click(handle("PLAT-12", "source"));
+        await waitFor(() => expect(graph.getAttribute("data-connecting")).toBe("source"));
+        expect(overCard("PLAT-13")).toBe(handle("PLAT-13", "target"));
+        // The other side's dots step aside, so a drop on a card's right dot is a drop on the card.
+        expect(getComputedStyle(handle("PLAT-13", "source")).pointerEvents).toBe("none");
+    });
+
+    it("adds a link dragged from a card's dot and released over another card's middle", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), () => overCard("PLAT-13"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(store.getState().ops[0]).toMatchObject({ op: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
+    });
+
+    it("moves an arrow's end, and its start, released over another card's middle", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9", "PLAT-7", "PLAT-5");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), () => overCard("PLAT-7"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops.map((o) => [o.op, "blocker" in o ? o.blocker : null, o.item])).toEqual([
+            ["removeBlocker", "PLAT-8", "PLAT-9"],
+            ["addBlocker", "PLAT-8", "PLAT-7"],
+        ]);
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-8->PLAT-7"].sel')).not.toBeNull());
+        // The start, held from the target's handle, lands on the card's middle the same way.
+        drag(gripAt("source"), () => overCard("PLAT-5"));
+        await waitFor(() =>
+            expect(
+                store
+                    .getState()
+                    .ops.slice(1)
+                    .map((o) => ["blocker" in o ? o.blocker : null, o.item]),
+            ).toEqual([["PLAT-5", "PLAT-7"]]),
+        );
+    });
+
+    it("does nothing for a release over empty canvas, or an end let go on its own card", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13", "PLAT-8", "PLAT-9");
+        const pane = document.querySelector(".react-flow__pane")!;
+        drag(handle("PLAT-14", "source"), () => pane);
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), () => pane);
+        drag(gripAt("target"), () => overCard("PLAT-9"));
+        await new Promise((r) => setTimeout(r, 50));
+        expect(store.getState().ops).toEqual([]);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(store.getState().arrow?.id).toBe("PLAT-8->PLAT-9");
+    });
+
+    it("says why a drop on a card is refused: a self-link, a link already there, a moved end", async () => {
+        const store = await open();
+        await both(store, "PLAT-1", "PLAT-12", "PLAT-8", "PLAT-9");
+        drag(handle("PLAT-12", "source"), () => overCard("PLAT-12"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/can't block itself/));
+        drag(handle("PLAT-1", "source"), () => overCard("PLAT-12"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-1 already blocks PLAT-12/));
+        expect(store.getState().ops).toEqual([]);
+        // PLAT-8 → PLAT-9's start moved to PLAT-9 itself: a self-link.
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("source"), () => overCard("PLAT-9"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-9 can't block itself/));
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("judges a drop as `dropRefusal` says: taken, refused with a reason, or nothing to say", async () => {
+        const store = await open();
+        const model = store.getState().analysis!.model;
+        const edge = { source: "PLAT-8", target: "PLAT-9", links: [{ blocker: "PLAT-8", item: "PLAT-9" }] };
+        expect(dropRefusal(model, null, { source: "PLAT-14", target: "PLAT-13" })).toBeNull();
+        expect(dropRefusal(model, null, { source: "PLAT-13", target: "PLAT-13" })).toMatch(/can't block itself/);
+        expect(dropRefusal(model, edge, { source: "PLAT-8", target: "PLAT-7" })).toBeNull();
+        expect(dropRefusal(model, edge, { source: "PLAT-8", target: "PLAT-9" })).toBe("");
     });
 });

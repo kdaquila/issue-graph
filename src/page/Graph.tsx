@@ -17,6 +17,7 @@ import {
     type Connection,
     type Edge,
     type EdgeProps,
+    type FinalConnectionState,
     type Node,
     type NodeProps,
 } from "@xyflow/react";
@@ -33,7 +34,7 @@ import {
     useState,
 } from "react";
 import type { Analysis } from "../core/analyse.ts";
-import { label } from "../core/model.ts";
+import { label, type Model } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
 import { editsInside, linkRefusal } from "./edits.ts";
 import {
@@ -194,17 +195,31 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     // blocks). A self-link or one already there is refused while held; a cycle when dropped.
     // While an arrow's end is held (#40), what a drop would make is its link with that end moved,
     // not the drawn ends: an end drawn on a closed box stands for an item inside it.
+    // The drop's target is the whole card under the pointer (#50): see `.react-flow__handle` in
+    // style.css, which spreads the handle that takes the drop over its card while a link is held.
     const held = useRef<ViewEdge | null>(null);
     const valid = useCallback(
-        (c: Connection | Edge) => {
-            if (analysis === null) return false;
-            const edge = held.current;
-            const to = edge === null ? { blocker: c.source, item: c.target } : movedLink(edge, c);
-            return to !== null && linkRefusal(analysis.model, to.blocker, to.item) === null;
-        },
+        (c: Connection | Edge) => analysis !== null && dropRefusal(analysis.model, held.current, c) === null,
         [analysis],
     );
     const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
+    // A drop on a card that `isValidConnection` refused says why (#50), for a new link and for a
+    // moved end alike (React Flow calls this for both, before `onReconnectEnd`, so the held edge is
+    // still there). React Flow sets `toNode` only for a handle under the pointer or within
+    // `connectionRadius`, and leaves `isValid` null, not false, for a refused one under the pointer
+    // but outside the radius. Only a card counts: React Flow's nearest handle can be an open box's
+    // hidden one. A drop on empty canvas, or back on an end's own card, says nothing.
+    const connectEnd = useCallback(
+        (_: unknown, s: FinalConnectionState) => {
+            if (analysis === null || s.isValid === true || s.fromNode === null || s.toNode?.type !== "card") return;
+            const from = s.fromNode.id;
+            const to = s.toNode.id;
+            const c = s.fromHandle?.type === "target" ? { source: to, target: from } : { source: from, target: to };
+            const refused = dropRefusal(analysis.model, held.current, c);
+            if (refused !== null && refused !== "") setNotice(refused);
+        },
+        [analysis],
+    );
     // A click on an arrow selects it, and a click on the selected one clears it, as a card's does.
     const edgeClick = useCallback(
         (_: MouseEvent, e: LinkEdge) => {
@@ -290,6 +305,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 nodesConnectable
                 isValidConnection={valid}
                 onConnect={connect}
+                onConnectEnd={connectEnd}
                 connectionRadius={32}
                 edgesReconnectable={false}
                 onReconnect={reconnect}
@@ -450,6 +466,22 @@ export function movedLink(
     if (c.source === edge.source) return { blocker: only.blocker, item: c.target };
     if (c.target === edge.target) return { blocker: c.source, item: only.item };
     return null;
+}
+
+/**
+ * Why a link held and released over a card is refused (#50), or null when it's taken: a new link
+ * (`held` null) from `c.source` to `c.target`, or the held arrow's link with an end moved there
+ * (`movedLink`). A self-link or a link already there says why (`linkRefusal`); a moved end back on
+ * its own card is refused with nothing to say (""), since nothing changes. A cycle isn't judged here:
+ * the drop is taken, and `link` or `relink` refuses it with its reason.
+ */
+export function dropRefusal(
+    model: Model,
+    held: Pick<ViewEdge, "source" | "target" | "links"> | null,
+    c: { source: string; target: string },
+): string | null {
+    const to = held === null ? { blocker: c.source, item: c.target } : movedLink(held, c);
+    return to === null ? "" : linkRefusal(model, to.blocker, to.item);
 }
 
 /** What the store keeps of a selected arrow. */

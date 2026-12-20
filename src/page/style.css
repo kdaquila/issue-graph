@@ -564,16 +564,64 @@ code {
     opacity: 1;
 }
 /* Held from a card's right handle, the left ones take the drop; an arrow's start moved (#31) is held
-   from its target's left handle, so the right ones do. */
+   from its target's left handle, so the right ones do. While held, that handle covers its whole card
+   (#50): React Flow takes the handle under the pointer at the drop before the nearest one within
+   `connectionRadius`, so a drop anywhere on a card counts. React Flow measured the handle as the
+   12 px dot before the drag, so the line still snaps to the card's side. The dot is drawn by
+   `::after` at the side it sat on; the card's outline says whether a drop there is taken. */
 .graph[data-connecting="source"] .card .react-flow__handle.target.connectable,
 .graph[data-connecting="target"] .card .react-flow__handle.source.connectable {
-    opacity: 0.6;
+    top: -1px;
+    right: -1px;
+    bottom: -1px;
+    left: -1px;
+    width: auto;
+    height: auto;
+    transform: none;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    opacity: 1;
+    z-index: 2;
     pointer-events: all;
 }
+.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after,
+.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--panel);
+    background: var(--prog-bg);
+    opacity: 0.6;
+    transform: translate(-50%, -50%);
+}
+.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after {
+    left: 0;
+}
+.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+    left: 100%;
+}
+/* The other side's handles step aside while a link is held, so a drop on a card's far dot is a drop
+   on the card. */
+.graph[data-connecting="source"] .card .react-flow__handle.source:not(.connectingfrom),
+.graph[data-connecting="target"] .card .react-flow__handle.target:not(.connectingfrom) {
+    pointer-events: none;
+}
 .graph[data-connecting] .card .react-flow__handle.connectingto {
+    outline: 3px solid var(--bad);
+    outline-offset: 2px;
+}
+.graph[data-connecting] .card .react-flow__handle.connectingto::after {
     opacity: 1;
 }
 .graph[data-connecting] .card .react-flow__handle.connectingto.valid {
+    outline-color: var(--acc);
+}
+.graph[data-connecting] .card .react-flow__handle.connectingto.valid::after {
     background: var(--acc);
     transform: translate(-50%, -50%) scale(1.4);
 }
