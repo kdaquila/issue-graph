@@ -1,13 +1,14 @@
 // The filters, discovered from the input's metadata (#354, section 7): type, status (grouped by its
 // category), every single- and multi-select field, milestone, labels, assignees and author, each a
 // facet of options in their defined order with a "No …" option for items lacking a value (#375);
-// a from-to range on every date and number field (#375); and Under, a subtree. Picks are or-ed
-// within a facet and and-ed across them, and with the ranges.
+// a from-to range on every date and number field (#375). Picks are or-ed within a facet and and-ed
+// across them, and with the ranges. Closed items are hidden by the Status filter's default (#77):
+// every open and active status picked, the closed ones not.
 // Pure: no DOM, no React. What's saved per source, and how a saved view is checked against a new
 // input, is here too (.claude/rules/filters.md).
 import type { Input, Item } from "../../schema/input.ts";
 import type { Model } from "../core/model.ts";
-import { isClosed, label } from "../core/model.ts";
+import { isClosed } from "../core/model.ts";
 
 /** One option of a facet: an id from the metadata, its name, and where it has them, a colour and a group. */
 export interface FacetOption {
@@ -42,14 +43,58 @@ export interface Range {
     readonly to: string | null;
 }
 
-/** What's picked: an Under subtree, each facet's option ids, and each range's ends. */
+/**
+ * What's picked: each facet's option ids, and each range's ends. Status's picks are kept even when
+ * empty (`[]`: "Any", every status, closed ones included); with no `status` key at all, the source's
+ * default applies (`defaultFilters`).
+ */
 export interface Filters {
-    readonly under: string | null;
     readonly picks: Readonly<Record<string, readonly string[]>>;
     readonly ranges: Readonly<Record<string, Range>>;
 }
 
-export const NO_FILTERS: Filters = { under: null, picks: {}, ranges: {} };
+export const NO_FILTERS: Filters = { picks: {}, ranges: {} };
+
+/** The Status facet's id: the one filter that's always there, and holds the closed items' default (#77). */
+export const STATUS = "status";
+
+/**
+ * The filters a source opens with, and Clear filters and Reset view go back to (#77): Status set to
+ * every open and active status, so closed items are hidden by a filter that shows as set. A plan
+ * opens whole, done steps and all (#1), so its default sets nothing. An input whose statuses are all
+ * closed (or none open) gets no default either: nothing to pick.
+ */
+export function defaultFilters(input: Input, plan: boolean): Filters {
+    if (plan) return NO_FILTERS;
+    const open = input.meta.statuses.filter((s) => s.category !== "closed").map((s) => s.id);
+    if (open.length === 0 || open.length === input.meta.statuses.length) return NO_FILTERS;
+    // Ordered as the facet lists them (open, then active), so a saved default reads as one.
+    const order = statusOrder(input);
+    return { picks: { [STATUS]: open.toSorted((a, b) => order(a) - order(b)) }, ranges: {} };
+}
+
+function statusOrder(input: Input): (id: string) => number {
+    const rank = { open: 0, active: 1, closed: 2 } as const;
+    const at = new Map(input.meta.statuses.map((s, i) => [s.id, rank[s.category] * 10_000 + i] as const));
+    return (id) => at.get(id) ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** Whether two filters pick the same: each facet's picks as sets (an empty one as none), and the same ranges. */
+export function sameFilters(a: Filters, b: Filters): boolean {
+    const picks = (f: Filters) =>
+        new Map(Object.entries(f.picks).flatMap(([k, v]) => (v.length === 0 ? [] : [[k, new Set(v)] as const])));
+    const pa = picks(a);
+    const pb = picks(b);
+    if (pa.size !== pb.size) return false;
+    for (const [k, v] of pa) {
+        const w = pb.get(k);
+        if (w === undefined || w.size !== v.size || [...v].some((x) => !w.has(x))) return false;
+    }
+    const ranges = (f: Filters) => Object.entries(f.ranges).filter(([, r]) => setRange(r));
+    const ra = ranges(a);
+    const rb = new Map(ranges(b));
+    return ra.length === rb.size && ra.every(([k, r]) => rb.get(k)?.from === r.from && rb.get(k)?.to === r.to);
+}
 
 /**
  * The "No …" option's id, for items lacking a value. Never a real option's: ids are never empty
@@ -89,7 +134,7 @@ export function facets(input: Input): Facet[] {
         meta.statuses.filter((s) => s.category === c),
     );
     out.push({
-        id: "status",
+        id: STATUS,
         name: "Status",
         options: statuses.map((s) => ({ ...opt(s.id, s.name, s.color), group: CATEGORY_NAMES[s.category] })),
         values: (i) => [i.status],
@@ -201,17 +246,15 @@ function opt(id: string, name: string, color?: string): FacetOption {
 
 /** Whether anything is picked. */
 export function active(filters: Filters): boolean {
-    return (
-        filters.under !== null ||
-        Object.values(filters.picks).some((p) => p.length > 0) ||
-        Object.values(filters.ranges).some(setRange)
-    );
+    return Object.values(filters.picks).some((p) => p.length > 0) || Object.values(filters.ranges).some(setRange);
 }
 
-/** How many filters are set (#21): Under, each facet with a pick, each range with an end. */
+/**
+ * How many filters are set (#21): each facet with a pick, each range with an end. Status's default
+ * counts (#77): it hides closed items, and the button says so.
+ */
 export function activeCount(filters: Filters): number {
     return (
-        (filters.under === null ? 0 : 1) +
         Object.values(filters.picks).filter((p) => p.length > 0).length +
         Object.values(filters.ranges).filter(setRange).length
     );
@@ -232,22 +275,9 @@ export function rangeSummary(r: Range): string {
     return "Any";
 }
 
-/** The item and everything under it. */
-export function subtree(model: Model, id: string): Set<string> {
-    const out = new Set<string>();
-    const stack = [id];
-    for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
-        if (out.has(v)) continue;
-        out.add(v);
-        stack.push(...(model.children.get(v) ?? NONE));
-    }
-    return out;
-}
-
 /**
- * The items the filters keep, or null when nothing is picked. An item matches when it's under the
- * Under item (or is it), carries one of the picks of every facet with picks ("No …" for none), and
- * has a value inside every range set.
+ * The items the filters keep, or null when nothing is picked. An item matches when it carries one of
+ * the picks of every facet with picks ("No …" for none), and has a value inside every range set.
  */
 export function matching(
     model: Model,
@@ -256,7 +286,6 @@ export function matching(
     ranges: readonly RangeFilter[] = rangeFilters(model.input),
 ): Set<string> | null {
     if (!active(filters)) return null;
-    const under = filters.under === null ? null : subtree(model, filters.under);
     const checks = list
         .map((f) => ({ f, picked: new Set(filters.picks[f.id] ?? NONE) }))
         .filter((c) => c.picked.size > 0);
@@ -266,49 +295,42 @@ export function matching(
     });
     const out = new Set<string>();
     for (const item of model.items.values()) {
-        if (under !== null && !under.has(item.id)) continue;
         if (!checks.every(({ f, picked }) => f.values(item).some((v) => picked.has(v)))) continue;
         if (spans.every(({ rf, r }) => inRange(rf.kind, rf.value(item), r))) out.add(item.id);
     }
     return out;
 }
 
-/** Whether the picks ask for closed items: a closed status picked shows them, as Done does. */
-export function asksForClosed(input: Input, filters: Filters): boolean {
+/**
+ * Whether closed items show (#77): Status sets nothing (every status, closed ones too), or a closed
+ * status is picked. Its default, the open and active statuses, hides them.
+ */
+export function showsClosed(input: Input, filters: Filters): boolean {
+    const picked = filters.picks[STATUS] ?? NONE;
+    if (picked.length === 0) return true;
     const closed = new Set(input.meta.statuses.filter((s) => s.category === "closed").map((s) => s.id));
-    return (filters.picks["status"] ?? NONE).some((id) => closed.has(id));
+    return picked.some((id) => closed.has(id));
 }
 
 /**
- * Each option's count of items, among those shown under the Done rule (every item for the status
- * facet, whose closed options would otherwise count nothing).
+ * Each option's count of items, among those shown under the closed rule (`showsClosed`; every item
+ * for the status facet, whose closed options would otherwise count nothing).
  */
 export function counts(model: Model, facet: Facet, showDone: boolean): Map<string, number> {
     const out = new Map<string, number>();
     for (const item of model.items.values()) {
-        if (facet.id !== "status" && !showDone && isClosed(model, item.id)) continue;
+        if (facet.id !== STATUS && !showDone && isClosed(model, item.id)) continue;
         for (const v of facet.values(item)) out.set(v, (out.get(v) ?? 0) + 1);
     }
     return out;
 }
 
-/** The parents Under offers, depth first in the tree's order, with their depth for indenting. */
-export function parents(model: Model): { id: string; name: string; depth: number }[] {
-    const out: { id: string; name: string; depth: number }[] = [];
-    const visit = (id: string, depth: number) => {
-        const kids = model.children.get(id) ?? NONE;
-        if (kids.length === 0) return;
-        out.push({ id, name: `${label(model, id)} ${model.items.get(id)?.title ?? ""}`, depth });
-        for (const k of kids) visit(k, depth + 1);
-    };
-    for (const r of model.roots) visit(r, 0);
-    return out;
-}
-
 /**
- * A saved view checked against this input: picks of a facet, an option or an item that no longer
- * exists are dropped, and so are ranges of a field that's gone or no longer a date or number field
- * (an end that doesn't read as one too), each counted, so the page can say so once.
+ * A saved view checked against this input: picks of a facet or an option that no longer exists are
+ * dropped, and so are ranges of a field that's gone or no longer a date or number field (an end that
+ * doesn't read as one too), each counted, so the page can say so once. Status's picks are kept when
+ * empty (`[]`, "Any"), but a Status whose picks were all dropped is left out, so the source's
+ * default applies. A view saved before #77 may hold Under (`under`): it's dropped without a word.
  */
 export function sanitize(
     saved: unknown,
@@ -317,13 +339,8 @@ export function sanitize(
     rangeList: readonly RangeFilter[] = rangeFilters(model.input),
 ): { filters: Filters; dropped: number } {
     if (typeof saved !== "object" || saved === null) return { filters: NO_FILTERS, dropped: 0 };
-    const raw = saved as { under?: unknown; picks?: unknown; ranges?: unknown };
+    const raw = saved as { picks?: unknown; ranges?: unknown };
     let dropped = 0;
-    let under: string | null = null;
-    if (typeof raw.under === "string") {
-        if (model.children.get(raw.under)?.length) under = raw.under;
-        else dropped++;
-    }
     const picks: Record<string, string[]> = {};
     if (typeof raw.picks === "object" && raw.picks !== null) {
         const byId = new Map(list.map((f) => [f.id, new Set(f.options.map((o) => o.id))] as const));
@@ -332,7 +349,7 @@ export function sanitize(
             const known = byId.get(id);
             const kept = known === undefined ? [] : ids.filter((v) => known.has(v));
             dropped += ids.length - kept.length;
-            if (kept.length > 0) picks[id] = kept;
+            if (kept.length > 0 || (id === STATUS && ids.length === 0 && Array.isArray(value))) picks[id] = kept;
         }
     }
     const ranges: Record<string, Range> = {};
@@ -349,7 +366,7 @@ export function sanitize(
             if (setRange(r)) ranges[id] = r;
         }
     }
-    return { filters: { under, picks, ranges }, dropped };
+    return { filters: { picks, ranges }, dropped };
 }
 
 /** The note for picks a saved view lost. */

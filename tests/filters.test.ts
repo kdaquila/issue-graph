@@ -1,16 +1,16 @@
 // The filters, headless: every facet comes from the input's metadata (on both fixtures and on `other`
-// given fields of its own), picks are or-ed within a facet and and-ed across, Under keeps a subtree,
-// a saved view is checked against a new input, and the view keeps what holds a match.
+// given fields of its own), picks are or-ed within a facet and and-ed across, Status's default hides
+// closed items (#77), a saved view is checked against a new input, and the view keeps what holds a match.
 import { describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { analyse } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { filterView } from "../src/page/filter-store.ts";
+import { filtersKey, filterView, restoreFilters, saveFilters } from "../src/page/filter-store.ts";
 import {
     activeCount,
-    asksForClosed,
     counts,
     cssColor,
+    defaultFilters,
     droppedNote,
     facets,
     fieldFacet,
@@ -18,11 +18,12 @@ import {
     matching,
     NO_FILTERS,
     NO_VALUE,
-    parents,
     pickSummary,
     rangeFilters,
     rangeSummary,
+    sameFilters,
     sanitize,
+    showsClosed,
     validEnd,
     type Range,
 } from "../src/page/filters.ts";
@@ -138,8 +139,8 @@ describe("facets from the metadata", () => {
 describe("matching", () => {
     const model = analyse(fielded).model;
     const list = facets(fielded);
-    const match = (picks: Record<string, string[]>, under: string | null = null) =>
-        [...(matching(model, list, { under, picks, ranges: {} }) ?? [])].toSorted();
+    const match = (picks: Record<string, string[]>) =>
+        [...(matching(model, list, { picks, ranges: {} }) ?? [])].toSorted();
 
     it("is off with nothing picked", () => {
         expect(matching(model, list, NO_FILTERS)).toBeNull();
@@ -168,18 +169,17 @@ describe("matching", () => {
 
     it("ranges keep the values inside both ends, either open, and nothing without a value", () => {
         const points = (r: Range) => [
-            ...(matching(model, list, { under: null, picks: {}, ranges: { [fieldFacet("cf-points")]: r } }) ?? []),
+            ...(matching(model, list, { picks: {}, ranges: { [fieldFacet("cf-points")]: r } }) ?? []),
         ];
         expect(points({ from: "3", to: "3" })).toEqual(["PLAT-6"]);
         expect(points({ from: null, to: "2" })).toEqual([]);
         expect(points({ from: "1", to: null })).toEqual(["PLAT-6"]);
-        expect(matching(model, list, { under: null, picks: {}, ranges: { x: { from: null, to: null } } })).toBeNull();
+        expect(matching(model, list, { picks: {}, ranges: { x: { from: null, to: null } } })).toBeNull();
 
         const sampleModel = analyse(sample).model;
         const target = (r: Range) =>
             [
                 ...(matching(sampleModel, facets(sample), {
-                    under: null,
                     picks: {},
                     ranges: { [fieldFacet("target-date")]: r },
                 }) ?? []),
@@ -205,30 +205,38 @@ describe("matching", () => {
         expect(inRange("date", undefined, { from: null, to: null })).toBe(false);
     });
 
-    it("Under keeps the parent and everything under it", () => {
-        expect(match({}, "PLAT-4")).toEqual(["PLAT-4", "PLAT-6", "PLAT-7", "PLAT-8", "PLAT-9"]);
-        expect(match({ assignees: ["u-grace"] }, "PLAT-4")).toEqual(["PLAT-7"]);
-        expect(parents(model).map((p) => `${p.depth}:${p.id}`)).toEqual([
-            "0:PLAT-1",
-            "1:PLAT-2",
-            "2:PLAT-4",
-            "3:PLAT-6",
-            "1:PLAT-3",
-            "0:PLAT-12",
-        ]);
-    });
-
-    it("a closed status picked shows closed items, as Done does", () => {
-        expect(asksForClosed(fielded, { under: null, picks: { status: ["10002"] }, ranges: {} })).toBe(true);
-        expect(asksForClosed(fielded, { under: null, picks: { status: ["10000"] }, ranges: {} })).toBe(false);
+    it("a closed status picked shows closed items, and so does Status set to Any (#77)", () => {
+        expect(showsClosed(fielded, { picks: { status: ["10002"] }, ranges: {} })).toBe(true);
+        expect(showsClosed(fielded, { picks: { status: ["10000"] }, ranges: {} })).toBe(false);
+        expect(showsClosed(fielded, { picks: { status: [] }, ranges: {} })).toBe(true);
+        expect(showsClosed(fielded, NO_FILTERS)).toBe(true);
         const a = analyse(fielded);
-        const v = filterView({
-            analysis: a,
-            filters: { under: null, picks: { status: ["10002"] }, ranges: {} },
-            showDone: false,
-        });
+        const v = filterView({ analysis: a, filters: { picks: { status: ["10002"] }, ranges: {} } });
         expect(v.showDone).toBe(true);
         expect([...(v.matches ?? [])].toSorted()).toEqual(["PLAT-5", "PLAT-8"]);
+    });
+
+    it("the default sets Status to the open and active statuses, hiding closed items, and counts as set (#77)", () => {
+        const byDefault = defaultFilters(fielded, false);
+        expect(byDefault).toEqual({ picks: { status: ["10000", "10001"] }, ranges: {} });
+        expect(activeCount(byDefault)).toBe(1);
+        const v = filterView({ analysis: analyse(fielded), filters: byDefault });
+        expect(v.showDone).toBe(false);
+        expect(v.matches?.has("PLAT-8")).toBe(false); // Done
+        expect(v.matches?.has("PLAT-7")).toBe(true);
+        // A plan opens whole (#1); a source with no closed status has nothing to hide.
+        expect(defaultFilters(fielded, true)).toEqual(NO_FILTERS);
+        const allOpen = structuredClone(fielded);
+        allOpen.meta.statuses = allOpen.meta.statuses.filter((st) => st.category !== "closed");
+        expect(defaultFilters(allOpen, false)).toEqual(NO_FILTERS);
+    });
+
+    it("tells filters that pick the same apart from those that don't", () => {
+        const byDefault = defaultFilters(fielded, false);
+        expect(sameFilters(byDefault, { picks: { status: ["10001", "10000"] }, ranges: {} })).toBe(true);
+        expect(sameFilters(byDefault, { picks: { status: ["10000"] }, ranges: {} })).toBe(false);
+        expect(sameFilters(NO_FILTERS, { picks: { labels: [] }, ranges: { x: { from: null, to: null } } })).toBe(true);
+        expect(sameFilters(NO_FILTERS, { picks: {}, ranges: { x: { from: "1", to: null } } })).toBe(false);
     });
 
     it("counts each option among the items shown, closed ones for status", () => {
@@ -245,7 +253,6 @@ describe("matching", () => {
 describe("the view under a filter", () => {
     const a = analyse(fielded);
     const matches = matching(a.model, facets(fielded), {
-        under: null,
         picks: { assignees: ["u-grace"] },
         ranges: {},
     });
@@ -272,6 +279,7 @@ describe("saved views", () => {
     it("keeps known picks, drops unknown ones and counts them", () => {
         const { filters, dropped } = sanitize(
             {
+                // A view from before #77 holds Under: dropped without a word.
                 under: "PLAT-2",
                 picks: {
                     [fieldFacet("cf-team")]: ["t-core", "t-gone"],
@@ -284,7 +292,6 @@ describe("saved views", () => {
             model,
         );
         expect(filters).toEqual({
-            under: "PLAT-2",
             picks: { [fieldFacet("cf-team")]: ["t-core"], labels: ["ux"] },
             ranges: {},
         });
@@ -296,7 +303,6 @@ describe("saved views", () => {
     it("keeps known ranges, drops those of a field that's gone and ends that don't read, and counts them", () => {
         const { filters, dropped } = sanitize(
             {
-                under: null,
                 picks: {},
                 ranges: {
                     [fieldFacet("cf-points")]: { from: "2", to: "soon" },
@@ -311,12 +317,20 @@ describe("saved views", () => {
         expect(filters.ranges).toEqual({ [fieldFacet("cf-points")]: { from: "2", to: null } });
         expect(dropped).toBe(4);
         // A view saved before ranges existed has none.
-        expect(sanitize({ under: null, picks: { labels: ["ux"] } }, list, model).filters.ranges).toEqual({});
+        expect(sanitize({ picks: { labels: ["ux"] } }, list, model).filters.ranges).toEqual({});
     });
 
-    it("drops an Under that's no longer a parent, and ignores what isn't a view", () => {
-        expect(sanitize({ under: "PLAT-13", picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 1 });
+    it("drops Under quietly (#77), and ignores what isn't a view", () => {
+        expect(sanitize({ under: "PLAT-13", picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 0 });
         expect(sanitize("junk", list, model)).toEqual({ filters: NO_FILTERS, dropped: 0 });
+    });
+
+    it("keeps Status set to Any, but leaves out a Status whose picks are all gone (#77)", () => {
+        expect(sanitize({ picks: { status: [] } }, list, model).filters.picks).toEqual({ status: [] });
+        const gone = sanitize({ picks: { status: ["s-gone"] } }, list, model);
+        expect(gone.filters.picks).toEqual({});
+        expect(gone.dropped).toBe(1);
+        expect(sanitize({ picks: { labels: [] } }, list, model).filters.picks).toEqual({});
     });
 
     it("keys fields by id, so a renamed field keeps its picks", () => {
@@ -324,10 +338,33 @@ describe("saved views", () => {
         const team = renamed.meta.fields?.[0];
         if (team === undefined) throw new Error("no field");
         team.name = "Squad";
-        const saved = { under: null, picks: { [fieldFacet("cf-team")]: ["t-growth"] } };
+        const saved = { picks: { [fieldFacet("cf-team")]: ["t-growth"] } };
         const r = sanitize(saved, facets(renamed), analyse(renamed).model);
         expect(r.dropped).toBe(0);
         expect(facets(renamed).find((f) => f.id === fieldFacet("cf-team"))?.name).toBe("Squad");
+    });
+});
+
+describe("saving the default (#77)", () => {
+    it("leaves Status out while it's the default, so a status added later is picked if open", () => {
+        const store = new Map<string, string>();
+        const storage = {
+            getItem: (k: string) => store.get(k) ?? null,
+            setItem: (k: string, v: string) => void store.set(k, v),
+            removeItem: (k: string) => void store.delete(k),
+        } as unknown as Storage;
+        const byDefault = defaultFilters(fielded, false);
+        saveFilters(storage, fielded, { picks: { status: ["10001", "10000"], labels: ["ux"] }, ranges: {} }, byDefault);
+        expect(JSON.parse(store.get(filtersKey(fielded))!).picks).toEqual({ labels: ["ux"] });
+        // Any (every status) is saved as such.
+        saveFilters(storage, fielded, { picks: { status: [] }, ranges: {} }, byDefault);
+        expect(JSON.parse(store.get(filtersKey(fielded))!).picks).toEqual({ status: [] });
+
+        saveFilters(storage, fielded, byDefault, byDefault);
+        const next = structuredClone(fielded);
+        next.meta.statuses.push({ id: "s-blocked", name: "Blocked", category: "active" });
+        const r = restoreFilters(storage, analyse(next).model, false);
+        expect(r.filters.picks["status"]).toEqual(["10000", "10001", "s-blocked"]);
     });
 });
 
@@ -342,20 +379,18 @@ describe("colours", () => {
 });
 
 describe("the Filters button and its menu's rows (#21)", () => {
-    it("count each filter that's set once: Under, a facet with picks, a range with an end", () => {
+    it("count each filter that's set once: a facet with picks, a range with an end", () => {
         expect(activeCount(NO_FILTERS)).toBe(0);
         expect(
             activeCount({
-                under: "PLAT-1",
                 picks: { status: ["10000", "10001"], labels: [], milestone: [NO_VALUE] },
                 ranges: { "field:a": { from: "2", to: null }, "field:b": { from: null, to: null } },
             }),
-        ).toBe(4);
+        ).toBe(3);
     });
 
     it("say a filter's picks in short", () => {
         expect(pickSummary([])).toBe("Any");
-        expect(pickSummary([], "Anywhere")).toBe("Anywhere");
         expect(pickSummary(["To Do"])).toBe("To Do");
         expect(pickSummary(["To Do", "In Progress"])).toBe("To Do, In Progress");
         expect(pickSummary(["a", "b", "c"])).toBe("3 selected");

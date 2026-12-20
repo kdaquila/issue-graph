@@ -16,9 +16,10 @@ import {
     NO_FILTER_STATE,
     restoreFilters,
     saveFilters,
+    saveHidden,
     type FilterState,
 } from "./filter-store.ts";
-import { NO_FILTERS } from "./filters.ts";
+import { STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
@@ -64,7 +65,6 @@ export interface GraphState extends FilterState, EditState, DockState {
     readonly input: Input | null;
     readonly analysis: Analysis | null;
     readonly expanded: ReadonlySet<string>;
-    readonly showDone: boolean;
     readonly selected: string | null;
     /** The selected arrow, if any: an item and an arrow are never selected together (#31). */
     readonly arrow: SelectedArrow | null;
@@ -85,7 +85,6 @@ export interface GraphState extends FilterState, EditState, DockState {
     expandAll(): void;
     collapseAll(): void;
     resetView(): void;
-    setShowDone(on: boolean): void;
     /** Selects an item, or with null clears the selection, an arrow's included. */
     select(id: string | null): void;
     /** Selects an arrow (clearing the item selection), or with null clears it. */
@@ -94,17 +93,23 @@ export interface GraphState extends FilterState, EditState, DockState {
     followArrow(arrow: SelectedArrow | null): void;
     /** Brings a drawn node into view, centred, selecting nothing (an arrow's end, #31). */
     reveal(id: string): void;
-    /** Opens the item's ancestors, selects it and brings it into view. */
+    /**
+     * Opens the item's ancestors, selects it and brings it into view. One the filters hide is shown:
+     * its status added to Status where Status leaves it out (a closed item, #77), and if that's not
+     * enough, the other filters cleared, with a note.
+     */
     jump(id: string): void;
     /** Colours the cards by a facet (its id), or with null by nothing. */
     setColorBy(id: string | null): void;
     setPanelOpen(open: boolean): void;
 }
 
-/** What's remembered per source, in the browser's localStorage. */
+/**
+ * What's remembered per source, in the browser's localStorage. A view saved before #77 also holds
+ * `showDone` (the Closed items switch): it's ignored, closed items being Status's now.
+ */
 interface Saved {
     expanded: string[];
-    showDone: boolean;
     /** Color by's facet (#39); a view saved before it has none. */
     colorBy?: string | null;
 }
@@ -123,7 +128,6 @@ function readSaved(storage: Storage | undefined, input: Input): Saved | null {
         const v = JSON.parse(raw) as Partial<Saved>;
         return {
             expanded: Array.isArray(v.expanded) ? v.expanded.filter((x) => typeof x === "string") : [],
-            showDone: v.showDone === true,
             colorBy: typeof v.colorBy === "string" ? v.colorBy : null,
         };
     } catch {
@@ -152,12 +156,12 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         let seq = 0;
         const focus = (id: string | null, mode: Focus["mode"] = "centre"): Focus => ({ id, seq: ++seq, mode });
         const save = () => {
-            const { input, expanded, showDone, colorBy } = get();
-            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone, colorBy });
+            const { input, expanded, colorBy } = get();
+            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], colorBy });
         };
         const saveF = () => {
-            const { input, filters } = get();
-            if (input !== null) saveFilters(storage, input, filters);
+            const { input, filters, defaultFilters } = get();
+            if (input !== null) saveFilters(storage, input, filters, defaultFilters);
         };
         return {
             ...createEditSlice(set, get, storage),
@@ -167,7 +171,6 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             input: null,
             analysis: null,
             expanded: new Set(),
-            showDone: false,
             selected: null,
             arrow: null,
             colorBy: null,
@@ -201,13 +204,12 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     origin,
                     expanded:
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
-                    showDone: saved?.showDone ?? plan,
                     // A saved facet the input no longer offers is dropped.
                     colorBy: knownFacet(analysis.model.input, saved?.colorBy ?? null),
                     selected: null,
                     arrow: null,
                     focus: focus(null, "fit"),
-                    ...restoreFilters(storage, analysis.model),
+                    ...restoreFilters(storage, analysis.model, plan),
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
                 if (get().filterNote !== null) saveF();
@@ -250,21 +252,19 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             resetView() {
+                // The filters go back to the source's default; what the menu lists (#77) is a
+                // preference, not the view, and stays.
                 set({
                     expanded: new Set(),
-                    showDone: false,
                     selected: null,
                     arrow: null,
                     colorBy: null,
                     focus: focus(null, "fit"),
-                    ...NO_FILTER_STATE,
+                    filters: get().defaultFilters,
+                    filterNote: null,
                 });
                 save();
                 saveF();
-            },
-            setShowDone(on) {
-                set({ showDone: on });
-                save();
             },
             // A selection opens a collapsed panel (#73); clearing it leaves the panel as it is.
             select(id) {
@@ -282,30 +282,42 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ focus: focus(id) });
             },
             jump(id) {
-                const { analysis, showDone } = get();
+                const { analysis, filters } = get();
                 if (analysis === null || !analysis.model.items.has(id)) return;
+                const model = analysis.model;
                 const expanded = new Set(get().expanded);
-                for (const a of ancestors(analysis.model, id)) expanded.add(a);
-                const closed = analysis.model.status.get(id)?.category === "closed";
-                const done = showDone || closed;
-                // An item the filters hide is shown by clearing them, with a note saying so.
-                const { matches, showDone: shownDone } = filterView({ ...get(), showDone: done });
-                const hidden = matches !== null && !shownItems(analysis.model, shownDone, matches).has(id);
+                for (const a of ancestors(model, id)) expanded.add(a);
+                const shows = (f: Filters) => {
+                    const { matches, showDone } = filterView({ analysis, filters: f });
+                    return matches === null || shownItems(model, showDone, matches).has(id);
+                };
+                // Where Status leaves the item's status out (a closed item under the default, which
+                // the Closed items switch used to show), it's added (#77), as a tick in Status would.
+                const status = model.items.get(id)?.status;
+                const picked = filters.picks[STATUS] ?? [];
+                let next = filters;
+                if (status !== undefined && picked.length > 0 && !picked.includes(status))
+                    next = { ...filters, picks: { ...filters.picks, [STATUS]: [...picked, status] } };
+                // Still hidden by another filter: those are cleared, Status kept, with a note.
+                const cleared = !shows(next);
+                if (cleared)
+                    next = {
+                        picks: next.picks[STATUS] === undefined ? {} : { [STATUS]: next.picks[STATUS] },
+                        ranges: {},
+                    };
                 set({
                     expanded,
                     selected: id,
                     arrow: null,
-                    showDone: done,
                     focus: focus(id),
                     panelOpen: true,
                     // A jump from the Changes dialog (an op's item chip) closes it, to show the item.
                     changesOpen: false,
-                    ...(hidden
-                        ? { filters: NO_FILTERS, filterNote: `Filters cleared to show ${label(analysis.model, id)}.` }
-                        : {}),
+                    ...(next === filters ? {} : { filters: next }),
+                    ...(cleared ? { filterNote: `Filters cleared to show ${label(model, id)}.` } : {}),
                 });
                 save();
-                if (hidden) saveF();
+                if (next !== filters) saveF();
                 get().openDock();
             },
             setColorBy(id) {
@@ -319,7 +331,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
 
             setPicks(facet, ids) {
                 const picks = { ...get().filters.picks };
-                if (ids.length === 0) delete picks[facet];
+                // Status keeps an empty pick, "Any": with none saved, the source's default would return.
+                if (ids.length === 0 && facet !== STATUS) delete picks[facet];
                 else picks[facet] = [...ids];
                 set({ filters: { ...get().filters, picks }, filterNote: null, focus: focus(null, "fit") });
                 saveF();
@@ -331,24 +344,28 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ filters: { ...get().filters, ranges }, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
-            setUnder(id) {
-                const { analysis } = get();
-                if (analysis === null) return;
-                if (id === null) {
-                    set({ filters: { ...get().filters, under: null }, filterNote: null, focus: focus(null, "fit") });
-                } else {
-                    if (!analysis.model.items.has(id)) return;
-                    const expanded = new Set(get().expanded);
-                    for (const a of ancestors(analysis.model, id)) expanded.add(a);
-                    expanded.add(id);
-                    set({ filters: { ...get().filters, under: id }, filterNote: null, expanded, focus: focus(id) });
-                    save();
-                }
+            clearFilters() {
+                set({ filters: get().defaultFilters, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
-            clearFilters() {
-                set({ filters: NO_FILTERS, filterNote: null, focus: focus(null, "fit") });
-                saveF();
+            setFilterShown(id, shown) {
+                const { input, hiddenFilters, filters } = get();
+                if (input === null || id === STATUS || hiddenFilters.has(id) !== shown) return;
+                const hidden = new Set(hiddenFilters);
+                if (shown) hidden.delete(id);
+                else hidden.add(id);
+                // A set filter taken out of the menu is cleared: nothing would show it's set.
+                const picks = { ...filters.picks };
+                const ranges = { ...filters.ranges };
+                const wasSet = !shown && (id in picks || id in ranges);
+                delete picks[id];
+                delete ranges[id];
+                set({
+                    hiddenFilters: hidden,
+                    ...(wasSet ? { filters: { picks, ranges }, filterNote: null, focus: focus(null, "fit") } : {}),
+                });
+                saveHidden(storage, input, hidden);
+                if (wasSet) saveF();
             },
             dismissFilterNote() {
                 set({ filterNote: null });
