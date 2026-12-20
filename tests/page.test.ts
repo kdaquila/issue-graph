@@ -52,6 +52,18 @@ afterEach(() => {
     localStorage.clear();
 });
 
+/** Whether the panel's section header named so says its section is open. */
+function expanded(name: RegExp): string | null {
+    return screen.getByRole("button", { name }).getAttribute("aria-expanded");
+}
+
+/** The overview's Status counts, each row as its name and count. */
+function statusRows(): string[] {
+    return [...document.querySelectorAll(".status-counts li")].map(
+        (li) => `${li.querySelector(".sname")!.textContent} ${li.querySelector(".n")!.textContent}`,
+    );
+}
+
 /** React Flow's viewport, read from the transform it writes. */
 function viewport(): { x: number; y: number; zoom: number } {
     const t = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
@@ -178,9 +190,68 @@ describe("the graph", () => {
         );
         // The overview counts every item by status; no Ready, In flight or holding-up sections.
         const panel = screen.getByRole("complementary");
-        expect(within(panel).getByText("To Do 6")).toBeTruthy();
+        expect(statusRows()).toContain("To Do 6");
         expect(within(panel).queryByText("Ready")).toBeNull();
         expect(within(panel).queryByText("In flight")).toBeNull();
+    });
+
+    it("folds each overview section from its header, lists Status counts as rows, and remembers it (#32)", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const panel = screen.getByRole("complementary");
+        // Status counts first, one row per status the items have, in the statuses' order, zeros left out.
+        const doc = JSON.parse(other) as {
+            meta: { statuses: { id: string; name: string }[] };
+            items: { status: string }[];
+        };
+        const expected = doc.meta.statuses.flatMap((s) => {
+            const n = doc.items.filter((i) => i.status === s.id).length;
+            return n === 0 ? [] : [`${s.name} ${n}`];
+        });
+        expect(statusRows()).toEqual(expected);
+        const headers = within(panel)
+            .getAllByRole("heading", { level: 3 })
+            .map((h) => h.textContent);
+        expect(headers).toEqual([
+            `▾Status counts (${doc.items.length})`,
+            expect.stringMatching(/^▾Longest chain \(\d+\)$/),
+            "▾Cycles (0)",
+            expect.stringMatching(/^▾Checks \(\d+\)$/),
+        ]);
+
+        // Each header is a native button saying whether its section is open; a click folds it away.
+        for (const name of [/^Status counts/, /^Longest chain/, /^Cycles/, /^Checks/]) {
+            const header = within(panel).getByRole("button", { name });
+            expect(header.tagName).toBe("BUTTON");
+            expect(header.getAttribute("aria-expanded")).toBe("true");
+            const body = document.getElementById(header.getAttribute("aria-controls")!)!;
+            expect(body.textContent).not.toBe("");
+            fireEvent.click(header);
+            expect(header.getAttribute("aria-expanded")).toBe("false");
+            await waitFor(() => expect(body.textContent).toBe(""));
+        }
+        // Back from the keyboard: the header takes focus, and a native button turns Enter and Space
+        // into a click (jsdom doesn't, so the click stands in; checked by hand with real keys).
+        const chain = within(panel).getByRole("button", { name: /^Longest chain/ });
+        chain.focus();
+        expect(document.activeElement).toBe(chain);
+        fireEvent.click(chain);
+        expect(chain.getAttribute("aria-expanded")).toBe("true");
+
+        // A fresh page keeps what was folded, for any source.
+        cleanup();
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(sample) }));
+        await waitFor(() => screen.getByRole("button", { name: /^Status counts/ }));
+        expect([/^Status counts/, /^Longest chain/, /^Cycles/, /^Checks/].map(expanded)).toEqual([
+            "false",
+            "true",
+            "false",
+            "false",
+        ]);
+        expect(statusRows()).toEqual([]);
+        fireEvent.click(screen.getByRole("button", { name: /^Status counts/ }));
+        await waitFor(() => expect(statusRows().length).toBeGreaterThan(0));
+        expect(JSON.parse(localStorage.getItem("issue-graph:panel:1")!)).toEqual({ folded: ["cycles", "checks"] });
     });
 
     it("traces a click, shows the item in the panel, and Escape clears it", async () => {
