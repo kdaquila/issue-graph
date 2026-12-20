@@ -1,8 +1,7 @@
 // Fetches a GitHub repository's issues, read-only, through the user's own `gh` login, and writes
-// them as an issue-graph/input@1 document. Prints a summary only, never the data.
+// them as an issue-graph/input@2 document. Prints a summary only, never the data.
 //
-//   node recipes/github/fetch.ts [--repo owner/name] [--out file] [--not-startable <status>]...
-//                                [--max-depth n] [--sort-field <field>]
+//   node recipes/github/fetch.ts [--repo owner/name] [--out file]
 //
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
@@ -40,9 +39,6 @@ export class Failed extends Error {}
 export interface Options {
     repo?: string;
     out: string;
-    notStartable: string[];
-    maxDepth?: number;
-    sortField?: string;
 }
 
 /** What the run found, for the summary. */
@@ -76,10 +72,7 @@ const KINDS: Record<string, Field["kind"]> = {
 const DEFAULT_OUT = fileURLToPath(new URL("../../.data/input.json", import.meta.url));
 const USAGE = `Usage: node recipes/github/fetch.ts [options]
   --repo owner/name        the repository (default: the one gh sees from here)
-  --out <file>             where to write (default: .data/input.json beside the app)
-  --not-startable <status> a status whose issues aren't ready to work on (repeatable)
-  --max-depth <n>          the profile's nesting convention
-  --sort-field <field>     the single-select field whose option order sorts lists`;
+  --out <file>             where to write (default: .data/input.json beside the app)`;
 
 // --- gh -------------------------------------------------------------------------------------------
 
@@ -226,15 +219,6 @@ export function fetchInput(
                       github: { id: "", state: "CLOSED", reason: null },
                   },
               ];
-    for (const wanted of options.notStartable) {
-        const status = statuses.find((s) => same(s.name, wanted));
-        if (status === undefined) {
-            throw new Failed(
-                `--not-startable: no status called "${wanted}". There are: ${statuses.map((s) => s.name).join(", ")}.`,
-            );
-        }
-        status.startable = false;
-    }
 
     // Types and fields, with GitHub's ids kept in ext for whoever writes back.
     const typeId = slugger();
@@ -270,19 +254,6 @@ export function fetchInput(
         }
         fields.push(field);
         fieldByGithub.set(node.id, field);
-    }
-
-    const profile: NonNullable<Input["profile"]> = {};
-    if (options.maxDepth !== undefined) profile.maxDepth = options.maxDepth;
-    if (options.sortField !== undefined) {
-        const field = fields.find((f) => same(f.name, options.sortField!) || f.id === options.sortField);
-        if (field?.kind !== "single") {
-            const singles = fields.filter((f) => f.kind === "single").map((f) => f.name);
-            throw new Failed(
-                `--sort-field: no single-select field called "${options.sortField}". There are: ${singles.join(", ") || "none"}.`,
-            );
-        }
-        profile.sortField = field.id;
     }
 
     progress("Reading labels, people and milestones…");
@@ -365,7 +336,6 @@ export function fetchInput(
             const candidates = statuses.filter((s) => s.github?.state === state);
             status =
                 candidates.find((s) => s.github?.reason !== null && s.github?.reason === issue.stateReason) ??
-                candidates.find((s) => s.startable !== false) ??
                 candidates[0] ??
                 statuses[0]!;
             counts.inferredStatus++;
@@ -421,9 +391,8 @@ export function fetchInput(
     items.sort(byId);
 
     const input: Input = {
-        schema: "issue-graph/input@1.0",
+        schema: "issue-graph/input@2.0",
         source: { kind: "github", name: full, url: repo.url, asOf, producer: PRODUCER, limits: LIMITS },
-        ...(Object.keys(profile).length > 0 ? { profile } : {}),
         meta: {
             statuses: statuses.map(({ github, ...s }) => ({
                 ...s,
@@ -444,7 +413,7 @@ export function fetchInput(
 
 /** The options from a command line (without `node` and the script); throws Failed on a bad one. */
 export function parseArgs(argv: readonly string[]): Options | "help" {
-    const options: Options = { out: DEFAULT_OUT, notStartable: [] };
+    const options: Options = { out: DEFAULT_OUT };
     for (let k = 0; k < argv.length; k++) {
         const flag = argv[k]!;
         if (flag === "--help" || flag === "-h") return "help";
@@ -456,18 +425,6 @@ export function parseArgs(argv: readonly string[]): Options | "help" {
                 break;
             case "--out":
                 options.out = resolve(value);
-                break;
-            case "--not-startable":
-                options.notStartable.push(value);
-                break;
-            case "--max-depth": {
-                const n = Number(value);
-                if (!Number.isInteger(n) || n < 1) throw new Failed(`--max-depth takes a whole number from 1.`);
-                options.maxDepth = n;
-                break;
-            }
-            case "--sort-field":
-                options.sortField = value;
                 break;
             default:
                 throw new Failed(`Unknown option ${flag}.\n${USAGE}`);

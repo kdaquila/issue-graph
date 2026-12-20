@@ -106,3 +106,20 @@ export function label(model: Model, id: string): string {
 export function byOrder(model: Model, ids: Iterable<string>): string[] {
     return [...ids].toSorted((a, b) => (model.order.get(a) ?? 0) - (model.order.get(b) ?? 0));
 }
+
+/** One open blocker an item waits on: `blocker` blocks `who`, the item itself or one of its ancestors. */
+export interface Wait {
+    readonly who: string;
+    readonly blocker: string;
+}
+
+/** The open blockers the item waits on: its own, then its parent's, and so on up. */
+export function waitingOn(model: Model, id: string): Wait[] {
+    const found: Wait[] = [];
+    for (const who of [id, ...ancestors(model, id)]) {
+        for (const blocker of model.items.get(who)?.blockedBy ?? []) {
+            if (!isClosed(model, blocker)) found.push({ who, blocker });
+        }
+    }
+    return found;
+}

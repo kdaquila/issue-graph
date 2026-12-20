@@ -47,7 +47,7 @@ function readInput(file: string): { input: Input } | Outcome {
     return { out: [`${file}: refused, ${count}:`, ...result.problems.map(formatProblem)].join("\n"), code: 1 };
 }
 
-/** What a document holds, in one line: `input@1.0, 297 items, 8 statuses, as of …`. */
+/** What a document holds, in one line: `input@2.0, 297 items, 8 statuses, as of …`. */
 function summary(file: string, text: string): Outcome {
     const parsed = parseJson(text);
     const result = parsed.ok ? validateDocument(parsed.value) : { kind: null, ...parsed };

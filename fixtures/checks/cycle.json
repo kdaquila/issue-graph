@@ -1,5 +1,5 @@
 {
-    "schema": "issue-graph/input@1.0",
+    "schema": "issue-graph/input@2.0",
     "source": { "asOf": "2026-12-19T00:00:00Z" },
     "meta": { "statuses": [{ "id": "open", "name": "Open", "category": "open" }] },
     "items": [

@@ -1,5 +1,5 @@
 {
-    "schema": "issue-graph/input@1.0",
+    "schema": "issue-graph/input@2.0",
     "source": {
         "kind": "synthetic"
     },

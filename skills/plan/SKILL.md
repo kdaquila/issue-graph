@@ -30,8 +30,8 @@ node "$IG/src/cli/main.ts" plan add <plan> ship --title "Gate and PR" --after ap
 ```
 
 - `--after a,b`: the steps that must finish first. Steps that don't wait on each other are parallel branches; draw them so, rather than as one line.
-- `--under <id>`: a sub-step of a bigger step (a parent's state comes from its sub-steps).
-- `--status`: a new step is **Todo**. Use **Draft** or **Backlog** for an idea the user mentioned but hasn't queued: those are never offered as ready.
+- `--under <id>`: a sub-step of a bigger step (set the parent's own status too, as its sub-steps move: nothing is worked out for it).
+- `--status`: a new step is **Todo**. Use **Draft** for a stub (mentioned, not fleshed out yet) and **Backlog** for a step written but not yet approved for building (_The statuses_, below).
 - `--note "<text>"`: what the step means, if its title doesn't say.
 
 Then **give the user the link to watch it** (_Show it_, below).
@@ -46,11 +46,24 @@ node "$IG/src/cli/main.ts" plan status <plan> api,ui Done
 node "$IG/src/cli/main.ts" plan note <plan> api "Kept the old route as an alias: two callers use it."
 ```
 
-The statuses are the tracker's: **Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate**. **In review** is a step done but awaiting the user's look. There's no Blocked: a step waiting on another shows as Waiting from its links, so add the link (`plan edit <plan> <id> --after a,b`, which replaces its list) rather than a status. A step dropped is **Not planned**, not deleted: the plan is a record.
+### The statuses
+
+The tracker's eight, plain labels: the page shows each step's as it is and works nothing out from it, so a step's status says exactly what you set.
+
+- **Draft:** a stub. Mentioned by the user or by you, not fleshed out yet.
+- **Backlog:** has real substance, written, but not yet approved for building.
+- **Todo:** the queue: approved, not started.
+- **In progress:** being built.
+- **In review:** the main work is done and your code review is running: finalising the PR and getting it ready to merge. Not "waiting for the user's look".
+- **Done:** done.
+- **Not planned:** the step was dropped. Mark it so rather than delete it: the plan is a record.
+- **Duplicate:** a duplicate of another step.
+
+There's no Blocked: what a step waits on is its links (the arrows), so add the link (`plan edit <plan> <id> --after a,b`, which replaces its list) rather than a status.
 
 - `plan add` a step found along the way; `plan edit <plan> <id> [--title …] [--after a,b] [--under <id> | --top]` to reshape one.
 - `plan link <plan> --pr <url>` once the PR is open.
-- Each command answers in one line, with what's in progress and ready now: read it as the next step's cue. `plan show <plan>` prints the whole plan, indented.
+- Each command answers in one line, the plan's steps counted by status (`6 steps: 3 Todo, 2 In progress, 1 Done.`). `plan show <plan>` prints the whole plan, indented.
 - A refusal (an unknown step or status, a cycle, a step after its own sub-step) is one line per problem; the file is unchanged. Fix the command and run it again.
 
 ## Show it
@@ -65,9 +78,9 @@ ISSUE_GRAPH_PLANS="$P/plans" npm run --prefix "$IG" serve -- --port <n>
 
 - reads the plan again every 2 seconds and redraws without a reload, keeping what's open, the selection and the zoom;
 - heads it with the plan's title, its issue and PR links, and when it last changed, warning after 15 minutes without a change;
-- shows every step, done ones too, the one in progress ringed in blue, and the order as arrows (Ready, Waiting and Done come from the links, as in the issue graph);
+- shows every step, done ones too, with its status as you set it, the ones In progress or In review ringed in blue, and the order as arrows;
 - switches between the project's plans and its issues with **Showing**, at the top.
 
 ## Finish
 
-When the work ends: every step **Done**, **Not planned** or **In review**, the PR linked, and a last `plan show <plan>` quoted in the wrap-up. Leave the file: it's the session's record.
+When the work ends: every step **Done**, **Not planned** or **Duplicate** (a step leaves In review once the review's fixes are in and the PR is ready to merge), the PR linked, and a last `plan show <plan>` quoted in the wrap-up. Leave the file: it's the session's record.

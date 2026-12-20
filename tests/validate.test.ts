@@ -15,7 +15,7 @@ const item = (id: string, extra: object = {}) => ({
     ...extra,
 });
 const input = (over: object = {}) => ({
-    schema: "issue-graph/input@1.0",
+    schema: "issue-graph/input@2.0",
     source: { asOf: "2026-12-01T12:00:00Z" },
     meta: { statuses },
     items: [item("A")],
@@ -34,13 +34,13 @@ function problems(result: { ok: true } | { ok: false; problems: { path: string; 
 }
 
 describe("versions", () => {
-    it("accepts any minor version of major 1", () => {
-        const read = readVersion(input({ schema: "issue-graph/input@1.7" }));
-        expect(read).toEqual({ ok: true, version: { kind: "input", major: 1, minor: 7 } });
+    it("accepts any minor version of major 2", () => {
+        const read = readVersion(input({ schema: "issue-graph/input@2.7" }));
+        expect(read).toEqual({ ok: true, version: { kind: "input", major: 2, minor: 7 } });
     });
 
     it("refuses another major in one line", () => {
-        const result = validateInput(input({ schema: "issue-graph/input@3.0", items: "not even a list" }));
+        const result = validateInput(input({ schema: "issue-graph/input@1.0", items: "not even a list" }));
         expect(problems(result)).toHaveLength(1);
     });
 
@@ -100,13 +100,16 @@ describe("the input's semantic checks", () => {
         ]);
     });
 
-    it("checks the profile's sort field", () => {
-        const fields = [{ id: "t", name: "Notes", kind: "text" }];
-        expect(problems(validateInput(input({ meta: { statuses, fields }, profile: { sortField: "t" } })))).toEqual([
-            '$.profile.sortField: The sort field "Notes" is a text field; it should be a single-select field.',
-        ]);
-        expect(problems(validateInput(input({ profile: { sortField: "nope" } })))).toEqual([
-            '$.profile.sortField: The sort field "nope" isn\'t one of meta.fields.',
+    it("refuses the retired `profile` and `startable` (#8, #9)", () => {
+        const retired = [
+            input({ profile: { sortField: "t" } }),
+            input({ profile: { maxDepth: 3 } }),
+            input({ meta: { statuses: [{ id: "todo", name: "Todo", category: "open", startable: false }] } }),
+        ];
+        expect(retired.map((doc) => problems(validateInput(doc)).map((p) => p.split(":")[0]))).toEqual([
+            ["$.profile"],
+            ["$.profile"],
+            ["$.meta.statuses[0].startable"],
         ]);
     });
 
