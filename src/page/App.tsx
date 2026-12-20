@@ -22,12 +22,11 @@ import { AddressRow } from "./AddressBar.tsx";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
 import { ColorBy } from "./ColorBy.tsx";
+import { Main } from "./Dock.tsx";
 import { EditControls } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
-import { Graph } from "./Graph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
-import { Panel } from "./Panel.tsx";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -482,10 +481,7 @@ function Body({ loaded, engine, onRefresh, refreshing }: BodyProps) {
                         <Filters />
                         <ColorBy />
                     </Toolbar>
-                    <main className="main">
-                        <Graph engine={engine} />
-                        <Panel />
-                    </main>
+                    <Main engine={engine} />
                 </>
             );
     }

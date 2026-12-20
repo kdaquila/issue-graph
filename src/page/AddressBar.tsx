@@ -20,6 +20,7 @@ import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
+import { Glyph } from "./glyph.tsx";
 import { useGraph } from "./store.ts";
 
 export interface AddressRowProps {
@@ -114,18 +115,7 @@ function keepEscape(e: KeyboardEvent) {
     }
 }
 
-/**
- * Up one level's, Refresh's, each ›'s and Search's glyphs, drawn rather than typed: a font's ↑ and ↻ sit
- * at different heights and sizes (↻ often from a fallback font), where these are centred in one 16 px box
- * (#45, #51).
- */
-function Glyph({ d }: { d: string }) {
-    return (
-        <svg className="addr-glyph" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-            <path d={d} />
-        </svg>
-    );
-}
+/** Up one level's, Refresh's, each ›'s and Search's glyphs (#45, #51), drawn by `Glyph` (glyph.tsx). */
 const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
 /** A ›: turned a quarter down while its menu is open. */
 const CHEVRON = "M6 3.5 10.5 8 6 12.5";
