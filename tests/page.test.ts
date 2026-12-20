@@ -217,20 +217,52 @@ describe("the graph", () => {
     });
 });
 
-/** The filters' names, in the order the toolbar shows them. */
+/** Opens the Filters menu, at its rows (stepping back from a filter if one is open). */
+function openFilters(): void {
+    if (document.querySelector(".fm") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
+    const back = screen.queryByRole("button", { name: "Back to the filters" });
+    if (back !== null) fireEvent.click(back);
+}
+
+/** The menu's rows, in order: Under and the facets (`data-facet`), then the ranges (`data-range`). */
+function rows(attr: "data-facet" | "data-range"): HTMLElement[] {
+    openFilters();
+    return [...document.querySelectorAll<HTMLElement>(`.fm [${attr}]`)];
+}
+
+/** The filters' names, in the order the menu shows them. */
 function filterNames(): string[] {
-    return [...document.querySelectorAll("[data-facet] label")].map((l) => l.textContent ?? "");
+    return rows("data-facet").map((r) => r.querySelector(".fm-name")?.textContent ?? "");
 }
 
 /** The ranges' names, in order. */
 function rangeNames(): string[] {
-    return [...document.querySelectorAll("[data-range]")].map((r) => r.getAttribute("aria-label") ?? "");
+    return rows("data-range").map((r) => r.querySelector(".fm-name")?.textContent ?? "");
 }
 
-function facetBox(facet: string): HTMLElement {
-    const el = document.querySelector<HTMLElement>(`[data-facet="${facet}"]`);
-    if (el === null) throw new Error(`no filter ${facet}`);
-    return within(el).getByRole("combobox");
+/** What a filter's row says it's set to. */
+function summary(facet: string): string {
+    openFilters();
+    const row = document.querySelector<HTMLElement>(`.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`);
+    if (row === null) throw new Error(`no filter ${facet}`);
+    return row.querySelector(".fm-set")?.textContent ?? "";
+}
+
+/** Closes the Filters menu as a person would, with Escape: from a filter, then from the rows. */
+async function closeFilters(): Promise<void> {
+    for (let i = 0; i < 2 && document.querySelector(".fm") !== null; i++) {
+        const at = document.activeElement ?? document.body;
+        fireEvent.keyDown(at, { key: "Escape" });
+    }
+    await waitFor(() => expect(document.querySelector(".fm")).toBeNull());
+}
+
+/** Opens a filter from the menu's rows. */
+function openFilter(facet: string): void {
+    openFilters();
+    const row = document.querySelector<HTMLElement>(`.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`);
+    if (row === null) throw new Error(`no filter ${facet}`);
+    fireEvent.click(row);
 }
 
 /**
@@ -242,17 +274,68 @@ function type(box: HTMLElement, text: string): void {
     fireEvent.change(box, { target: { value: text } });
 }
 
-/** Types into a filter and picks the first option that matches. */
+/** Opens a filter, searches its options and picks the first that matches (Enter in the search). */
 function pick(facet: string, text: string): void {
-    const box = facetBox(facet);
-    type(box, text);
-    fireEvent.keyDown(box, { key: "Enter" });
+    openFilter(facet);
+    const search = screen.getByRole("textbox", { name: /^Search / });
+    fireEvent.change(search, { target: { value: text } });
+    fireEvent.keyDown(search, { key: "Enter" });
 }
 
 describe("the filters", () => {
+    it("sit behind one Filters button, not in a row under the bar", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const button = screen.getByRole("button", { name: "Filters" });
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+        expect(document.querySelector("[data-facet], [data-range]")).toBeNull();
+        expect(within(document.querySelector<HTMLElement>(".filters")!).queryAllByRole("combobox")).toHaveLength(0);
+        expect(within(document.querySelector<HTMLElement>(".filters")!).getAllByRole("button")).toEqual([button]);
+        fireEvent.click(button);
+        expect(screen.getByRole("dialog", { name: "Filters" })).toBeTruthy();
+        expect(within(screen.getByRole("menu", { name: "Filters" })).getAllByRole("menuitem")).toHaveLength(7);
+        expect(summary("status")).toBe("Any");
+        expect(summary("under")).toBe("Anywhere");
+    });
+
+    it("search a filter's options, pick several with the list kept open, and step back with Escape", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
+        openFilter("status");
+        const list = screen.getByRole("menu", { name: "Status" });
+        // Grouped by category, every status offered, closed ones too.
+        expect(
+            within(list)
+                .getAllByRole("menuitemcheckbox")
+                .map((o) => o.querySelector(".nm")?.textContent),
+        ).toEqual(["To Do", "In Progress", "Done", "Won't Do"]);
+        expect([...list.querySelectorAll(".fm-grp")].map((g) => g.textContent)).toEqual(["Open", "Active", "Closed"]);
+        const search = screen.getByRole("textbox", { name: "Search Status" });
+        fireEvent.change(search, { target: { value: "do" } });
+        expect(within(list).getAllByRole("menuitemcheckbox")).toHaveLength(3);
+        fireEvent.change(search, { target: { value: "zzz" } });
+        expect(screen.getByText("No matches")).toBeTruthy();
+        fireEvent.change(search, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /To Do/ }));
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /In Progress/ }));
+        expect(screen.getByRole("menuitemcheckbox", { name: /To Do/ }).getAttribute("aria-checked")).toBe("true");
+        await waitFor(() => expect(screen.getByText(/of 11 match/)).toBeTruthy());
+
+        // Escape steps back to the rows, then out of the menu, and never clears the selection.
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Search Status" }), { key: "Escape" });
+        expect(screen.queryByRole("textbox", { name: "Search Status" })).toBeNull();
+        expect(summary("status")).toBe("To Do, In Progress");
+        await closeFilters();
+        expect(screen.getByRole("button", { name: "Filters, 1 set" }).getAttribute("aria-expanded")).toBe("false");
+        expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
+        expect(summary("status")).toBe("To Do, In Progress");
+    });
+
     it("are built from each input's metadata", async () => {
         render(createElement(App, { engine, fetcher: serve(sample) }));
-        await waitFor(() => expect(filterNames().length).toBeGreaterThan(0));
+        await waitFor(() => screen.getByRole("button", { name: "Filters" }));
         expect(filterNames()).toEqual([
             "Under",
             "Type",
@@ -285,12 +368,13 @@ describe("the filters", () => {
             "Assignees",
             "Author",
         ]);
-        expect(rangeNames()).toEqual(["Story points range"]);
+        expect(rangeNames()).toEqual(["Story points"]);
         cleanup();
 
         render(createElement(App, { engine, fetcher: serve(sample) }));
         await waitFor(() => expect(rangeNames().length).toBeGreaterThan(0));
-        expect(rangeNames()).toEqual(["Start date range", "Target date range", "Estimate range"]);
+        expect(rangeNames()).toEqual(["Start date", "Target date", "Estimate"]);
+        openFilter("field:target-date");
         expect(screen.getByLabelText("Target date from").getAttribute("type")).toBe("date");
     });
 
@@ -299,19 +383,22 @@ describe("the filters", () => {
         await waitFor(() => card("PLAT-12"));
         pick("milestone", "No Milestone");
         await waitFor(() => expect(screen.getByText("10 of 11 match")).toBeTruthy());
-        expect(document.querySelector('[data-facet="milestone"] .pick')?.textContent).toContain("No Milestone");
+        expect(summary("milestone")).toBe("No Milestone");
     });
 
     it("keep a range, either end open, cleared by its ×, and saved across a reload", async () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
+        openFilter("field:cf-points");
         fireEvent.change(screen.getByLabelText("Story points from"), { target: { value: "2" } });
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
         expect(screen.getByText("1 of 11 match")).toBeTruthy();
+        expect(summary("field:cf-points")).toBe("From 2");
         cleanup();
 
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-1"));
+        openFilter("field:cf-points");
         expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("2");
         expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Clear Story points range" }));
@@ -319,7 +406,7 @@ describe("the filters", () => {
         expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("");
     });
 
-    it("hide what they don't keep, count the matches in a closed box, and stay one line", async () => {
+    it("hide what they don't keep, count the matches in a closed box, and say how many are set", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         pick("assignees", "Grace");
@@ -330,10 +417,17 @@ describe("the filters", () => {
 
         pick("status", "To Do");
         pick("status", "In Progress");
-        expect(within(document.querySelector<HTMLElement>('[data-facet="status"]')!).getByText("+1")).toBeTruthy();
+        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("assignees")).toBe("Grace");
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set");
+        pick("status", "Done");
+        expect(summary("status")).toBe("3 selected");
 
+        openFilters();
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => card("PLAT-12"));
+        expect(summary("status")).toBe("Any");
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
     });
 
     it("keep a parent's subtree under Under, opening it", async () => {
@@ -373,9 +467,7 @@ describe("the filters", () => {
         );
         await waitFor(() => card("PLAT-12")); // Growth alone keeps PLAT-13, under PLAT-12
         expect(filterNames()).toContain("Squad");
-        expect(
-            within(document.querySelector<HTMLElement>('[data-facet="field:cf-team"]')!).getByText("Growth"),
-        ).toBeTruthy();
+        expect(summary("field:cf-team")).toBe("Growth");
         expect(screen.getByText(/1 saved filter pick no longer exists/)).toBeTruthy();
 
         // Said once: the next load of the same snapshot has nothing to drop.
@@ -392,6 +484,7 @@ describe("the filters", () => {
         await waitFor(() => card("PLAT-12"));
         pick("assignees", "Grace");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        await closeFilters();
         const box = screen.getByRole("combobox", { name: /Search/ });
         type(box, "PLAT-13");
         fireEvent.keyDown(box, { key: "Enter" });
