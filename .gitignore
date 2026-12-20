@@ -4,5 +4,3 @@ dist/
 .data/
 # Claude Code's worktrees
 .claude/worktrees/
-# Session plans and a project snapshot, when the app is run from its own clone (src/plan/)
-.issue-graph/

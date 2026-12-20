@@ -5,6 +5,7 @@
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Input } from "../../schema/input.ts";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
@@ -31,8 +32,12 @@ export interface Outcome {
     readonly code: number;
 }
 
-/** Where plans go, from the project's root, unless `--dir` says otherwise (.claude/rules/plugin.md). */
-export const PLANS_DIR = ".issue-graph/plans";
+/**
+ * Where plans go unless `--dir` says otherwise: `.data/plans` beside the app, as the fetch's default
+ * snapshot is `.data/input.json`, so the command never writes into the folder it's run from. The
+ * plugin's skill names the project's own folder in its data (`issue-graph where`, .claude/rules/plugin.md).
+ */
+export const PLANS_DIR = fileURLToPath(new URL("../../.data/plans", import.meta.url));
 
 export const PLAN_USAGE = [
     "Usage: issue-graph plan init [<file>] --title <t> [--issue [label=]url] [--pr [label=]url] [--session <s>] [--dir <d>]",
@@ -243,7 +248,6 @@ const COMMANDS: Record<string, (args: readonly string[], env: PlanEnv) => Outcom
         );
         if (existsSync(file)) return { out: `${file}: already there; a plan is never overwritten.`, code: 1 };
         mkdirSync(dirname(file), { recursive: true });
-        ignoreFolder(env.cwd, file);
         const name = basename(file).replace(/\.json$/i, "");
         const plan = newPlan({ title, name, now, session, links: got });
         const problems = checkPlan(plan);
@@ -330,21 +334,6 @@ export function describePlan(plan: Input): string {
     walk(null, 0);
     lines.push(standing(plan));
     return lines.join("\n");
-}
-
-/**
- * Makes sure git never sees the plans: when the file sits under a `.issue-graph` folder in the
- * project, that folder gets a `.gitignore` saying `*` if it has none (.claude/rules/plugin.md).
- */
-function ignoreFolder(cwd: string, file: string): void {
-    for (let dir = dirname(file); dir.startsWith(resolve(cwd)); dir = dirname(dir)) {
-        if (basename(dir) === ".issue-graph") {
-            const ignore = join(dir, ".gitignore");
-            if (!existsSync(ignore)) writeFileSync(ignore, "*\n", "utf8");
-            return;
-        }
-        if (dirname(dir) === dir) return;
-    }
 }
 
 /** Runs `plan <command> …`. */

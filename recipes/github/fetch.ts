@@ -7,12 +7,13 @@
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
+import { writeAtomic } from "../../src/plan/cli.ts";
 import {
     ISSUES_QUERY,
     LABELS_QUERY,
@@ -528,8 +529,12 @@ export function main(argv: readonly string[], gh: Gh = realGh, now = new Date())
         }
         const text = JSON.stringify(input) + "\n";
         mkdirSync(dirname(options.out), { recursive: true });
-        writeFileSync(options.out, text);
-        const shown = relative(process.cwd(), options.out) || options.out;
+        // Whole or not at all: the worktrees of a repository share one snapshot, and a server or
+        // another session may read it while it's written (.claude/rules/plugin.md).
+        writeAtomic(options.out, text);
+        // Relative when it's under the folder it's run from, else whole (the plugin's data folder).
+        const rel = relative(process.cwd(), options.out);
+        const shown = rel === "" || rel.startsWith("..") || isAbsolute(rel) ? options.out : rel;
         for (const line of summary(input, counts, shown, Buffer.byteLength(text))) console.log(line);
         return 0;
     } catch (e) {

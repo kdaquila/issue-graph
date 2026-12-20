@@ -1,15 +1,16 @@
 // Session plans (#1): the pure changes (src/plan/plan.ts), the `plan` command line on real files in a
 // temporary folder (src/plan/cli.ts), and the server's read-only plans (src/plan/serve.ts).
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { run } from "../src/cli/main.ts";
 import { analyse } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { runPlan, type PlanEnv } from "../src/plan/cli.ts";
+import { PLANS_DIR, runPlan, type PlanEnv } from "../src/plan/cli.ts";
 import {
     addStep,
     checkPlan,
@@ -105,16 +106,26 @@ describe("issue-graph plan", () => {
     });
     afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-    it("starts a plan in .issue-graph/plans, named from its issue, and ignores the folder in git", () => {
-        const got = plan("init", "--title", "Session plans", "--issue", "https://github.com/o/r/issues/1");
+    it("starts a plan in the folder --dir names, named from its issue, and writes nothing else", () => {
+        const init = [
+            "init",
+            "--title",
+            "Session plans",
+            "--issue",
+            "https://github.com/o/r/issues/1",
+            "--dir",
+            "plans",
+        ];
+        const got = plan(...init);
         expect(got.code).toBe(0);
-        expect(got.out).toBe(join(dir, ".issue-graph", "plans", "1-20261219-1432.json"));
-        expect(readFileSync(join(dir, ".issue-graph", ".gitignore"), "utf8")).toBe("*\n");
-        const doc = read(".issue-graph/plans/1-20261219-1432.json");
+        expect(got.out).toBe(join(dir, "plans", "1-20261219-1432.json"));
+        expect(readdirSync(dir)).toEqual(["plans"]);
+        expect(readdirSync(join(dir, "plans"))).toEqual(["1-20261219-1432.json"]);
+        const doc = read("plans/1-20261219-1432.json");
         expect(doc.source).toMatchObject({ kind: "plan", name: "1-20261219-1432", asOf: T0.toISOString() });
         expect(planInfo(doc)?.links).toEqual([{ rel: "issue", label: "#1", url: "https://github.com/o/r/issues/1" }]);
         // Never over a plan already there.
-        const again = plan("init", "--title", "Session plans", "--issue", "https://github.com/o/r/issues/1");
+        const again = plan(...init);
         expect(again.code).toBe(1);
         expect(again.out).toMatch(/never overwritten/);
     });
@@ -122,9 +133,11 @@ describe("issue-graph plan", () => {
     it("names a plan with no issue from its title and session, and runs through the main command", () => {
         const got = run(["plan", "init", join(dir, "p.json"), "--title", "Prototype login"]);
         expect(got.code).toBe(0);
-        expect(plan("init", "--title", "Prototype login", "--session", "abc").out).toBe(
-            join(dir, ".issue-graph", "plans", "prototype-login-abc.json"),
+        expect(plan("init", "--title", "Prototype login", "--session", "abc", "--dir", "plans").out).toBe(
+            join(dir, "plans", "prototype-login-abc.json"),
         );
+        // With no --dir, beside the app (its git-ignored .data/), never in the folder it's run from.
+        expect(PLANS_DIR).toBe(join(fileURLToPath(new URL("..", import.meta.url)), ".data", "plans"));
         expect(plan("init").code).toBe(2);
     });
 
