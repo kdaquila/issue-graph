@@ -144,8 +144,8 @@ function arrowHeading(analysis: Analysis, arrow: SelectedArrow): string {
 /**
  * A selected arrow (#31): each link it stands for as "#a blocks #b", each end a chip that brings the
  * card it's drawn on into view without selecting it, so the other end is a click away too; where an
- * end is drawn on a closed box, which box; and, for one link between its own two cards, Remove and
- * how to move an end.
+ * end is drawn on a closed box, which box; for one link, wherever it's drawn, Remove and how to move
+ * an end (#31, #40); for a merged arrow, an × on each link (#40).
  */
 function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: SelectedArrow }) {
     const reveal = useGraph((s) => s.reveal);
@@ -161,6 +161,8 @@ function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: Selected
         if (l.item !== arrow.target) inside.set(l.item, arrow.target);
     }
     const only = arrow.editable ? arrow.links[0] : undefined;
+    const merged = arrow.links.length > 1 && !arrow.removed;
+    const name = (l: { blocker: string; item: string }) => `${label(model, l.blocker)} blocks ${label(model, l.item)}`;
     return (
         <div className="details arrow-details">
             {arrow.links.length > 1 ? (
@@ -173,6 +175,17 @@ function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: Selected
                 {arrow.links.map((l) => (
                     <li key={`${l.blocker}>${l.item}`}>
                         {end(l.blocker, arrow.source)} blocks {end(l.item, arrow.target)}
+                        {merged ? (
+                            <IconButton
+                                size="small"
+                                className="link-x"
+                                aria-label={`Remove the link: ${name(l)}`}
+                                title="Remove this link"
+                                onClick={() => unlink(l.blocker, l.item)}
+                            >
+                                ×
+                            </IconButton>
+                        ) : null}
                     </li>
                 ))}
             </ul>
@@ -191,19 +204,29 @@ function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: Selected
                     <p className="arrow-actions">
                         <Button onClick={() => unlink(only.blocker, only.item)}>Remove link</Button>
                     </p>
-                    <Typography className="muted">
-                        Drag either end of the arrow to another card to move it; Delete removes it.
-                    </Typography>
+                    <Typography className="muted">{moveHint(arrow.grips)}</Typography>
                 </>
-            ) : arrow.removed ? null : (
+            ) : merged ? (
                 <Typography className="muted">
-                    {arrow.links.length > 1
-                        ? "To change one, select the item it blocks and use its Blocked by."
-                        : `To change it, select ${label(model, arrow.links[0]?.item ?? "")} and use its Blocked by.`}
+                    Remove one with its ×. Delete removes nothing here: this arrow stands for several links.
                 </Typography>
-            )}
+            ) : null}
         </div>
     );
+}
+
+/** How a selected arrow's ends move, by which of them have a grip (#40). */
+function moveHint(grips: SelectedArrow["grips"]): string {
+    switch (grips) {
+        case true:
+            return "Drag either end of the arrow to another card to move it; Delete removes it.";
+        case "source":
+            return "Drag its start to another card to move it (its end is on an open box); Delete removes it.";
+        case "target":
+            return "Drag its end to another card to move it (its start is on an open box); Delete removes it.";
+        default:
+            return "Delete removes it. Its ends are on open boxes, so they move through Blocked by.";
+    }
 }
 
 /** The selected item: its status, type, fields, where it sits, its links, its waits and its children. */

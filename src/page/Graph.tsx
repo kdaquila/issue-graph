@@ -40,7 +40,7 @@ import { typing } from "./EditControls.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
-import { buildView, matchCounts, type View, type ViewEdge } from "./view.ts";
+import { buildView, matchCounts, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
 
 /**
  * `match`: with a filter on, how many kept items the node stands for (null with none); a node that
@@ -57,8 +57,20 @@ type ItemData = {
 };
 type CardNode = Node<ItemData, "card">;
 type BoxNode = Node<ItemData, "box">;
-/** `selected`: the selected arrow (#31); `editable`: it can be removed or moved on the canvas. */
-type LinkData = { points: readonly Point[]; edge: ViewEdge; mark: EdgeMark; selected: boolean; editable: boolean };
+/**
+ * `selected`: the selected arrow (#31); `editable`: it stands for one link, removed on the canvas
+ * (#40); `grips`: which of its ends can be dragged, as React Flow's `reconnectable` takes it.
+ */
+type LinkData = {
+    points: readonly Point[];
+    edge: ViewEdge;
+    mark: EdgeMark;
+    selected: boolean;
+    editable: boolean;
+    grips: Grips;
+};
+/** Which ends of an arrow have a grip: both, its start (`source`), its end (`target`), or none. */
+export type Grips = boolean | "source" | "target";
 type LinkEdge = Edge<LinkData, "link">;
 
 const nodeTypes = { card: memo(Card), box: memo(BoxHeader) };
@@ -171,8 +183,16 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
 
     // Drag to link (#376): from a card's right handle (the blocker) to another's left (what it
     // blocks). A self-link or one already there is refused while held; a cycle when dropped.
+    // While an arrow's end is held (#40), what a drop would make is its link with that end moved,
+    // not the drawn ends: an end drawn on a closed box stands for an item inside it.
+    const held = useRef<ViewEdge | null>(null);
     const valid = useCallback(
-        (c: Connection | Edge) => analysis !== null && linkRefusal(analysis.model, c.source, c.target) === null,
+        (c: Connection | Edge) => {
+            if (analysis === null) return false;
+            const edge = held.current;
+            const to = edge === null ? { blocker: c.source, item: c.target } : movedLink(edge, c);
+            return to !== null && linkRefusal(analysis.model, to.blocker, to.item) === null;
+        },
         [analysis],
     );
     const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
@@ -185,27 +205,41 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [shown, arrow, selectArrow],
     );
     // An end of the selected arrow dropped on another card (#31): the link moves there, judged as a
-    // drop is; the arrow stays selected on its new ends.
+    // drop is; the arrow stays selected on its new ends. An end drawn on a closed box stands for an
+    // item inside it, and that item is what's replaced (#40).
     const reconnect = useCallback(
         (old: LinkEdge, c: Connection) => {
-            const from = old.data?.editable === true ? old.data.edge.links[0] : undefined;
-            if (from === undefined) return;
-            const to = { blocker: c.source, item: c.target };
+            held.current = null;
+            const edge = old.data?.editable === true ? old.data.edge : undefined;
+            const from = edge?.links[0];
+            const to = edge === undefined ? null : movedLink(edge, c);
+            if (from === undefined || to === null) return;
             const refused = relink(from, to);
             setNotice(refused);
             if (refused === null) {
+                // Drawn between the card it was dropped on and the end that stayed; the graph
+                // follows it to the edge it's drawn as once the new layout is up.
+                const source = c.source === old.source ? old.source : c.source;
+                const target = c.source === old.source ? c.target : old.target;
                 selectArrow({
-                    id: `${to.blocker}->${to.item}`,
-                    source: to.blocker,
-                    target: to.item,
+                    id: `${source}->${target}`,
+                    source,
+                    target,
                     links: [to],
                     removed: false,
                     editable: true,
+                    grips: true,
                 });
             }
         },
         [relink, selectArrow],
     );
+    const reconnectStart = useCallback((_: unknown, e: LinkEdge) => {
+        held.current = e.data?.edge ?? null;
+    }, []);
+    const reconnectEnd = useCallback(() => {
+        held.current = null;
+    }, []);
     // React Flow gives a node that's neither draggable nor selectable an inline `pointer-events:
     // none` unless the flow has a node mouse handler, and the cards' buttons inherit it (#19). The
     // buttons handle their own clicks (with selecting off, React Flow's click only calls this);
@@ -244,6 +278,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 connectionRadius={32}
                 edgesReconnectable={false}
                 onReconnect={reconnect}
+                onReconnectStart={reconnectStart}
+                onReconnectEnd={reconnectEnd}
                 reconnectRadius={GRIP}
                 onEdgeClick={edgeClick}
                 deleteKeyCode={null}
@@ -342,17 +378,18 @@ function toEdges(
         const points = layout.edges.get(e.id);
         if (points === undefined || points.length < 2) continue;
         const sel = e.id === selected;
-        const editable = sel && isEditable(view, e);
+        const editable = sel && isEditable(e);
+        const ends = sel ? grips(view, e) : false;
         out.push({
             id: e.id,
             source: e.source,
             target: e.target,
             type: "link",
-            data: { points, edge: e, mark: edgeMarks.get(e.id) ?? "plain", selected: sel, editable },
+            data: { points, edge: e, mark: edgeMarks.get(e.id) ?? "plain", selected: sel, editable, grips: ends },
             selectable: false,
             focusable: false,
-            // Only the selected arrow, if it's one link between its own two cards, has ends to drag.
-            reconnectable: editable,
+            // Only the selected arrow, if it stands for one link, has ends to drag: those on cards.
+            reconnectable: ends,
             // On top of every other arrow, and of the cards, so its ends take the pointer (#31).
             ...(sel ? { zIndex: SELECTED_Z, className: "sel" } : {}),
         });
@@ -364,20 +401,40 @@ function toEdges(
 const SELECTED_Z = 1000;
 
 /**
- * Whether an arrow can be edited on the canvas (#31): one link, not a removed one, drawn between its
- * own two items, both cards. A merged arrow, one drawn to a closed box standing in for its item, or
- * one to an open box is edited in the panel's lists instead.
+ * Whether an arrow can be edited on the canvas: one link, not a removed one (#31), whatever its ends
+ * are drawn on, its own cards, a closed box standing in for an item inside it, or an open box (#40).
+ * A merged arrow is edited link by link in the panel.
  */
-export function isEditable(view: View, e: ViewEdge): boolean {
-    const only = e.links.length === 1 ? e.links[0] : undefined;
-    return (
-        only !== undefined &&
-        !e.removed &&
-        only.blocker === e.source &&
-        only.item === e.target &&
-        view.byId.get(e.source)?.kind === "card" &&
-        view.byId.get(e.target)?.kind === "card"
-    );
+export function isEditable(e: ViewEdge): boolean {
+    return e.links.length === 1 && !e.removed;
+}
+
+/**
+ * Which ends of an editable arrow can be dragged to another card (#40): those drawn on a card, a
+ * closed box's included. An open box's grip would sit at the middle of its side, far from where the
+ * arrow meets it, so an end there stays put.
+ */
+export function grips(view: View, e: ViewEdge): Grips {
+    if (!isEditable(e)) return false;
+    const source = view.byId.get(e.source)?.kind === "card";
+    const target = view.byId.get(e.target)?.kind === "card";
+    return source && target ? true : source ? "source" : target ? "target" : false;
+}
+
+/**
+ * The link an arrow's end dropped on a card makes (#40): the arrow's one link with the item at the
+ * moved end replaced by the card dropped on. The end that stayed keeps its real item, even where
+ * it's drawn on a closed box. Null for a drop back on the same ends, or for a merged arrow.
+ */
+export function movedLink(
+    edge: Pick<ViewEdge, "source" | "target" | "links">,
+    c: { source: string; target: string },
+): LinkPair | null {
+    const only = edge.links.length === 1 ? edge.links[0] : undefined;
+    if (only === undefined || (c.source === edge.source && c.target === edge.target)) return null;
+    if (c.source === edge.source) return { blocker: only.blocker, item: c.target };
+    if (c.target === edge.target) return { blocker: c.source, item: only.item };
+    return null;
 }
 
 /** What the store keeps of a selected arrow. */
@@ -388,7 +445,8 @@ export function arrowOf(view: View, e: ViewEdge): SelectedArrow {
         target: e.target,
         links: e.links,
         removed: e.removed,
-        editable: isEditable(view, e),
+        editable: isEditable(e),
+        grips: grips(view, e),
     };
 }
 
@@ -399,6 +457,7 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
         a.target === b.target &&
         a.removed === b.removed &&
         a.editable === b.editable &&
+        a.grips === b.grips &&
         a.links.length === b.links.length &&
         a.links.every((l, i) => l.blocker === b.links[i]?.blocker && l.item === b.links[i]?.item)
     );
@@ -539,7 +598,7 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     const analysis = useGraph((s) => s.analysis);
     const unlink = useGraph((s) => s.unlink);
     if (data === undefined || analysis === null) return null;
-    const { points, edge, mark, selected, editable } = data;
+    const { points, edge, mark, selected, editable, grips: ends } = data;
     const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
@@ -558,11 +617,12 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                 <title>{tip}</title>
                 <path className="link-hit" d={d} />
                 <path className="link-line" d={d} markerEnd={`url(#ig-arrow-${selected ? "sel" : mark})`} />
-                {selected && !editable && first !== undefined && last !== undefined ? (
-                    <>
-                        <circle className="link-end" cx={first.x} cy={first.y} r={5} />
-                        <circle className="link-end" cx={last.x} cy={last.y} r={5} />
-                    </>
+                {/* A dot at each end of the selected arrow that has no grip to drag. */}
+                {selected && first !== undefined && ends !== true && ends !== "source" ? (
+                    <circle className="link-end" cx={first.x} cy={first.y} r={5} />
+                ) : null}
+                {selected && last !== undefined && ends !== true && ends !== "target" ? (
+                    <circle className="link-end" cx={last.x} cy={last.y} r={5} />
                 ) : null}
             </g>
             {edge.links.length > 1 || edge.added || only !== undefined ? (
