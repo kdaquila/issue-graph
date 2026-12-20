@@ -995,21 +995,16 @@ code {
     stroke-width: 4;
 }
 
-/* The floating panel: at the graph's top right from 900px, below the graph under it. */
+/* The panel under 900px (#73: never floating), below the graph while something is selected. */
 .panel {
-    position: absolute;
-    right: 16px;
-    top: 16px;
-    z-index: 10;
-    width: min(400px, calc(100vw - 32px));
-    max-height: calc(100% - 32px);
     display: flex;
     flex-direction: column;
+    margin: 12px;
     border: 1px solid var(--rule);
+    box-shadow: none;
 }
-/* The dock (#55): the graph beside a side panel, the two split by a splitter that drags and takes the
-   arrow keys. The panes' inner divs are react-resizable-panels'; the docked panel isn't `.panel`, so
-   it stays out of the floating panel's rules and of the graph's centring beside it (Graph.tsx). */
+/* The dock (#55, always since #73): the graph beside a side panel, the two split by a splitter that
+   drags and takes the arrow keys. The panes' inner divs are react-resizable-panels'. */
 .dock-graph,
 .dock-details {
     display: flex;
@@ -1032,9 +1027,34 @@ code {
     flex-direction: column;
     background: var(--panel);
 }
-.dock-strip {
-    align-items: center;
-    padding-top: 6px;
+/* Collapsed (#73): the whole strip is one button, the ‹ over "Details" read bottom to top, and a dot
+   under it while something is selected. */
+.dock-strip-btn {
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 12px 0;
+    color: var(--ink);
+    font: inherit;
+}
+.dock-strip-btn:hover,
+.dock-strip-btn.Mui-focusVisible {
+    background: var(--mui-palette-action-hover);
+}
+.dock-strip-word {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.dock-strip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--acc);
 }
 .dock-empty {
     flex: 1;
@@ -1316,13 +1336,6 @@ ol.ops .op-undo {
     }
     .react-flow__minimap {
         display: none;
-    }
-    .panel {
-        position: static;
-        width: auto;
-        max-height: none;
-        margin: 12px;
-        box-shadow: none;
     }
 }
 /* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */
