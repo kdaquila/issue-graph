@@ -610,44 +610,87 @@ function Count({ inside, match }: { inside: number; match: number | null }) {
     return <span className="count">{inside} inside</span>;
 }
 
+/** How long the pointer or keyboard focus rests on a node before its hover card shows (#64). */
+const TIP_DELAY = 500;
+
 /**
- * A node's full title in a hover card (#64), MUI's `Tooltip` round its main button: shown after a
- * short delay on hover or keyboard focus, and only when the title is cut (its `.ti` narrower than its
- * text). It closes on any press or wheel, since a pan or zoom moves the node out from under it.
+ * A node's full title in a hover card (#64): after a short rest of the pointer, or keyboard focus,
+ * on its main button, and only when the title is cut (its `.ti` narrower than its text). MUI's
+ * `Tooltip` is rendered only while the card shows, anchored on an empty box over the button: a
+ * Tooltip renders its styled popper on every render even while closed, and the graph draws hundreds
+ * of nodes ([mui.md](mui.md): the cards stay plain). A press puts it away (and it waits for the
+ * pointer to come back), as do a wheel, Escape and the pointer or focus leaving.
  */
 function TitleTip({ label: key, title, children }: { label: string; title: string; children: ReactElement }) {
     const [open, setOpen] = useState(false);
-    const anchor = useRef<HTMLElement | null>(null);
+    const anchor = useRef<HTMLSpanElement | null>(null);
+    const timer = useRef<number | undefined>(undefined);
+    const cancel = useCallback(() => {
+        window.clearTimeout(timer.current);
+        timer.current = undefined;
+    }, []);
+    const hide = useCallback(() => {
+        cancel();
+        setOpen(false);
+    }, [cancel]);
+    const show = () => {
+        cancel();
+        timer.current = window.setTimeout(() => {
+            timer.current = undefined;
+            const ti = anchor.current?.querySelector<HTMLElement>(".ti");
+            if (ti !== null && ti !== undefined && isCut(ti)) setOpen(true);
+        }, TIP_DELAY);
+    };
+    useEffect(() => cancel, [cancel]);
     useEffect(() => {
         if (!open) return;
-        const close = () => setOpen(false);
-        document.addEventListener("pointerdown", close, true);
-        document.addEventListener("wheel", close, true);
-        return () => {
-            document.removeEventListener("pointerdown", close, true);
-            document.removeEventListener("wheel", close, true);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") hide();
         };
-    }, [open]);
+        document.addEventListener("pointerdown", hide, true);
+        document.addEventListener("wheel", hide, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("pointerdown", hide, true);
+            document.removeEventListener("wheel", hide, true);
+            document.removeEventListener("keydown", onKey, true);
+        };
+    }, [open, hide]);
     return (
-        <Tooltip
-            title={`${key} ${title}`}
-            open={open}
-            onOpen={() => {
-                const ti = anchor.current?.querySelector<HTMLElement>(".ti");
-                if (ti !== null && ti !== undefined && isCut(ti)) setOpen(true);
+        <span
+            ref={anchor}
+            className="tip-anchor"
+            onPointerEnter={show}
+            onPointerLeave={hide}
+            onPointerDown={hide}
+            onFocus={(e) => {
+                if (focusVisible(e.target)) show();
             }}
-            onClose={() => setOpen(false)}
-            enterDelay={500}
-            enterNextDelay={300}
-            placement="top-start"
-            disableInteractive
-            slotProps={{ tooltip: { className: "title-tip" } }}
+            onBlur={hide}
         >
-            <span ref={anchor} className="tip-anchor">
-                {children}
-            </span>
-        </Tooltip>
+            {children}
+            {open ? (
+                <Tooltip
+                    title={`${key} ${title}`}
+                    open
+                    placement="top-start"
+                    disableInteractive
+                    slotProps={{ tooltip: { className: "title-tip" } }}
+                >
+                    <span className="tip-box" aria-hidden="true" />
+                </Tooltip>
+            ) : null}
+        </span>
     );
+}
+
+/** Whether focus came from the keyboard (`:focus-visible`); false where the browser can't say. */
+function focusVisible(el: Element): boolean {
+    try {
+        return el.matches(":focus-visible");
+    } catch {
+        return false;
+    }
 }
 
 /** Whether a one-line title is cut: its text wider than its box (a pixel's rounding allowed). */

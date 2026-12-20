@@ -910,15 +910,22 @@ describe("cards and boxes (#64)", () => {
         const cut = card("PLAT-12").querySelector<HTMLElement>(".ti")!;
         Object.defineProperty(cut, "scrollWidth", { configurable: true, value: 400 });
         Object.defineProperty(cut, "clientWidth", { configurable: true, value: 200 });
-        fireEvent.mouseOver(card("PLAT-12").querySelector(".card-main")!);
+        fireEvent.pointerOver(card("PLAT-12").querySelector(".card-main")!);
         const tip = await screen.findByRole("tooltip", {}, { timeout: 2000 });
         expect(tip.textContent).toBe("PLAT-12 Billing");
         // A press (a pan starting) puts it away.
         fireEvent.pointerDown(document.body);
         await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
 
+        // A press before the delay is up (a click, or a pan starting) cancels it.
+        fireEvent.pointerOut(card("PLAT-12").querySelector(".card-main")!);
+        fireEvent.pointerOver(card("PLAT-12").querySelector(".card-main")!);
+        fireEvent.pointerDown(card("PLAT-12").querySelector(".card-main")!);
+        await act(() => new Promise((r) => setTimeout(r, 900)));
+        expect(screen.queryByRole("tooltip")).toBeNull();
+
         // jsdom lays nothing out, so an unstubbed title is as wide as its box: not cut.
-        fireEvent.mouseOver(card("PLAT-1").querySelector(".card-main")!);
+        fireEvent.pointerOver(card("PLAT-1").querySelector(".card-main")!);
         await act(() => new Promise((r) => setTimeout(r, 900)));
         expect(screen.queryByRole("tooltip")).toBeNull();
     });

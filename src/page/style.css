@@ -106,8 +106,9 @@ code {
     white-space: pre-wrap;
 }
 /* The step being worked on now stands out: a plan's active cards take a 3px border in its blue
-   (one border, #64), unless they're in the selection's selected state (#39), which draws its own. */
-.plan .card.c-active:not(.m-selected, .m-up) {
+   (one border, #64), unless they're in the selection's selected state (#39) or a selected arrow's
+   end (#31), which draw their own. */
+.plan .card.c-active:not(.m-selected, .m-up, .arrow-end) {
     --bw: 3px;
     border-color: var(--prog-bg);
 }
@@ -652,6 +653,7 @@ code {
     transition: opacity 0.15s;
 }
 .tip-anchor {
+    position: relative;
     display: flex;
     flex: 1;
     min-width: 0;
@@ -733,8 +735,10 @@ code {
     line-height: 1;
     z-index: 1;
 }
+/* ▸ keeps clear of the right handle that starts a link (#376), centred on the card's right side
+   like it: its hit area (4px round) ends 5px short of the handle's 12px dot. */
 .card > .toggle {
-    margin-right: calc(7px - var(--bw));
+    margin-right: calc(16px - var(--bw));
 }
 .leafbar {
     display: flex;
@@ -846,7 +850,12 @@ code {
     color: var(--ink);
     font-weight: 700;
 }
-/* The full title's hover card (#64). */
+/* The full title's hover card (#64), anchored on an empty box over the node's main button. */
+.tip-box {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
 .title-tip.MuiTooltip-tooltip {
     font-size: 13px;
     line-height: 1.35;
