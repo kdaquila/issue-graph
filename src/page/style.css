@@ -80,6 +80,17 @@ code {
     gap: 4px 16px;
     padding: 10px max(2vw, 16px) 8px;
 }
+/* The mark (#81) beside the title: the pair keeps the title's baseline for the header's row, the
+   mark centred on the title's line. */
+.brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.brand .logo {
+    align-self: center;
+    display: block;
+}
 .source {
     margin: 0;
     color: var(--mut);
