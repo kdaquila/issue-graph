@@ -415,6 +415,24 @@ code {
     max-width: calc(100vw - 32px);
     margin-top: 6px;
 }
+/* The Filters menu's height limit (#77): its paper held to the room under its button (`menuLimit`,
+   set inline), the rows scrolling between the top and the foot, which stays in view. In the menu's
+   place, a filter's options scroll under its heading and search the same way. */
+.fm-limit {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.fm-limit > * {
+    flex: none;
+}
+.fm-limit > .fm-rows,
+.fm-limit > .fm-opts,
+.fm-sub > .fm-opts {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
 .fm-rows {
     padding: 4px 0;
 }
@@ -442,10 +460,15 @@ code {
     z-index: 1;
 }
 .fm-sub {
+    display: flex;
+    flex-direction: column;
     width: 320px;
     max-width: calc(100vw - 32px);
-    max-height: calc(100vh - 16px);
+    max-height: min(640px, calc(100vh - 16px));
     overflow: auto;
+}
+.fm-sub > * {
+    flex: none;
 }
 .fm-go {
     color: var(--mut);
@@ -454,7 +477,33 @@ code {
 .fm-foot {
     display: flex;
     justify-content: flex-end;
+    gap: 8px;
     padding: 8px 12px;
+}
+/* Manage filters (#77): a checkbox per filter, a note under a set one or Status. */
+.mf-lede {
+    margin-bottom: 8px;
+    color: var(--mut);
+    font-size: 14px;
+}
+.mf-row {
+    align-items: flex-start;
+    margin-right: 0;
+}
+.mf-row .MuiCheckbox-root {
+    padding-top: 6px;
+}
+.mf-row .MuiFormControlLabel-label {
+    display: flex;
+    flex-direction: column;
+    padding-top: 7px;
+}
+.mf-name {
+    font-size: 15px;
+}
+.mf-note {
+    color: var(--mut);
+    font-size: 13px;
 }
 .fm-head {
     display: flex;

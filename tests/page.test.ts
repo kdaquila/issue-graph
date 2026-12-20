@@ -6,11 +6,12 @@ import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { App } from "../src/page/App.tsx";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { sideFor } from "../src/page/menus.tsx";
+import { menuLimit } from "../src/page/Filters.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
@@ -670,7 +671,7 @@ function openFilters(): void {
     if (back !== null) fireEvent.click(back);
 }
 
-/** The menu's rows, in order: Under and the facets (`data-facet`), then the ranges (`data-range`). */
+/** The menu's rows, in order: the facets (`data-facet`), then the ranges (`data-range`). */
 function rows(attr: "data-facet" | "data-range"): HTMLElement[] {
     openFilters();
     return [...document.querySelectorAll<HTMLElement>(`.fm [${attr}]`)];
@@ -728,20 +729,33 @@ function pick(facet: string, text: string): void {
     fireEvent.keyDown(search, { key: "Enter" });
 }
 
+/** Whether each Status option is ticked, in order. */
+function statusChecks(): (string | null)[] {
+    return within(screen.getByRole("menu", { name: "Status" }))
+        .getAllByRole("menuitemcheckbox")
+        .map((o) => o.getAttribute("aria-checked"));
+}
+
 describe("the filters", () => {
     it("sit behind one Filters button, not in a row under the bar", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        const button = screen.getByRole("button", { name: "Filters" });
+        // Status's default is set, and the button says so (#77).
+        const button = screen.getByRole("button", { name: "Filters, 1 set" });
         expect(button.getAttribute("aria-expanded")).toBe("false");
         expect(document.querySelector("[data-facet], [data-range]")).toBeNull();
         expect(within(document.querySelector<HTMLElement>(".filters")!).queryAllByRole("combobox")).toHaveLength(0);
         expect(within(document.querySelector<HTMLElement>(".filters")!).getAllByRole("button")).toEqual([button]);
         fireEvent.click(button);
         expect(screen.getByRole("dialog", { name: "Filters" })).toBeTruthy();
-        expect(within(screen.getByRole("menu", { name: "Filters" })).getAllByRole("menuitem")).toHaveLength(7);
-        expect(summary("status")).toBe("Any");
-        expect(summary("under")).toBe("Anywhere");
+        // A row per filter: no Closed items switch, no Under (#77).
+        const menu = screen.getByRole("menu", { name: "Filters" });
+        expect(within(menu).getAllByRole("menuitem")).toHaveLength(6);
+        expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
+        expect(menu.textContent).not.toMatch(/Closed items|Under/);
+        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("type")).toBe("Any");
+        expect(document.activeElement).toBe(menu.querySelector('[data-facet="type"]'));
     });
 
     it("search a filter's options, pick several with the list kept open, and step back with Escape", async () => {
@@ -764,19 +778,21 @@ describe("the filters", () => {
         fireEvent.change(search, { target: { value: "zzz" } });
         expect(screen.getByText("No matches")).toBeTruthy();
         fireEvent.change(search, { target: { value: "" } });
-        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /To Do/ }));
+        // The default: the open and active statuses ticked, the closed ones not (#77).
+        expect(statusChecks()).toEqual(["true", "true", "false", "false"]);
         fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /In Progress/ }));
-        expect(screen.getByRole("menuitemcheckbox", { name: /To Do/ }).getAttribute("aria-checked")).toBe("true");
-        await waitFor(() => expect(screen.getByText(/of 11 match/)).toBeTruthy());
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Won't Do/ }));
+        expect(statusChecks()).toEqual(["true", "false", "false", "true"]);
+        await waitFor(() => expect(screen.getByText(/of 14 match/)).toBeTruthy());
 
         // Escape steps back to the rows, then out of the menu, and never clears the selection.
         fireEvent.keyDown(screen.getByRole("textbox", { name: "Search Status" }), { key: "Escape" });
         expect(screen.queryByRole("textbox", { name: "Search Status" })).toBeNull();
-        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("status")).toBe("To Do, Won't Do");
         await closeFilters();
         expect(screen.getByRole("button", { name: "Filters, 1 set" }).getAttribute("aria-expanded")).toBe("false");
         expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
-        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("status")).toBe("To Do, Won't Do");
     });
 
     it("open a filter in a submenu beside the menu, the rows kept open (#30)", () =>
@@ -862,9 +878,8 @@ describe("the filters", () => {
 
     it("are built from each input's metadata", async () => {
         render(createElement(App, { engine, fetcher: serve(sample) }));
-        await waitFor(() => screen.getByRole("button", { name: "Filters" }));
+        await waitFor(() => screen.getByRole("button", { name: /^Filters/ }));
         expect(filterNames()).toEqual([
-            "Under",
             "Type",
             "Status",
             "Component",
@@ -879,13 +894,12 @@ describe("the filters", () => {
 
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        expect(filterNames()).toEqual(["Under", "Type", "Status", "Milestone", "Labels", "Assignees", "Author"]);
+        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Labels", "Assignees", "Author"]);
         cleanup();
 
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         expect(filterNames()).toEqual([
-            "Under",
             "Type",
             "Status",
             "Team",
@@ -909,46 +923,136 @@ describe("the filters", () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         pick("milestone", "No Milestone");
-        await waitFor(() => expect(screen.getByText("10 of 11 match")).toBeTruthy());
+        await waitFor(() => expect(screen.getByText("10 of 14 match")).toBeTruthy());
         expect(summary("milestone")).toBe("No Milestone");
     });
 
-    it("show closed items from the menu's Closed items switch, not the bar (#33)", async () => {
+    it("hide closed items by Status's default, shown by ticking a closed status (#77)", async () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
         await viewItem("Expand all");
         await waitFor(() => card("PLAT-4"));
         expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
+        expect(screen.getByText("11 of 14 match")).toBeTruthy();
 
-        // The menu's first row, a switch with no submenu, focused as the menu opens.
+        // At the default, Clear filters has nothing to do; ticking Done shows closed items.
         openFilters();
-        const done = screen.getByRole("menuitemcheckbox", { name: /Closed items/ });
-        expect(screen.getByRole("menu", { name: "Filters" }).querySelector(".fm-row")).toBe(done);
-        expect(document.activeElement).toBe(done);
-        expect(done.getAttribute("aria-checked")).toBe("false");
-        expect(done.querySelector(".fm-set")?.textContent).toBe("Hidden");
-        fireEvent.click(done);
-        expect(done.getAttribute("aria-checked")).toBe("true");
-        expect(done.querySelector(".fm-set")?.textContent).toBe("Shown");
-        expect(document.querySelector(".fm-sub")).toBeNull();
-        await waitFor(() => card("PLAT-5"));
-        // It counts on the button; Clear filters leaves it.
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
         expect(screen.getByRole("button", { name: "Clear filters" }).hasAttribute("disabled")).toBe(true);
+        pick("status", "Done");
+        await waitFor(() => card("PLAT-5"));
+        expect(summary("status")).toBe("3 selected");
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        // Clear filters goes back to the default, not to everything shown.
+        fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull());
+        expect(summary("status")).toBe("To Do, In Progress");
+        // Every status unticked is Any: closed items shown, nothing set, and kept so over a reload.
+        openFilter("status");
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /To Do/ }));
+        fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /In Progress/ }));
+        await waitFor(() => card("PLAT-5"));
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
         await closeFilters();
         cleanup();
 
-        // Saved with the view; Reset view turns it off.
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+        expect(summary("status")).toBe("Any");
+        await closeFilters();
+        // Reset view goes back to the default too.
         await viewItem("Reset view");
-        expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
-        openFilters();
-        expect(screen.getByRole("menuitemcheckbox", { name: /Closed items/ }).getAttribute("aria-checked")).toBe(
-            "false",
+        expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+        expect(summary("status")).toBe("To Do, In Progress");
+    });
+
+    it("load a view saved with Closed items and Under cleanly (#77)", async () => {
+        localStorage.setItem(
+            "issue-graph:view:1:synthetic:PLAT",
+            JSON.stringify({ expanded: ["PLAT-1"], showDone: true }),
         );
+        localStorage.setItem(
+            "issue-graph:filters:1:synthetic:PLAT",
+            JSON.stringify({ under: "PLAT-2", picks: { labels: ["backend"] }, ranges: {} }),
+        );
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-2"));
+        expect(screen.getByRole("button", { name: "Filters, 2 set" })).toBeTruthy();
+        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("labels")).toBe("backend");
+        expect(screen.queryByText(/saved filter pick/)).toBeNull();
+        expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
+    });
+
+    it("list only the filters Manage filters keeps, remembered over a reload (#77)", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        pick("labels", "backend");
+        await waitFor(() =>
+            expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set"),
+        );
+        openFilters();
+        // Focused, as a real click or Enter leaves it, so the dialog gives the focus back.
+        const manage = screen.getByRole("button", { name: "Manage filters" });
+        act(() => manage.focus());
+        fireEvent.click(manage);
+        const dialog = screen.getByRole("dialog", { name: "Manage filters" });
+        const box = (name: string) => within(dialog).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+        expect(within(dialog).getAllByRole("checkbox")).toHaveLength(6);
+        // Status always stays; a set filter says hiding it clears it.
+        expect((box("Status") as HTMLInputElement).disabled).toBe(true);
+        expect(within(dialog).getByText("Set: taking it out clears it")).toBeTruthy();
+        fireEvent.click(box("Labels"));
+        fireEvent.click(box("Author"));
+        expect((box("Labels") as HTMLInputElement).checked).toBe(false);
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        // Escape closes the dialog only; the menu behind it shows the rows left.
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage filters" })).toBeNull());
+        // Focus back on Manage filters, in the menu.
+        expect(document.activeElement).toBe(manage);
+        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Assignees"]);
+        await closeFilters();
+        cleanup();
+
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Assignees"]);
+        fireEvent.click(screen.getByRole("button", { name: "Manage filters" }));
+        fireEvent.click(
+            within(screen.getByRole("dialog", { name: "Manage filters" })).getByRole("checkbox", { name: /^Labels/ }),
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage filters" })).toBeNull());
+        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Labels", "Assignees"]);
+        expect(summary("labels")).toBe("Any");
+    });
+
+    it("hold the menu to the window's height under its button, the foot kept in view (#77)", async () => {
+        expect(menuLimit(140, 900)).toBe(640);
+        expect(menuLimit(140, 500)).toBe(338);
+        expect(menuLimit(140, 250)).toBe(180);
+        const style = document.createElement("style");
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+        onTestFinished(() => style.remove());
+        render(createElement(App, { engine, fetcher: serve(sample) }));
+        await waitFor(() => screen.getByRole("button", { name: /^Filters/ }));
+        openFilters();
+        const paper = document.querySelector<HTMLElement>(".fm")!;
+        // jsdom's button sits at 0, its window 768 tall.
+        await waitFor(() => expect(paper.style.maxHeight).toBe(`${menuLimit(0, window.innerHeight)}px`));
+        expect(paper.classList.contains("fm-limit")).toBe(true);
+        // The rows scroll; the foot, after them, doesn't.
+        expect(getComputedStyle(paper).overflow).toBe("hidden");
+        expect(getComputedStyle(paper.querySelector(".fm-rows")!).overflowY).toBe("auto");
+        expect(getComputedStyle(paper.querySelector(".fm-rows")!).minHeight).toBe("0px");
+        expect(getComputedStyle(paper.querySelector(".fm-foot")!).flex).toMatch(/^0 0 auto|^none/);
+        expect(
+            within(paper.querySelector<HTMLElement>(".fm-foot")!)
+                .getAllByRole("button")
+                .map((b) => b.textContent),
+        ).toEqual(["Manage filters", "Clear filters"]);
     });
 
     it("keep a range, either end open, cleared by its ×, and saved across a reload", async () => {
@@ -957,7 +1061,7 @@ describe("the filters", () => {
         openFilter("field:cf-points");
         fireEvent.change(screen.getByLabelText("Story points from"), { target: { value: "2" } });
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
-        expect(screen.getByText("1 of 11 match")).toBeTruthy();
+        expect(screen.getByText("1 of 14 match")).toBeTruthy();
         expect(summary("field:cf-points")).toBe("From 2");
         cleanup();
 
@@ -978,10 +1082,8 @@ describe("the filters", () => {
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
         expect(within(card("PLAT-1")).getByText("1 match")).toBeTruthy();
         expect(card("PLAT-1").classList.contains("ctx")).toBe(true);
-        expect(screen.getByText("1 of 11 match")).toBeTruthy();
+        expect(screen.getByText("1 of 14 match")).toBeTruthy();
 
-        pick("status", "To Do");
-        pick("status", "In Progress");
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("assignees")).toBe("Grace");
         expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set");
@@ -991,19 +1093,9 @@ describe("the filters", () => {
         openFilters();
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => card("PLAT-12"));
-        expect(summary("status")).toBe("Any");
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
-    });
-
-    it("keep a parent's subtree under Under, opening it", async () => {
-        render(createElement(App, { engine, fetcher: serve(other) }));
-        await waitFor(() => card("PLAT-12"));
-        pick("under", "Email verification");
-        await waitFor(() => card("PLAT-7"));
-        expect(card("PLAT-4").classList.contains("box")).toBe(true);
-        expect(card("PLAT-1").classList.contains("ctx")).toBe(true);
-        expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull();
-        expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull();
+        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("assignees")).toBe("Any");
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
     });
 
     it("are saved per source, survive a reload and a renamed field, and drop what's gone with a note", async () => {
@@ -1055,6 +1147,22 @@ describe("the filters", () => {
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(card("PLAT-13").classList.contains("m-selected")).toBe(true));
         expect(screen.getByText(/Filters cleared to show PLAT-13/)).toBeTruthy();
+        // Status is kept: it's not what hid PLAT-13.
+        expect(summary("status")).toBe("To Do, In Progress");
+        expect(summary("assignees")).toBe("Any");
+    });
+
+    it("add a closed item's status to Status when it's jumped to (#77)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const box = screen.getByRole("combobox", { name: /Search/ });
+        type(box, "PLAT-5");
+        fireEvent.keyDown(box, { key: "Enter" });
+        await waitFor(() => expect(card("PLAT-5").classList.contains("m-selected")).toBe(true));
+        expect(summary("status")).toBe("3 selected");
+        openFilter("status");
+        expect(screen.getByRole("menuitemcheckbox", { name: /^Done/ }).getAttribute("aria-checked")).toBe("true");
+        expect(screen.queryByText(/Filters cleared/)).toBeNull();
     });
 });
 
@@ -1204,7 +1312,7 @@ describe("the bar and the header (#62)", () => {
         });
         expect(changes.classList.contains("MuiButton-contained")).toBe(true);
         // The View and Filters buttons carry an icon beside their label.
-        for (const name of ["View", "Filters"])
+        for (const name of [/^View$/, /^Filters/])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
     });
 
@@ -1226,7 +1334,7 @@ describe("the bar and the header (#62)", () => {
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const view = within(bar).getByRole("button", { name: "View" });
-        const filters = within(bar).getByRole("button", { name: "Filters" });
+        const filters = within(bar).getByRole("button", { name: /^Filters/ });
         const more = within(bar).getByRole("button", { name: /^More/ });
         // In that order, nothing between them, and the same look: borderless, one class.
         expect(within(bar).getAllByRole("button")).toEqual([view, filters, more]);
@@ -1265,8 +1373,9 @@ describe("the bar and the header (#62)", () => {
         expect(facet).toBeTruthy();
         act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
         const bar = screen.getByRole("toolbar", { name: "The view" });
-        const filters = within(bar).getByRole("button", { name: "Filters, 1 set" });
-        expect(filters.querySelector(".filters-n")?.textContent).toBe("1");
+        // Status's default and the pick (#77).
+        const filters = within(bar).getByRole("button", { name: "Filters, 2 set" });
+        expect(filters.querySelector(".filters-n")?.textContent).toBe("2");
         const count = within(bar).getByRole("status");
         const more = within(bar).getByRole("button", { name: /^More/ });
         expect(more.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

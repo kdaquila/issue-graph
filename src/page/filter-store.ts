@@ -5,13 +5,16 @@ import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import type { Model } from "../core/model.ts";
 import {
-    asksForClosed,
+    defaultFilters,
     droppedNote,
     facets,
     matching,
     NO_FILTERS,
     rangeFilters,
+    sameFilters,
     sanitize,
+    showsClosed,
+    STATUS,
     type Facet,
     type Filters,
     type Range,
@@ -20,17 +23,22 @@ import {
 
 export interface FilterState {
     readonly filters: Filters;
+    /** What the source opens with, and Clear filters and Reset view go back to (#77). */
+    readonly defaultFilters: Filters;
     /** One note about the filters: picks a saved view lost, or filters cleared to show an item. */
     readonly filterNote: string | null;
+    /** The filters Manage filters took out of the menu (#77), by id; saved per source. */
+    readonly hiddenFilters: ReadonlySet<string>;
 
-    /** Sets a facet's picks (an empty list clears it). */
+    /** Sets a facet's picks (an empty list clears it; Status keeps it, as "Any"). */
     setPicks(facet: string, ids: readonly string[]): void;
     /** Sets a range's ends (both null clears it). */
     setRange(id: string, range: Range): void;
-    /** Keeps only a parent's subtree (null: everything), opening it and its ancestors. */
-    setUnder(id: string | null): void;
+    /** Back to the source's default (#77): for an input, Status's open and active statuses. */
     clearFilters(): void;
     dismissFilterNote(): void;
+    /** Lists a filter in the menu or takes it out (Status always stays); taking out a set one clears it. */
+    setFilterShown(id: string, shown: boolean): void;
 }
 
 /** What the view needs from the filters, derived from the input on screen and the picks. */
@@ -39,11 +47,12 @@ export interface FilterView {
     readonly ranges: readonly RangeFilter[];
     /** The items kept, or null when nothing's picked. */
     readonly matches: ReadonlySet<string> | null;
-    /** Whether closed items show: Done ticked, or a closed status picked. */
+    /** Whether closed items show (`showsClosed`): Status sets nothing, or a closed status is picked. */
     readonly showDone: boolean;
 }
 
 const FILTERS_KEY = "issue-graph:filters:1:";
+const MENU_KEY = "issue-graph:filter-menu:1:";
 
 /** The localStorage key for a source's filters, beside its view's (store.ts). */
 export function filtersKey(input: Input): string {
@@ -52,7 +61,7 @@ export function filtersKey(input: Input): string {
 
 const facetsMemo = new WeakMap<Input["meta"], Facet[]>();
 const rangesMemo = new WeakMap<Input["meta"], RangeFilter[]>();
-const viewMemo = new WeakMap<Model, { filters: Filters; showDone: boolean; view: FilterView }>();
+const viewMemo = new WeakMap<Model, { filters: Filters; view: FilterView }>();
 
 /** The facets of an input, memoised on its metadata. */
 export function facetsOf(input: Input): Facet[] {
@@ -74,53 +83,121 @@ export function rangesOf(input: Input): RangeFilter[] {
     return list;
 }
 
-const EMPTY: FilterView = { facets: [], ranges: [], matches: null, showDone: false };
-const EMPTY_DONE: FilterView = { ...EMPTY, showDone: true };
+const EMPTY: FilterView = { facets: [], ranges: [], matches: null, showDone: true };
 
-/** The view's filter, memoised on the analysis, the picks and Done, so selectors return one object. */
-export function filterView(s: {
-    readonly analysis: Analysis | null;
-    readonly filters: Filters;
-    readonly showDone: boolean;
-}): FilterView {
+/** The view's filter, memoised on the analysis and the picks, so selectors return one object. */
+export function filterView(s: { readonly analysis: Analysis | null; readonly filters: Filters }): FilterView {
     const model = s.analysis?.model;
-    if (model === undefined) return s.showDone ? EMPTY_DONE : EMPTY;
+    if (model === undefined) return EMPTY;
     const last = viewMemo.get(model);
-    if (last !== undefined && last.filters === s.filters && last.showDone === s.showDone) return last.view;
+    if (last !== undefined && last.filters === s.filters) return last.view;
     const list = facetsOf(model.input);
     const ranges = rangesOf(model.input);
     const view: FilterView = {
         facets: list,
         ranges,
         matches: matching(model, list, s.filters, ranges),
-        showDone: s.showDone || asksForClosed(model.input, s.filters),
+        showDone: showsClosed(model.input, s.filters),
     };
-    viewMemo.set(model, { filters: s.filters, showDone: s.showDone, view });
+    viewMemo.set(model, { filters: s.filters, view });
     return view;
 }
 
-/** A source's saved filters, checked against this input, with a note for any picks dropped. */
+function readJson(storage: Storage | undefined, key: string): unknown {
+    try {
+        const raw = storage?.getItem(key);
+        return raw === null || raw === undefined ? null : JSON.parse(raw);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * A source's saved filters, checked against this input, with a note for any picks dropped; with no
+ * Status saved (none yet, or a view from before #77), Status takes the source's default. What
+ * Manage filters took out of the menu comes with them, and a hidden filter's picks are dropped.
+ */
 export function restoreFilters(
     storage: Storage | undefined,
     model: Model,
-): Pick<FilterState, "filters" | "filterNote"> {
-    let saved: unknown = null;
-    try {
-        const raw = storage?.getItem(filtersKey(model.input));
-        if (raw !== null && raw !== undefined) saved = JSON.parse(raw);
-    } catch {
-        saved = null;
+    plan: boolean,
+): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFilters"> {
+    const input = model.input;
+    const byDefault = defaultFilters(input, plan);
+    const { filters, dropped } = sanitize(
+        readJson(storage, filtersKey(input)),
+        facetsOf(input),
+        model,
+        rangesOf(input),
+    );
+    const hiddenFilters = restoreHidden(storage, input);
+    const picks = { ...filters.picks };
+    const ranges = { ...filters.ranges };
+    if (!(STATUS in picks) && byDefault.picks[STATUS] !== undefined) picks[STATUS] = byDefault.picks[STATUS];
+    for (const id of hiddenFilters) {
+        delete picks[id];
+        delete ranges[id];
     }
-    const { filters, dropped } = sanitize(saved, facetsOf(model.input), model, rangesOf(model.input));
-    return { filters, filterNote: droppedNote(dropped) };
+    return {
+        filters: { picks, ranges },
+        defaultFilters: byDefault,
+        filterNote: droppedNote(dropped),
+        hiddenFilters,
+    };
 }
 
-export function saveFilters(storage: Storage | undefined, input: Input, filters: Filters): void {
+/** The localStorage key for what a source's Filters menu lists (#77), beside its filters'. */
+export function filterMenuKey(input: Input): string {
+    return `${MENU_KEY}${input.source.kind}:${input.source.name ?? ""}`;
+}
+
+/** The filters Manage filters took out of the menu: ids this input still offers, never Status. */
+function restoreHidden(storage: Storage | undefined, input: Input): ReadonlySet<string> {
+    const saved = readJson(storage, filterMenuKey(input));
+    const hidden = typeof saved === "object" && saved !== null ? (saved as { hidden?: unknown }).hidden : undefined;
+    if (!Array.isArray(hidden)) return NOTHING_HIDDEN;
+    const known = new Set([...facetsOf(input), ...rangesOf(input)].map((f) => f.id));
+    return new Set(hidden.filter((id): id is string => typeof id === "string" && id !== STATUS && known.has(id)));
+}
+
+export function saveHidden(storage: Storage | undefined, input: Input, hidden: ReadonlySet<string>): void {
     try {
-        storage?.setItem(filtersKey(input), JSON.stringify(filters));
+        if (hidden.size === 0) storage?.removeItem(filterMenuKey(input));
+        else storage?.setItem(filterMenuKey(input), JSON.stringify({ hidden: [...hidden] }));
+    } catch {
+        // A full or refused store only loses what the menu lists.
+    }
+}
+
+function pickOf(ids: readonly string[]): Filters {
+    return { picks: { [STATUS]: ids }, ranges: {} };
+}
+
+const NOTHING_HIDDEN: ReadonlySet<string> = new Set();
+
+/**
+ * Saves a source's filters. Status is left out while it's the source's default (#77), so the next
+ * load works the default out again from the statuses then: a status the tracker adds later is
+ * picked if it's open or active, rather than hidden by a list saved before it existed.
+ */
+export function saveFilters(storage: Storage | undefined, input: Input, filters: Filters, byDefault: Filters): void {
+    const status = filters.picks[STATUS];
+    const standard = byDefault.picks[STATUS];
+    let saved = filters;
+    if (status !== undefined && standard !== undefined && sameFilters(pickOf(status), pickOf(standard))) {
+        const { [STATUS]: _, ...rest } = filters.picks;
+        saved = { ...filters, picks: rest };
+    }
+    try {
+        storage?.setItem(filtersKey(input), JSON.stringify(saved));
     } catch {
         // A full or refused store only loses the memory of the filters.
     }
 }
 
-export const NO_FILTER_STATE: Pick<FilterState, "filters" | "filterNote"> = { filters: NO_FILTERS, filterNote: null };
+export const NO_FILTER_STATE: Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFilters"> = {
+    filters: NO_FILTERS,
+    defaultFilters: NO_FILTERS,
+    filterNote: null,
+    hiddenFilters: NOTHING_HIDDEN,
+};

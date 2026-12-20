@@ -12,6 +12,7 @@ import { App } from "../src/page/App.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { sourceFromSearch } from "../src/page/load.ts";
 import { createGraphStore } from "../src/page/store.ts";
+import { filterView } from "../src/page/filter-store.ts";
 
 const elk = new ELK();
 const engine: LayoutEngine = (g) => elk.layout(g);
@@ -110,7 +111,7 @@ describe("a session plan on the page", () => {
         // Done steps are shown, and the in-progress one is the one ringed (.plan .card.c-active).
         expect(card("design").classList.contains("c-closed")).toBe(true);
         expect(card("api-db").classList.contains("c-active")).toBe(true);
-        // Shown by default, so not counted as a filter set (#33).
+        // Shown by default, so not counted as a filter set (#33): a plan's default sets no Status, so it opens whole (#77).
         expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
         expect(screen.queryByText(/is the session still working/)).toBeNull();
         expect(await screen.findByRole("combobox", { name: "Showing" })).toBeTruthy();
@@ -229,7 +230,7 @@ describe("the store's refresh", () => {
         const plan = samplePlan();
         store.getState().setLoaded({ state: "ready", input: plan }, { kind: "plan", file: "p.json" });
         expect([...store.getState().expanded]).toEqual(["api"]);
-        expect(store.getState().showDone).toBe(true);
+        expect(filterView(store.getState()).showDone).toBe(true);
         store.getState().select("ship");
 
         const next = ok(addStep(plan, { id: "ui-a", title: "Part A", under: "ui" }));
