@@ -1,5 +1,5 @@
-// The panel: the selected item's details, or, with nothing selected, the overview (the items
-// counted by status, the longest chain, cycles, checks). It floats at the right on a
+// The panel: the selected item's details, or, with nothing selected, the overview (Overview.tsx:
+// Status counts, the longest chain, cycles, checks, each section folding away, #32). It floats at the right on a
 // wide window and docks below the graph under 900px (style.css). Later steps add their own sections
 // to ItemDetails (editing, #361) and to the overview. MUI's Paper, Tabs and buttons (#394).
 import IconButton from "@mui/material/IconButton";
@@ -13,9 +13,10 @@ import type { ExternalLink } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label, waitingOn } from "../core/model.ts";
 import { Changes } from "./Changes.tsx";
-import { categoryClass, ItemChip, StatusChip } from "./chips.tsx";
+import { ItemChip, StatusChip } from "./chips.tsx";
 import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
 import { fieldValues, names } from "./describe.ts";
+import { Overview } from "./Overview.tsx";
 import { useGraph } from "./store.ts";
 
 export function Panel() {
@@ -231,61 +232,5 @@ function External({ link }: { link: ExternalLink }) {
         <Link className="ext-key" href={link.url} target="_blank" rel="noreferrer">
             {link.key} ↗
         </Link>
-    );
-}
-
-/**
- * With nothing selected: the items counted by status (each status as the plain label it is, in its
- * defined order, #8), then each analysis, its items as chips that jump.
- */
-function Overview({ analysis }: { analysis: Analysis }) {
-    const counts = new Map<string, number>();
-    for (const item of analysis.model.items.values()) counts.set(item.status, (counts.get(item.status) ?? 0) + 1);
-    return (
-        <div className="overview">
-            <p className="state-counts">
-                {analysis.model.input.meta.statuses
-                    .filter((s) => counts.has(s.id))
-                    .map((s) => (
-                        <span key={s.id} className={`chip ${categoryClass(s.category)}`}>
-                            {s.name} {counts.get(s.id)}
-                        </span>
-                    ))}
-            </p>
-            <Section title="Longest chain" count={analysis.critical.length}>
-                <Chips ids={analysis.critical.path} />
-            </Section>
-            <Section title="Cycles" count={analysis.cycles.length}>
-                {analysis.cycles.length === 0 ? (
-                    <Typography className="none">None</Typography>
-                ) : (
-                    <ul className="lines">
-                        {analysis.cycles.map((c) => (
-                            <li key={c.join(",")}>
-                                {c.map((id) => (
-                                    <ItemChip key={id} id={id} />
-                                ))}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
-            <Section title="Checks" count={analysis.checks.length}>
-                {analysis.checks.length === 0 ? (
-                    <Typography className="none">None</Typography>
-                ) : (
-                    <ul className="lines">
-                        {analysis.checks.map((c, i) => (
-                            <li key={i} className={`check ${c.level}`}>
-                                <span className="lvl">{c.level}</span> {c.message}{" "}
-                                {c.items.map((id) => (
-                                    <ItemChip key={id} id={id} />
-                                ))}
-                            </li>
-                        ))}
-                    </ul>
-                )}
-            </Section>
-        </div>
     );
 }
