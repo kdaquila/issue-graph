@@ -16,6 +16,7 @@ export interface Connection<T> {
 export interface IssueRef {
     id: string;
     number: number;
+    url?: string;
     repository: { nameWithOwner: string };
 }
 
@@ -97,7 +98,7 @@ export interface MilestoneNode {
     closed: boolean;
 }
 
-const REF = "id number repository { nameWithOwner }";
+const REF = "id number url repository { nameWithOwner }";
 const FIELD_ID = ["Date", "MultiSelect", "Number", "SingleSelect", "Text"]
     .map((kind) => `... on IssueField${kind} { id }`)
     .join(" ");
@@ -170,12 +171,5 @@ query Issues($owner: String!, $name: String!, $after: String) {
       nodes { ...IssueParts }
     }
   }
-}
-${ISSUE_PARTS}`;
-
-/** Issues by node id: the ones the repository's issues point at that live elsewhere. */
-export const NODES_QUERY = `
-query Nodes($ids: [ID!]!) {
-  nodes(ids: $ids) { __typename ...IssueParts }
 }
 ${ISSUE_PARTS}`;

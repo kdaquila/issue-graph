@@ -38,5 +38,8 @@
     "unknown-status.json": ["$.items[0].status: Item \"A\"'s status \"doing\" isn't one of meta.statuses."],
     "wrong-field-kind.json": [
         "$.items[0].fields.size: Item \"A\": field \"Size\" is a number field, so its value should be a number."
+    ],
+    "two-parents.json": [
+        "$.items[1].external[1]: Item \"B\" has two parents: \"A\" in the file, and \"other/repo#1\" outside it."
     ]
 }
