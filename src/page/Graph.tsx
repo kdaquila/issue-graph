@@ -36,7 +36,8 @@ import {
     type LayoutEngine,
     type Point,
 } from "./layout.ts";
-import { useGraph } from "./store.ts";
+import { typing } from "./EditControls.tsx";
+import { useGraph, type SelectedArrow } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
 import { buildView, matchCounts, type View, type ViewEdge } from "./view.ts";
@@ -45,10 +46,19 @@ import { buildView, matchCounts, type View, type ViewEdge } from "./view.ts";
  * `match`: with a filter on, how many kept items the node stands for (null with none); a node that
  * holds kept items but isn't kept itself is drawn as context.
  */
-type ItemData = { mark: NodeMark; children: number; open: boolean; match: number | null; context: boolean };
+type ItemData = {
+    mark: NodeMark;
+    children: number;
+    open: boolean;
+    match: number | null;
+    context: boolean;
+    /** Whether it's an end of the selected arrow (#31). */
+    end: boolean;
+};
 type CardNode = Node<ItemData, "card">;
 type BoxNode = Node<ItemData, "box">;
-type LinkData = { points: readonly Point[]; edge: ViewEdge; mark: EdgeMark };
+/** `selected`: the selected arrow (#31); `editable`: it can be removed or moved on the canvas. */
+type LinkData = { points: readonly Point[]; edge: ViewEdge; mark: EdgeMark; selected: boolean; editable: boolean };
 type LinkEdge = Edge<LinkData, "link">;
 
 const nodeTypes = { card: memo(Card), box: memo(BoxHeader) };
@@ -71,8 +81,16 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const select = useGraph((s) => s.select);
     const changes = useGraph((s) => s.marks);
     const link = useGraph((s) => s.link);
-    // A link held by a drag, or started by a click on a handle (React Flow's click-to-connect).
-    const connecting = useConnectionStore((c) => c.connection.inProgress || c.connectionClickStartHandle !== null);
+    const arrow = useGraph((s) => s.arrow);
+    const selectArrow = useGraph((s) => s.selectArrow);
+    const followArrow = useGraph((s) => s.followArrow);
+    const unlink = useGraph((s) => s.unlink);
+    const relink = useGraph((s) => s.relink);
+    // A link held by a drag, or started by a click on a handle (React Flow's click-to-connect), and
+    // the kind of handle it's held from: an arrow's moved start is held from its target's (#31).
+    const connecting = useConnectionStore((c) =>
+        c.connection.inProgress ? c.connection.fromHandle.type : (c.connectionClickStartHandle?.type ?? null),
+    );
     const [notice, setNotice] = useState<string | null>(null);
 
     const view = useMemo(
@@ -114,13 +132,42 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [analysis, shown, selected, highlight],
     );
     const nodes = useMemo(
-        () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches)),
-        [laid, m, matches],
+        () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches, arrow)),
+        [laid, m, matches, arrow],
     );
     const edges = useMemo(
-        () => (laid === null || m === null ? [] : toEdges(laid.view, laid.layout, m.edges)),
-        [laid, m],
+        () => (laid === null || m === null ? [] : toEdges(laid.view, laid.layout, m.edges, arrow?.id ?? null)),
+        [laid, m, arrow],
     );
+
+    // The selected arrow follows what's drawn (#31): the same edge, or, once a box opens or closes
+    // round it, the one drawn for its first link now; gone with it, it's cleared.
+    useEffect(() => {
+        if (arrow === null || pending || shown === null) return;
+        const first = arrow.links[0];
+        const edge =
+            shown.edges.find((e) => e.id === arrow.id) ??
+            shown.edges.find(
+                (e) =>
+                    e.removed === arrow.removed &&
+                    e.links.some((l) => l.blocker === first?.blocker && l.item === first?.item),
+            );
+        const next = edge === undefined ? null : arrowOf(shown, edge);
+        if (next === null || !sameArrow(arrow, next)) followArrow(next);
+    }, [arrow, pending, shown, followArrow]);
+
+    // Delete or Backspace removes the selected arrow's link, outside text fields (#31).
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.key !== "Delete" && e.key !== "Backspace") || typing(e.target)) return;
+            const only = arrow?.editable === true ? arrow.links[0] : undefined;
+            if (only === undefined) return;
+            e.preventDefault();
+            unlink(only.blocker, only.item);
+        };
+        addEventListener("keydown", onKey);
+        return () => removeEventListener("keydown", onKey);
+    }, [arrow, unlink]);
 
     // Drag to link (#376): from a card's right handle (the blocker) to another's left (what it
     // blocks). A self-link or one already there is refused while held; a cycle when dropped.
@@ -129,6 +176,36 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [analysis],
     );
     const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
+    // A click on an arrow selects it, and a click on the selected one clears it, as a card's does.
+    const edgeClick = useCallback(
+        (_: MouseEvent, e: LinkEdge) => {
+            if (shown === null || e.data === undefined) return;
+            selectArrow(arrow?.id === e.id ? null : arrowOf(shown, e.data.edge));
+        },
+        [shown, arrow, selectArrow],
+    );
+    // An end of the selected arrow dropped on another card (#31): the link moves there, judged as a
+    // drop is; the arrow stays selected on its new ends.
+    const reconnect = useCallback(
+        (old: LinkEdge, c: Connection) => {
+            const from = old.data?.editable === true ? old.data.edge.links[0] : undefined;
+            if (from === undefined) return;
+            const to = { blocker: c.source, item: c.target };
+            const refused = relink(from, to);
+            setNotice(refused);
+            if (refused === null) {
+                selectArrow({
+                    id: `${to.blocker}->${to.item}`,
+                    source: to.blocker,
+                    target: to.item,
+                    links: [to],
+                    removed: false,
+                    editable: true,
+                });
+            }
+        },
+        [relink, selectArrow],
+    );
     // React Flow gives a node that's neither draggable nor selectable an inline `pointer-events:
     // none` unless the flow has a node mouse handler, and the cards' buttons inherit it (#19). The
     // buttons handle their own clicks (with selecting off, React Flow's click only calls this);
@@ -147,7 +224,12 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
 
     if (analysis === null) return null;
     return (
-        <div className="graph" data-pending={pending ? "" : undefined} data-connecting={connecting ? "" : undefined}>
+        <div
+            className="graph"
+            data-pending={pending ? "" : undefined}
+            data-connecting={connecting ?? undefined}
+            data-arrow={arrow === null ? undefined : ""}
+        >
             <ReactFlow<CardNode | BoxNode, LinkEdge>
                 nodes={nodes}
                 edges={edges}
@@ -160,6 +242,11 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 isValidConnection={valid}
                 onConnect={connect}
                 connectionRadius={32}
+                edgesReconnectable={false}
+                onReconnect={reconnect}
+                reconnectRadius={GRIP}
+                onEdgeClick={edgeClick}
+                deleteKeyCode={null}
                 nodesFocusable={false}
                 edgesFocusable={false}
                 elementsSelectable={false}
@@ -172,6 +259,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 <Controls showInteractive={false} position="top-left" />
                 <MiniMap pannable zoomable position="bottom-left" nodeClassName={(n) => miniClass(analysis, n)} />
                 <Markers />
+                <ZoomVariable />
                 <FocusOnRequest laid={pending ? null : laid} />
                 <PanToFocused laid={laid} />
             </ReactFlow>
@@ -209,6 +297,7 @@ function toNodes(
     layout: Layout,
     nodeMarks: ReadonlyMap<string, NodeMark>,
     matches: ReadonlySet<string> | null,
+    arrow: SelectedArrow | null,
 ): (CardNode | BoxNode)[] {
     const out: (CardNode | BoxNode)[] = [];
     const counts = matches === null ? null : matchCounts(view, matches);
@@ -228,6 +317,7 @@ function toNodes(
                 open: n.kind === "box",
                 match: counts === null ? null : (counts.get(n.id) ?? 0),
                 context: matches !== null && !matches.has(n.id),
+                end: arrow !== null && (arrow.source === n.id || arrow.target === n.id),
             },
             draggable: false,
             selectable: false,
@@ -241,23 +331,85 @@ function toNodes(
     return out;
 }
 
-function toEdges(view: View, layout: Layout, edgeMarks: ReadonlyMap<string, EdgeMark>): LinkEdge[] {
+function toEdges(
+    view: View,
+    layout: Layout,
+    edgeMarks: ReadonlyMap<string, EdgeMark>,
+    selected: string | null,
+): LinkEdge[] {
     const out: LinkEdge[] = [];
     for (const e of view.edges) {
         const points = layout.edges.get(e.id);
         if (points === undefined || points.length < 2) continue;
+        const sel = e.id === selected;
+        const editable = sel && isEditable(view, e);
         out.push({
             id: e.id,
             source: e.source,
             target: e.target,
             type: "link",
-            data: { points, edge: e, mark: edgeMarks.get(e.id) ?? "plain" },
+            data: { points, edge: e, mark: edgeMarks.get(e.id) ?? "plain", selected: sel, editable },
             selectable: false,
             focusable: false,
+            // Only the selected arrow, if it's one link between its own two cards, has ends to drag.
+            reconnectable: editable,
+            // On top of every other arrow, and of the cards, so its ends take the pointer (#31).
+            ...(sel ? { zIndex: SELECTED_Z, className: "sel" } : {}),
         });
     }
     return out;
 }
+
+/** Above every card and box, however deep: React Flow lifts a child node one level per box. */
+const SELECTED_Z = 1000;
+
+/**
+ * Whether an arrow can be edited on the canvas (#31): one link, not a removed one, drawn between its
+ * own two items, both cards. A merged arrow, one drawn to a closed box standing in for its item, or
+ * one to an open box is edited in the panel's lists instead.
+ */
+export function isEditable(view: View, e: ViewEdge): boolean {
+    const only = e.links.length === 1 ? e.links[0] : undefined;
+    return (
+        only !== undefined &&
+        !e.removed &&
+        only.blocker === e.source &&
+        only.item === e.target &&
+        view.byId.get(e.source)?.kind === "card" &&
+        view.byId.get(e.target)?.kind === "card"
+    );
+}
+
+/** What the store keeps of a selected arrow. */
+export function arrowOf(view: View, e: ViewEdge): SelectedArrow {
+    return {
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        links: e.links,
+        removed: e.removed,
+        editable: isEditable(view, e),
+    };
+}
+
+function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
+    return (
+        a.id === b.id &&
+        a.source === b.source &&
+        a.target === b.target &&
+        a.removed === b.removed &&
+        a.editable === b.editable &&
+        a.links.length === b.links.length &&
+        a.links.every((l, i) => l.blocker === b.links[i]?.blocker && l.item === b.links[i]?.item)
+    );
+}
+
+/**
+ * The radius of a selected arrow's grips, in graph units. React Flow sets each a radius outside its
+ * card's handle, and two cards in neighbouring layers have 46 between their handles, so at 11 the
+ * grips of the shortest arrow don't overlap (#31).
+ */
+const GRIP = 11;
 
 /** The item's own card: its key, status, title and, for a parent, its leaves' bar and a ▸ to open it. */
 function Card({ id, data }: NodeProps<CardNode>) {
@@ -271,7 +423,12 @@ function Card({ id, data }: NodeProps<CardNode>) {
     const key = label(analysis.model, id);
     const inside = editsInside(analysis.model, pending, id);
     return (
-        <div className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
+        <div
+            className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
+                data.end ? " arrow-end" : ""
+            }`}
+            data-item={id}
+        >
             <Handle
                 type="target"
                 position={Position.Left}
@@ -340,7 +497,12 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
     return (
-        <div className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
+        <div
+            className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
+                data.end ? " arrow-end" : ""
+            }`}
+            data-item={id}
+        >
             <Handle type="target" position={Position.Left} isConnectable={false} />
             <div className="box-hd">
                 <button
@@ -375,8 +537,9 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
 /** A link (or several merged) along ELK's route, dashed where it crosses parents, with its count. */
 function Link({ id, data }: EdgeProps<LinkEdge>) {
     const analysis = useGraph((s) => s.analysis);
+    const unlink = useGraph((s) => s.unlink);
     if (data === undefined || analysis === null) return null;
-    const { points, edge, mark } = data;
+    const { points, edge, mark, selected, editable } = data;
     const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
@@ -385,23 +548,51 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     const mid = middle(points);
     const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${
         edge.added ? " added" : ""
-    }${edge.removed ? " removed" : ""}`;
+    }${edge.removed ? " removed" : ""}${selected ? " sel" : ""}`;
+    const first = points[0];
+    const last = points.at(-1);
+    const only = editable ? edge.links[0] : undefined;
     return (
         <>
             <g className={cls} data-edge={id}>
                 <title>{tip}</title>
                 <path className="link-hit" d={d} />
-                <path className="link-line" d={d} markerEnd={`url(#ig-arrow-${mark})`} />
+                <path className="link-line" d={d} markerEnd={`url(#ig-arrow-${selected ? "sel" : mark})`} />
+                {selected && !editable && first !== undefined && last !== undefined ? (
+                    <>
+                        <circle className="link-end" cx={first.x} cy={first.y} r={5} />
+                        <circle className="link-end" cx={last.x} cy={last.y} r={5} />
+                    </>
+                ) : null}
             </g>
-            {edge.links.length > 1 || edge.added ? (
+            {edge.links.length > 1 || edge.added || only !== undefined ? (
                 <EdgeLabelRenderer>
                     <span
-                        className={`link-count m-${mark}${edge.added ? " added" : ""}`}
-                        style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)` }}
+                        className={`link-count m-${mark}${edge.added ? " added" : ""}${selected ? " sel" : ""}`}
+                        style={{
+                            // A selected arrow's pill sits just above its line, clear of its grips.
+                            transform: selected
+                                ? `translate(-50%, -100%) translate(${mid.x}px, ${mid.y - 8}px)`
+                                : `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)`,
+                        }}
                         title={tip}
                     >
                         {edge.added ? "+" : ""}
                         {edge.links.length > 1 ? edge.links.length : ""}
+                        {only !== undefined ? (
+                            <button
+                                type="button"
+                                className="link-remove nodrag nopan"
+                                aria-label={`Remove the link: ${label(analysis.model, only.blocker)} blocks ${label(
+                                    analysis.model,
+                                    only.item,
+                                )}`}
+                                title="Remove this link (Delete)"
+                                onClick={() => unlink(only.blocker, only.item)}
+                            >
+                                ×
+                            </button>
+                        ) : null}
                     </span>
                 </EdgeLabelRenderer>
             ) : null}
@@ -426,7 +617,7 @@ function middle(points: readonly Point[]): Point {
 
 /** The arrowheads, one per edge mark, coloured by CSS. */
 function Markers() {
-    const ids: EdgeMark[] = ["plain", "up", "down", "faded"];
+    const ids: (EdgeMark | "sel")[] = ["plain", "up", "down", "faded", "sel"];
     return (
         <svg className="markers" aria-hidden="true" width="0" height="0">
             <defs>
@@ -448,6 +639,20 @@ function Markers() {
             </defs>
         </svg>
     );
+}
+
+/**
+ * Sets the zoom as `--zoom` on the graph, for what keeps a size on screen: an arrow's hit area (#31).
+ * Only this component draws again as the view zooms, not the graph; Chrome hit-tests a stroke at
+ * its scaled width whatever its `vector-effect`, so the width itself has to follow the zoom.
+ */
+function ZoomVariable() {
+    const zoom = useViewportStore((v) => v.transform[2]);
+    const ref = useRef<SVGSVGElement>(null);
+    useLayoutEffect(() => {
+        ref.current?.closest<HTMLElement>(".graph")?.style.setProperty("--zoom", String(zoom));
+    }, [zoom]);
+    return <svg ref={ref} className="markers" aria-hidden="true" width="0" height="0" />;
 }
 
 type Laid = { view: View; layout: Layout };

@@ -13,7 +13,7 @@ import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterSt
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import type { Highlight } from "./trace.ts";
-import { openable, shownItems } from "./view.ts";
+import { openable, shownItems, type Link } from "./view.ts";
 
 /** Where the input came from: the local server (its input or one of its plans), a file, or pasted text. */
 export type Origin =
@@ -31,6 +31,21 @@ export interface Focus {
     readonly mode: "centre" | "fit" | "keep";
 }
 
+/**
+ * A selected arrow (#31): the drawn edge (`id`, between the drawn nodes `source` and `target`, each an
+ * item or the closed box standing in for it) and the links it stands for. `editable` when it's one
+ * link, not a removed one, between the two cards of its own items: only those are edited on the
+ * canvas. The graph keeps it in step with what's drawn (`Graph.tsx`).
+ */
+export interface SelectedArrow {
+    readonly id: string;
+    readonly source: string;
+    readonly target: string;
+    readonly links: readonly Link[];
+    readonly removed: boolean;
+    readonly editable: boolean;
+}
+
 /** The page's state; the filters', the edits' and the panel's slices are their own (filter-store.ts, edit-slice.ts, panel-slice.ts). */
 export interface GraphState extends FilterState, EditState, PanelState {
     readonly loaded: Loaded;
@@ -41,6 +56,8 @@ export interface GraphState extends FilterState, EditState, PanelState {
     readonly expanded: ReadonlySet<string>;
     readonly showDone: boolean;
     readonly selected: string | null;
+    /** The selected arrow, if any: an item and an arrow are never selected together (#31). */
+    readonly arrow: SelectedArrow | null;
     readonly highlight: Highlight;
     readonly focus: Focus;
     /** Whether the panel is open (it collapses to its title bar). */
@@ -58,7 +75,14 @@ export interface GraphState extends FilterState, EditState, PanelState {
     collapseAll(): void;
     resetView(): void;
     setShowDone(on: boolean): void;
+    /** Selects an item, or with null clears the selection, an arrow's included. */
     select(id: string | null): void;
+    /** Selects an arrow (clearing the item selection), or with null clears it. */
+    selectArrow(arrow: SelectedArrow | null): void;
+    /** Keeps the selected arrow in step with what's drawn, leaving the panel's tab as it is. */
+    followArrow(arrow: SelectedArrow | null): void;
+    /** Brings a drawn node into view, centred, selecting nothing (an arrow's end, #31). */
+    reveal(id: string): void;
     /** Opens the item's ancestors, selects it and brings it into view. */
     jump(id: string): void;
     setHighlight(h: Highlight): void;
@@ -130,6 +154,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             expanded: new Set(),
             showDone: false,
             selected: null,
+            arrow: null,
             highlight: "none",
             focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
@@ -144,6 +169,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                         analysis: null,
                         base: null,
                         selected: null,
+                        arrow: null,
                         ...NO_FILTER_STATE,
                     });
                     return;
@@ -162,6 +188,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
                     showDone: saved?.showDone ?? plan,
                     selected: null,
+                    arrow: null,
                     focus: focus(null, "fit"),
                     ...restoreFilters(storage, analysis.model),
                 });
@@ -210,6 +237,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     expanded: new Set(),
                     showDone: false,
                     selected: null,
+                    arrow: null,
                     highlight: "none",
                     focus: focus(null, "fit"),
                     ...NO_FILTER_STATE,
@@ -222,7 +250,16 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             select(id) {
-                set(id === null ? { selected: id } : { selected: id, panelTab: "item" });
+                set(id === null ? { selected: id, arrow: null } : { selected: id, arrow: null, panelTab: "item" });
+            },
+            selectArrow(arrow) {
+                set(arrow === null ? { arrow } : { arrow, selected: null, panelTab: "item" });
+            },
+            followArrow(arrow) {
+                set({ arrow });
+            },
+            reveal(id) {
+                set({ focus: focus(id) });
             },
             jump(id) {
                 const { analysis, showDone } = get();
@@ -237,6 +274,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({
                     expanded,
                     selected: id,
+                    arrow: null,
                     showDone: done,
                     focus: focus(id),
                     panelOpen: true,
