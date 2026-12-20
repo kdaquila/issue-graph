@@ -6,6 +6,7 @@ import {
     Background,
     Controls,
     EdgeLabelRenderer,
+    getBezierPath,
     Handle,
     MiniMap,
     Position,
@@ -25,6 +26,7 @@ import "@xyflow/react/dist/style.css";
 import {
     memo,
     useCallback,
+    useContext,
     type CSSProperties,
     type MouseEvent,
     useEffect,
@@ -36,7 +38,7 @@ import {
 import type { Analysis } from "../core/analyse.ts";
 import { label, type Model } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
-import { editsInside, linkRefusal } from "./edits.ts";
+import { editsInside, linkRefusal, type Edit } from "./edits.ts";
 import {
     absolute,
     fromElk,
@@ -48,7 +50,7 @@ import {
     type Point,
 } from "./layout.ts";
 import { typing } from "./EditControls.tsx";
-import { coloringOf, useGraph, type SelectedArrow } from "./store.ts";
+import { coloringOf, GraphStoreContext, useGraph, type SelectedArrow } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
 import { buildView, matchCounts, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
@@ -84,8 +86,37 @@ type LinkData = {
 export type Grips = boolean | "source" | "target";
 type LinkEdge = Edge<LinkData, "link">;
 
-const nodeTypes = { card: memo(Card), box: memo(BoxHeader) };
-const edgeTypes = { link: memo(Link) };
+/**
+ * A dangling arrow (#63): a link, new or with an end moved, let go on empty canvas, drawn from its
+ * fixed end to a ghost end where it was let go, until its loose end is dropped on a card or it's
+ * discarded. Page state only: it's never an op, never saved, and a reload discards it.
+ */
+export interface Dangling {
+    /** The drawn node at its fixed end: a card, or a closed box standing in for the real item. */
+    readonly node: string;
+    /** Which end is fixed: the blocker's (`source`, the loose end is what it blocks) or the blocked item's. */
+    readonly fixed: "source" | "target";
+    /** The real item at the fixed end: the card's own, or a moved link's, even drawn on a closed box (#40). */
+    readonly item: string;
+    /** Where the loose end was let go, in the graph's units. */
+    readonly at: Point;
+    /**
+     * For a moved end, the edit list its link's removal made, which finishing it amends (one undo
+     * step); null for a new link, which adds nothing until it's finished.
+     */
+    readonly amend: readonly Edit[] | null;
+}
+/** The ghost node at a dangling arrow's loose end; `handle` is the type of the end it stands for. */
+type GhostNode = Node<{ handle: "source" | "target" }, "ghost">;
+type DanglingEdge = Edge<Record<string, never>, "dangling">;
+type AnyNode = CardNode | BoxNode | GhostNode;
+type AnyEdge = LinkEdge | DanglingEdge;
+/** The ghost node's and the dangling arrow's ids: never an item's, which the graph's ids are. */
+export const GHOST = "ig:ghost";
+const DANGLING = "ig:dangling";
+
+const nodeTypes = { card: memo(Card), box: memo(BoxHeader), ghost: memo(Ghost) };
+const edgeTypes = { link: memo(Link), dangling: memo(DanglingLink) };
 
 export function Graph({ engine }: { engine: LayoutEngine }) {
     return (
@@ -108,6 +139,10 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const followArrow = useGraph((s) => s.followArrow);
     const unlink = useGraph((s) => s.unlink);
     const relink = useGraph((s) => s.relink);
+    const store = useContext(GraphStoreContext);
+    const flow = useReactFlow();
+    // A link let go on empty canvas (#63), at most one at a time.
+    const [dangling, setDangling] = useState<Dangling | null>(null);
     // A link held by a drag, or started by a click on a handle (React Flow's click-to-connect), and
     // the kind of handle it's held from: an arrow's moved start is held from its target's (#31).
     const connecting = useConnectionStore((c) =>
@@ -137,6 +172,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 if (!live) return;
                 setLaid({ view, layout: fromElk(result) });
                 setError(null);
+                // A dangling arrow goes once its fixed end isn't drawn (a box opened round it, a filter, #63).
+                setDangling((d) => (d !== null && !view.byId.has(d.node) ? null : d));
             },
             (e: unknown) => {
                 if (live) setError(String(e));
@@ -153,14 +190,45 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         () => (analysis === null || shown === null ? null : marks(analysis, shown, selected)),
         [analysis, shown, selected],
     );
-    const nodes = useMemo(
-        () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches, arrow)),
-        [laid, m, matches, arrow],
+    const nodes = useMemo((): AnyNode[] => {
+        if (laid === null || m === null) return [];
+        const out: AnyNode[] = toNodes(laid.view, laid.layout, m.nodes, matches, arrow, dangling?.node ?? null);
+        return dangling === null ? out : [...out, ghostNode(dangling)];
+    }, [laid, m, matches, arrow, dangling]);
+    const edges = useMemo((): AnyEdge[] => {
+        if (laid === null || m === null) return [];
+        const out: AnyEdge[] = toEdges(laid.view, laid.layout, m.edges, arrow?.id ?? null);
+        return dangling === null ? out : [...out, danglingEdge(dangling)];
+    }, [laid, m, arrow, dangling]);
+
+    // The dangling arrow is the selection (#63): selecting an item or an arrow discards it, as do a
+    // new snapshot and an edit list other than the one its removal made (an undo brings the link
+    // back: what's drawn matches what's pending).
+    useEffect(
+        () =>
+            store?.subscribe((s, before) => {
+                const chosen =
+                    (s.selected !== before.selected && s.selected !== null) ||
+                    (s.arrow !== before.arrow && s.arrow !== null);
+                if (chosen || s.base !== before.base) setDangling(null);
+                else if (s.edits !== before.edits)
+                    setDangling((d) => (d !== null && d.amend !== null && d.amend !== s.edits ? null : d));
+            }),
+        [store],
     );
-    const edges = useMemo(
-        () => (laid === null || m === null ? [] : toEdges(laid.view, laid.layout, m.edges, arrow?.id ?? null)),
-        [laid, m, arrow],
-    );
+    // Escape, Delete or Backspace discards it (outside a text field for Delete and Backspace); a
+    // moved end's removal stays pending.
+    useEffect(() => {
+        if (dangling === null) return;
+        const onKey = (e: KeyboardEvent) => {
+            const del = (e.key === "Delete" || e.key === "Backspace") && !typing(e.target);
+            if (e.key !== "Escape" && !del) return;
+            if (del) e.preventDefault();
+            setDangling(null);
+        };
+        addEventListener("keydown", onKey);
+        return () => removeEventListener("keydown", onKey);
+    }, [dangling]);
 
     // The selected arrow follows what's drawn (#31): the same edge, or, once a box opens or closes
     // round it, the one drawn for its first link now; gone with it, it's cleared.
@@ -197,9 +265,15 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     // not the drawn ends: an end drawn on a closed box stands for an item inside it.
     // The drop's target is the whole card under the pointer (#50): see `.react-flow__handle` in
     // style.css, which spreads the handle that takes the drop over its card while a link is held.
-    const held = useRef<ViewEdge | null>(null);
+    const held = useRef<Pick<ViewEdge, "source" | "target" | "links"> | null>(null);
+    // The edge whose end is held, while one is (#63): what a release on empty canvas makes dangling.
+    const heldEdge = useRef<AnyEdge | null>(null);
     const valid = useCallback(
-        (c: Connection | Edge) => analysis !== null && dropRefusal(analysis.model, held.current, c) === null,
+        (c: Connection | Edge) =>
+            analysis !== null &&
+            c.source !== GHOST &&
+            c.target !== GHOST &&
+            dropRefusal(analysis.model, held.current, c) === null,
         [analysis],
     );
     const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
@@ -209,31 +283,102 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     // `connectionRadius`, and leaves `isValid` null, not false, for a refused one under the pointer
     // but outside the radius. Only a card counts: React Flow's nearest handle can be an open box's
     // hidden one. A drop on empty canvas, or back on an end's own card, says nothing.
+    // A release anywhere but on a card (#63) leaves the link dangling there: a new one from its card,
+    // an arrow's moved end (its link removed, one undo step), or a dangling arrow's loose end, moved.
+    const leave = useCallback(
+        (s: FinalConnectionState) => {
+            if (s.fromNode === null || s.fromHandle === null || s.pointer === null) return;
+            const { x, y, zoom } = flow.getViewport();
+            const at = { x: (s.pointer.x - x) / zoom, y: (s.pointer.y - y) / zoom };
+            const edge = heldEdge.current;
+            if (edge?.type === "dangling") {
+                setDangling((d) => (d === null ? d : { ...d, at }));
+                return;
+            }
+            // An arrow's start is held from its target's handle, its end from its source's (#31).
+            const fixed = s.fromHandle.type;
+            const node = s.fromNode.id;
+            if (edge?.type === "link") {
+                const only = edge.data?.editable === true ? edge.data.edge.links[0] : undefined;
+                if (only === undefined || store === null) return;
+                unlink(only.blocker, only.item);
+                const amend = store.getState().edits;
+                selectArrow(null);
+                const item = fixed === "source" ? only.blocker : only.item;
+                setDangling({ node, fixed, item, at, amend });
+                return;
+            }
+            if (fixed !== "source" || s.fromNode.type !== "card") return;
+            select(null);
+            setDangling({ node, fixed, item: node, at, amend: null });
+        },
+        [flow, store, unlink, selectArrow, select],
+    );
     const connectEnd = useCallback(
         (_: unknown, s: FinalConnectionState) => {
-            if (analysis === null || s.isValid === true || s.fromNode === null || s.toNode?.type !== "card") return;
+            if (analysis === null || s.isValid === true || s.fromNode === null) return;
+            if (s.toNode?.type !== "card") {
+                leave(s);
+                return;
+            }
             const from = s.fromNode.id;
             const to = s.toNode.id;
             const c = s.fromHandle?.type === "target" ? { source: to, target: from } : { source: from, target: to };
             const refused = dropRefusal(analysis.model, held.current, c);
             if (refused !== null && refused !== "") setNotice(refused);
         },
-        [analysis],
+        [analysis, leave],
     );
+    // Starting another link discards a dangling one (#63): one at a time. A dangling arrow's own
+    // loose end picked up again starts a reconnect, which React Flow begins before this.
+    const connectStart = useCallback(() => {
+        if (heldEdge.current?.type !== "dangling") setDangling(null);
+    }, []);
     // A click on an arrow selects it, and a click on the selected one clears it, as a card's does.
     const edgeClick = useCallback(
-        (_: MouseEvent, e: LinkEdge) => {
-            if (shown === null || e.data === undefined) return;
+        (_: MouseEvent, e: AnyEdge) => {
+            if (shown === null || e.type !== "link" || e.data === undefined) return;
             selectArrow(arrow?.id === e.id ? null : arrowOf(shown, e.data.edge));
         },
         [shown, arrow, selectArrow],
+    );
+    // A dangling arrow's loose end dropped on a card (#63): the link is made there, judged as any drop
+    // is; refused, it stays dangling with the reason. A moved end's removal and this add are one undo
+    // step, and the arrow is selected on its new ends, as a move dropped on a card is.
+    const finish = useCallback(
+        (c: Connection) => {
+            const d = dangling;
+            if (d === null) return;
+            const to = d.fixed === "source" ? { blocker: d.item, item: c.target } : { blocker: c.source, item: d.item };
+            const refused = link(to.blocker, to.item, d.amend ?? undefined);
+            setNotice(refused);
+            if (refused !== null) return;
+            setDangling(null);
+            if (d.amend === null) return;
+            const source = d.fixed === "source" ? d.node : c.source;
+            const target = d.fixed === "source" ? c.target : d.node;
+            selectArrow({
+                id: `${source}->${target}`,
+                source,
+                target,
+                links: [to],
+                removed: false,
+                editable: true,
+                grips: true,
+            });
+        },
+        [dangling, link, selectArrow],
     );
     // An end of the selected arrow dropped on another card (#31): the link moves there, judged as a
     // drop is; the arrow stays selected on its new ends. An end drawn on a closed box stands for an
     // item inside it, and that item is what's replaced (#40).
     const reconnect = useCallback(
-        (old: LinkEdge, c: Connection) => {
+        (old: AnyEdge, c: Connection) => {
             held.current = null;
+            if (old.type === "dangling") {
+                finish(c);
+                return;
+            }
             const edge = old.data?.editable === true ? old.data.edge : undefined;
             const from = edge?.links[0];
             const to = edge === undefined ? null : movedLink(edge, c);
@@ -256,17 +401,22 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 });
             }
         },
-        [relink, selectArrow],
+        [relink, selectArrow, finish],
     );
     // Whether an arrow's end is held, for the grabbing cursor (#41): React Flow's own `updating`
     // class on the edge means its anchor is hovered, not held.
     const [moving, setMoving] = useState(false);
-    const reconnectStart = useCallback((_: unknown, e: LinkEdge) => {
-        held.current = e.data?.edge ?? null;
-        setMoving(true);
-    }, []);
+    const reconnectStart = useCallback(
+        (_: unknown, e: AnyEdge) => {
+            heldEdge.current = e;
+            held.current = e.type === "link" ? (e.data?.edge ?? null) : dangling === null ? null : heldOf(dangling);
+            setMoving(true);
+        },
+        [dangling],
+    );
     const reconnectEnd = useCallback(() => {
         held.current = null;
+        heldEdge.current = null;
         setMoving(false);
     }, []);
     // React Flow gives a node that's neither draggable nor selectable an inline `pointer-events:
@@ -274,8 +424,11 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     // buttons handle their own clicks (with selecting off, React Flow's click only calls this);
     // what's left is an open box's empty inside, which clears the selection as the pane does.
     const nodeClick = useCallback(
-        (e: MouseEvent, node: CardNode | BoxNode) => {
-            if (node.type === "box" && !(e.target as Element).closest(".box-hd")) select(null);
+        (e: MouseEvent, node: AnyNode) => {
+            if (node.type === "box" && !(e.target as Element).closest(".box-hd")) {
+                select(null);
+                setDangling(null);
+            }
         },
         [select],
     );
@@ -293,8 +446,9 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
             data-connecting={connecting ?? undefined}
             data-moving={moving ? "" : undefined}
             data-arrow={arrow === null ? undefined : ""}
+            data-dangling={dangling === null ? undefined : ""}
         >
-            <ReactFlow<CardNode | BoxNode, LinkEdge>
+            <ReactFlow<AnyNode, AnyEdge>
                 nodes={nodes}
                 edges={edges}
                 nodeTypes={nodeTypes}
@@ -305,6 +459,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 nodesConnectable
                 isValidConnection={valid}
                 onConnect={connect}
+                onConnectStart={connectStart}
                 onConnectEnd={connectEnd}
                 connectionRadius={32}
                 edgesReconnectable={false}
@@ -318,7 +473,10 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 edgesFocusable={false}
                 elementsSelectable={false}
                 onNodeClick={nodeClick}
-                onPaneClick={() => select(null)}
+                onPaneClick={() => {
+                    select(null);
+                    setDangling(null);
+                }}
                 proOptions={{ hideAttribution: true }}
                 aria-label="The issues' graph"
             >
@@ -356,8 +514,58 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
 }
 
 function miniClass(analysis: Analysis, n: Node): string {
+    if (n.type === "ghost") return "mini-ghost";
     return n.type === "box" ? "mini-box" : `mini ${itemClass(analysis, n.id)}`;
 }
+
+/** The ghost node at a dangling arrow's loose end (#63), centred where it was let go. */
+function ghostNode(d: Dangling): GhostNode {
+    return {
+        id: GHOST,
+        type: "ghost",
+        position: { x: d.at.x - GHOST_SIZE / 2, y: d.at.y - GHOST_SIZE / 2 },
+        width: GHOST_SIZE,
+        height: GHOST_SIZE,
+        data: { handle: d.fixed === "source" ? "target" : "source" },
+        draggable: false,
+        selectable: false,
+        focusable: false,
+        connectable: false,
+        zIndex: SELECTED_Z,
+        // The arrow's reconnect anchor over it takes the press, not the node (#19's inline style).
+        style: { pointerEvents: "none" },
+    };
+}
+
+/** A dangling arrow (#63): from its fixed end to the ghost, reconnectable at the ghost's end only. */
+function danglingEdge(d: Dangling): DanglingEdge {
+    const loose = d.fixed === "source" ? "target" : "source";
+    return {
+        id: DANGLING,
+        type: "dangling",
+        source: d.fixed === "source" ? d.node : GHOST,
+        target: d.fixed === "source" ? GHOST : d.node,
+        data: {},
+        selectable: false,
+        focusable: false,
+        reconnectable: loose,
+        zIndex: SELECTED_Z,
+        className: "sel dangling",
+    };
+}
+
+/**
+ * What a dangling arrow's held loose end would make (#63), as `dropRefusal` reads a held edge: its
+ * one link, with the ghost at the loose end, so a drop replaces the ghost by the card dropped on.
+ */
+export function heldOf(d: Dangling): Pick<ViewEdge, "source" | "target" | "links"> {
+    return d.fixed === "source"
+        ? { source: d.node, target: GHOST, links: [{ blocker: d.item, item: GHOST }] }
+        : { source: GHOST, target: d.node, links: [{ blocker: GHOST, item: d.item }] };
+}
+
+/** The ghost end's size, in graph units. */
+const GHOST_SIZE = 12;
 
 function toNodes(
     view: View,
@@ -365,6 +573,8 @@ function toNodes(
     nodeMarks: ReadonlyMap<string, NodeMark>,
     matches: ReadonlySet<string> | null,
     arrow: SelectedArrow | null,
+    /** A dangling arrow's fixed end (#63), outlined as an arrow's end is. */
+    danglingEnd: string | null,
 ): (CardNode | BoxNode)[] {
     const out: (CardNode | BoxNode)[] = [];
     const counts = matches === null ? null : matchCounts(view, matches);
@@ -384,7 +594,7 @@ function toNodes(
                 open: n.kind === "box",
                 match: counts === null ? null : (counts.get(n.id) ?? 0),
                 context: matches !== null && !matches.has(n.id),
-                end: arrow !== null && (arrow.source === n.id || arrow.target === n.id),
+                end: (arrow !== null && (arrow.source === n.id || arrow.target === n.id)) || danglingEnd === n.id,
             },
             draggable: false,
             selectable: false,
@@ -652,6 +862,9 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
 /** A link (or several merged) along ELK's route, dashed where it crosses parents, with its count. */
 function Link({ id, data }: EdgeProps<LinkEdge>) {
     const analysis = useGraph((s) => s.analysis);
+    // Hovered, the line and its head take the accent together (#63): the head is a marker, which
+    // CSS can't recolour from the line's hover, so the hover is state, and picks the hover marker.
+    const [hover, setHover] = useState(false);
     if (data === undefined || analysis === null) return null;
     const { points, edge, mark, selected, grips: ends } = data;
     const d = pathOf(points);
@@ -662,18 +875,18 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     const mid = middle(points);
     const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${
         edge.added ? " added" : ""
-    }${edge.removed ? " removed" : ""}${selected ? " sel" : ""}`;
+    }${edge.removed ? " removed" : ""}${selected ? " sel" : ""}${hover ? " hover" : ""}`;
     const first = points[0];
     const last = points.at(-1);
     return (
         <>
-            <g className={cls} data-edge={id}>
+            <g className={cls} data-edge={id} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
                 <title>{tip}</title>
                 <path className="link-hit" d={d} />
                 <path
                     className="link-line"
                     d={pathOf(trimEnd(points, LINE_INSET))}
-                    markerEnd={`url(#ig-arrow-${selected ? "sel" : mark})`}
+                    markerEnd={`url(#ig-arrow-${selected ? "sel" : hover ? "hover" : mark})`}
                 />
                 {/* A dot at each end of the selected arrow that has no grip to drag. */}
                 {selected && first !== undefined && ends !== true && ends !== "source" ? (
@@ -701,6 +914,42 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                 </EdgeLabelRenderer>
             ) : null}
         </>
+    );
+}
+
+/**
+ * A dangling arrow (#63): a curve from its fixed end to the ghost, dashed in the accent so it reads
+ * as unfinished, its head at the blocked end as every arrow's is.
+ */
+function DanglingLink({
+    id,
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+}: EdgeProps<DanglingEdge>) {
+    const [d] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition });
+    return (
+        <g className="link dangling sel" data-edge={id}>
+            <title>Unfinished: drop its loose end on a card, or press Escape to drop it</title>
+            <path className="link-hit" d={d} />
+            <path className="link-line" d={d} markerEnd="url(#ig-arrow-sel)" />
+        </g>
+    );
+}
+
+/** The ghost end of a dangling arrow (#63): a dot where it was let go, with the handle its edge needs. */
+function Ghost({ data }: NodeProps<GhostNode>) {
+    return (
+        <div className="ghost" title="Drag onto a card to finish the link">
+            <Handle
+                type={data.handle}
+                position={data.handle === "target" ? Position.Left : Position.Right}
+                isConnectable={false}
+            />
+        </div>
     );
 }
 
@@ -752,9 +1001,9 @@ export const ARROWHEAD = 10.5;
  */
 export const LINE_INSET = ARROWHEAD * 0.4;
 
-/** The arrowheads, one per edge mark, coloured by CSS. */
+/** The arrowheads, one per edge mark, and the hovered and selected ones (#63), coloured by CSS. */
 function Markers() {
-    const ids: (EdgeMark | "sel")[] = ["plain", "up", "sel"];
+    const ids: (EdgeMark | "hover" | "sel")[] = ["plain", "up", "hover", "sel"];
     return (
         <svg className="markers" aria-hidden="true" width="0" height="0">
             <defs>
