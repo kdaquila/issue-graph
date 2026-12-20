@@ -14,8 +14,7 @@ import { useState, type KeyboardEvent, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import type { Analysis } from "../core/analyse.ts";
 import { isAncestor, label } from "../core/model.ts";
-import { stateLabel } from "../core/states.ts";
-import { ItemChip, stateClass } from "./chips.tsx";
+import { ItemChip, itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { useGraph } from "./store.ts";
 
@@ -167,7 +166,7 @@ export function Picker({
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const matches = search(analysis, query, 200).filter(allow).slice(0, 12);
-    const { model, states } = analysis;
+    const { model } = analysis;
     return (
         <Autocomplete<string, false, false, false>
             className={`picker ${className ?? ""}`}
@@ -203,7 +202,7 @@ export function Picker({
                     <li key={key} {...rest} className={`${rest.className ?? ""} pick-opt`}>
                         <span className="key">{label(model, id)}</span>
                         <span className="ti">{model.items.get(id)?.title}</span>
-                        <span className={`chip ${stateClass(states.get(id))}`}>{stateLabel(model, states, id)}</span>
+                        <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>
                     </li>
                 );
             }}

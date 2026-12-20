@@ -1,4 +1,4 @@
-// Session plans (#1): an agent's own steps, as an `issue-graph/input@1.0` document it keeps in a
+// Session plans (#1): an agent's own steps, as an `issue-graph/input@2.0` document it keeps in a
 // local file and updates as it works. Pure: no files, no clock (the caller passes `now`). The CLI
 // (cli.ts) reads and writes the file; the page reads the plan's extras through `planInfo`.
 // What a plan adds to the input is in `ext.plan`, so a plan is a valid input to every reader.
@@ -16,12 +16,12 @@ export const PLAN_KIND = "plan";
 export const PRODUCER = "issue-graph plan";
 
 /**
- * The tracker's eight statuses, in order (#1). Draft and Backlog are ideas not yet queued, so not
- * startable: a step there is never offered as ready. There's no Blocked: Waiting comes from the links.
+ * The tracker's eight statuses, in order (#1), plain labels the app never interprets (#8): what each
+ * means to an agent is the plan skill's. There's no Blocked: what a step waits on is its links.
  */
 export const PLAN_STATUSES: readonly Status[] = [
-    { id: "draft", name: "Draft", category: "open", startable: false },
-    { id: "backlog", name: "Backlog", category: "open", startable: false },
+    { id: "draft", name: "Draft", category: "open" },
+    { id: "backlog", name: "Backlog", category: "open" },
     { id: "todo", name: "Todo", category: "open" },
     { id: "in-progress", name: "In progress", category: "active" },
     { id: "in-review", name: "In review", category: "active" },
@@ -142,7 +142,7 @@ export function newPlan(opts: {
         links: [...(opts.links ?? [])],
     };
     return {
-        schema: "issue-graph/input@1.0",
+        schema: "issue-graph/input@2.0",
         source: { kind: PLAN_KIND, name: opts.name, asOf, producer: PRODUCER },
         meta: { statuses: PLAN_STATUSES.map((s) => ({ ...s })) },
         items: [],
@@ -298,12 +298,11 @@ export function touched(plan: Input, now: Date): Input {
     return { ...plan, source: { ...plan.source, asOf: now.toISOString() } };
 }
 
-const list = (ids: readonly string[]) => (ids.length === 0 ? "none" : ids.join(", "));
-
-/** One line on where a plan stands: done of all, what's in progress, what's ready. */
+/** One line on where a plan stands: its steps counted by status, in the statuses' order (#8). */
 export function standing(plan: Input): string {
-    const a = analyse(plan);
-    const leaves = plan.items.filter((i) => (a.model.children.get(i.id) ?? []).length === 0);
-    const done = leaves.filter((i) => a.states.get(i.id) === "done").length;
-    return `${done} of ${leaves.length} steps closed; in progress: ${list(a.inFlight)}; ready: ${list(a.ready)}.`;
+    const counts = new Map<string, number>();
+    for (const item of plan.items) counts.set(item.status, (counts.get(item.status) ?? 0) + 1);
+    const parts = plan.meta.statuses.filter((s) => counts.has(s.id)).map((s) => `${counts.get(s.id)} ${s.name}`);
+    const n = plan.items.length;
+    return `${n} ${n === 1 ? "step" : "steps"}${parts.length === 0 ? "" : `: ${parts.join(", ")}`}.`;
 }

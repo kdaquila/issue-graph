@@ -22,6 +22,7 @@ import {
     sessionStamp,
     setStatus,
     slug,
+    standing,
 } from "../src/plan/plan.ts";
 import { listPlans, servePlans } from "../src/plan/serve.ts";
 
@@ -60,7 +61,7 @@ describe("the plan's pieces", () => {
         expect(findStatus("Blocked")).toBeUndefined();
     });
 
-    it("is a valid input@1.0, and Draft and Backlog are never ready", () => {
+    it("is a valid input@2.0, its statuses plain labels with only a category", () => {
         let plan = newPlan({ title: "P", name: "p", now: T0 });
         expect(validateInput(plan).ok).toBe(true);
         expect(planInfo(plan)).toEqual({ title: "P", createdAt: T0.toISOString(), links: [] });
@@ -73,7 +74,10 @@ describe("the plan's pieces", () => {
             if (!r.ok) throw new Error("refused");
             plan = r.plan;
         }
-        expect(analyse(plan).ready).toEqual(["c"]);
+        expect(plan.meta.statuses.map((s) => Object.keys(s).toSorted())).toEqual(
+            Array.from({ length: 8 }, () => ["category", "id", "name"]),
+        );
+        expect(standing(plan)).toBe("3 steps: 1 Draft, 1 Backlog, 1 Todo.");
     });
 
     it("refuses an unknown status or step, and a plan with a cycle", () => {
@@ -152,17 +156,13 @@ describe("issue-graph plan", () => {
             ["ship", "--title", "Ship it", "--after", "api-tests,ui-tests"],
         ];
         for (const s of steps) expect(plan("add", "p.json", ...s).code).toBe(0);
-        let a = analyse(read("p.json"));
-        expect(a.ready).toEqual(["design"]);
-        expect(a.critical.length).toBe(4);
+        expect(analyse(read("p.json")).critical.length).toBe(4);
 
         clock = new Date("2026-12-19T14:40:00Z");
-        expect(plan("status", "p.json", "design", "Done").out).toMatch(
-            /"design" Done\. 1 of 6 steps closed; in progress: none; ready: api, ui\.$/,
+        expect(plan("status", "p.json", "design", "Done").out).toMatch(/"design" Done\. 6 steps: 5 Todo, 1 Done\.$/);
+        expect(plan("status", "p.json", "api,ui", "In", "progress").out).toMatch(
+            /6 steps: 3 Todo, 2 In progress, 1 Done\.$/,
         );
-        expect(plan("status", "p.json", "api,ui", "In", "progress").code).toBe(0);
-        a = analyse(read("p.json"));
-        expect(a.inFlight).toEqual(["api", "ui"]);
         expect(read("p.json").source.asOf).toBe("2026-12-19T14:40:00.000Z");
 
         expect(plan("note", "p.json", "api", "First", "note").code).toBe(0);
@@ -176,7 +176,7 @@ describe("issue-graph plan", () => {
         expect(read("p.json").items.find((i) => i.id === "api-db")).toMatchObject({ parent: null, title: "Schema" });
 
         expect(plan("show", "p.json").out).toMatch(/^Sample \(updated .*\n- design \[Done\] Design the thing\n/);
-        expect(run(["validate", join(dir, "p.json")]).out).toMatch(/valid input@1\.0 from p, .*: 7 items, 8 statuses/);
+        expect(run(["validate", join(dir, "p.json")]).out).toMatch(/valid input@2\.0 from p, .*: 7 items, 8 statuses/);
     });
 
     it("links an issue and a PR, the latest of each kind kept", () => {

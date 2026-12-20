@@ -35,7 +35,7 @@ describe("applyOps", () => {
             ["new:1", "New", "1", ["2"], "draft"], // the first open status
         ]);
         expect(out.input.items[2]?.body).toBe("Body");
-        expect(analyse(out.input).states.get("new:1")).toBe("notReady");
+        expect(analyse(out.input).model.status.get("new:1")?.name).toBe("Draft");
     });
 
     it("skips what can't be applied, with why", () => {

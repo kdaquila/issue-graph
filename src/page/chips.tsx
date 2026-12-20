@@ -1,56 +1,64 @@
-// The small shared pieces: a state chip, a parent's bar of its leaves' states, and an item chip
-// that jumps to the item. The state chip and the leaves' bar stay plain spans, as the graph's cards
-// draw them hundreds of times; the item chip, a control in the panel, is MUI's Chip (#394).
+// The small shared pieces: a status chip, a parent's bar of its leaves' statuses, and an item chip
+// that jumps to the item. A status is a plain label (#8): its chip shows its name, coloured only by
+// its category (open, active or closed). The status chip and the leaves' bar stay plain spans, as
+// the graph's cards draw them hundreds of times; the item chip, a control in the panel, is MUI's
+// Chip (#394).
 import Chip from "@mui/material/Chip";
+import type { StatusCategory } from "../../schema/input.ts";
+import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { STATES, STATE_NAMES, stateLabel, type State } from "../core/states.ts";
-import { leafStates } from "./describe.ts";
+import { leafStatuses } from "./describe.ts";
 import { useGraph } from "./store.ts";
 
-/** The CSS class of a state's colours (style.css): s-ready, s-inProgress, … */
-export function stateClass(state: State | undefined): string {
-    return `s-${state ?? "ready"}`;
+/** The CSS class of a status category's colours (style.css): c-open, c-active, c-closed. */
+export function categoryClass(category: StatusCategory | undefined): string {
+    return `c-${category ?? "open"}`;
 }
 
-export function StateChip({ id }: { id: string }) {
+/** The class of an item's status's category. */
+export function itemClass(analysis: Analysis, id: string): string {
+    return categoryClass(analysis.model.status.get(id)?.category);
+}
+
+/** An item's status's name. */
+export function statusName(analysis: Analysis, id: string): string {
+    return analysis.model.status.get(id)?.name ?? "No status";
+}
+
+export function StatusChip({ id }: { id: string }) {
     const analysis = useGraph((s) => s.analysis);
     if (analysis === null) return null;
-    const state = analysis.states.get(id);
-    return <span className={`chip ${stateClass(state)}`}>{stateLabel(analysis.model, analysis.states, id)}</span>;
+    return <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>;
 }
 
-/** A parent's leaves, as a bar of their states in STATES' order, with the counts in its name. */
+/** A parent's leaves, as a bar of their statuses in the statuses' order, with the counts in its name. */
 export function LeafBar({ id }: { id: string }) {
     const analysis = useGraph((s) => s.analysis);
     if (analysis === null) return null;
-    const counts = leafStates(analysis, id);
-    const total = [...counts.values()].reduce((a, b) => a + b, 0);
-    if (total === 0) return null;
-    const words = STATES.filter((s) => counts.has(s))
-        .map((s) => `${counts.get(s)} ${STATE_NAMES[s].toLowerCase()}`)
-        .join(", ");
+    const counts = leafStatuses(analysis, id);
+    if (counts.length === 0) return null;
+    const words = counts.map(({ status, n }) => `${n} ${status.name}`).join(", ");
     return (
         <div className="leafbar" role="img" aria-label={`Leaves: ${words}`} title={`Leaves: ${words}`}>
-            {STATES.filter((s) => counts.has(s)).map((s) => (
-                <span key={s} className={stateClass(s)} style={{ flexGrow: counts.get(s) }} />
+            {counts.map(({ status, n }) => (
+                <span key={status.id} className={categoryClass(status.category)} style={{ flexGrow: n }} />
             ))}
         </div>
     );
 }
 
-/** An item as a chip coloured by its state; a click jumps to it. */
+/** An item as a chip coloured by its status's category; a click jumps to it. */
 export function ItemChip({ id, withTitle = false }: { id: string; withTitle?: boolean }) {
     const analysis = useGraph((s) => s.analysis);
     const jump = useGraph((s) => s.jump);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
-    const words = stateLabel(analysis.model, analysis.states, id);
     return (
         <Chip
             size="small"
-            className={`ichip ${stateClass(analysis.states.get(id))}`}
-            title={`${key} ${item?.title ?? ""} (${words})`}
+            className={`ichip ${itemClass(analysis, id)}`}
+            title={`${key} ${item?.title ?? ""} (${statusName(analysis, id)})`}
             onClick={() => jump(id)}
             label={
                 <>

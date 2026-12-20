@@ -5,16 +5,15 @@
 // and links, kept as plain classes so several hundred of them pan and zoom smoothly.
 import { createTheme } from "@mui/material/styles";
 
-/** The states' colours (and an open box's fill), beside MUI's own palette: `--mui-palette-ig-…`. */
+/**
+ * The status categories' colours, open and active (closed is the ink's), and an open box's fill,
+ * beside MUI's own palette: `--mui-palette-ig-…`.
+ */
 interface GraphColours {
-    readyBg: string;
-    readyFg: string;
-    progBg: string;
-    progFg: string;
-    waitBg: string;
-    waitFg: string;
-    draftBg: string;
-    draftFg: string;
+    openBg: string;
+    openFg: string;
+    activeBg: string;
+    activeFg: string;
     box: string;
 }
 
@@ -42,14 +41,10 @@ export const theme = createTheme({
                 text: { primary: "#1b1a17", secondary: "#6a665d" },
                 divider: "#c9c3b6",
                 ig: {
-                    readyBg: "#c8481c",
-                    readyFg: "#fff",
-                    progBg: "#2f5f8a",
-                    progFg: "#fff",
-                    waitBg: "#e2c77e",
-                    waitFg: "#1b1a17",
-                    draftBg: "#d6d1c6",
-                    draftFg: "#4f4b44",
+                    openBg: "#d6d1c6",
+                    openFg: "#1b1a17",
+                    activeBg: "#2f5f8a",
+                    activeFg: "#fff",
                     box: "rgb(255 255 255 / 0.35)",
                 },
             },
@@ -64,14 +59,10 @@ export const theme = createTheme({
                 text: { primary: "#ece8df", secondary: "#9d978b" },
                 divider: "#3b3833",
                 ig: {
-                    readyBg: "#f2784a",
-                    readyFg: "#151412",
-                    progBg: "#7fb0dc",
-                    progFg: "#151412",
-                    waitBg: "#a88d45",
-                    waitFg: "#151412",
-                    draftBg: "#3b3833",
-                    draftFg: "#b5afa3",
+                    openBg: "#3b3833",
+                    openFg: "#ece8df",
+                    activeBg: "#7fb0dc",
+                    activeFg: "#151412",
                     box: "rgb(255 255 255 / 0.035)",
                 },
             },

@@ -40,18 +40,18 @@ describe("the checks", () => {
         ).toEqual(["error cycle 1 2"]);
     });
 
-    it("checks depth against the profile on open items, and against the source's limits on all", () => {
+    it("checks depth against the source's limits on every item, and has no depth convention of its own", () => {
         const rows: [string, string, string | null][] = [
             ["1", "todo", null],
             ["2", "todo", "1"],
             ["3", "done", "2"],
             ["4", "todo", "2"],
         ];
-        expect(kinds(makeInput(rows, { profile: { maxDepth: 2 } }))).toEqual(["error tooDeep 4"]);
+        expect(kinds(makeInput(rows))).toEqual([]);
         const limited = makeInput(rows, { source: { asOf: "2026-12-19T00:00:00Z", limits: { maxDepth: 2 } } });
         expect(kinds(limited)).toEqual(["error sourceDepth 3", "error sourceDepth 4"]);
-        expect(analyse(makeInput(rows, { profile: { maxDepth: 2 } })).checks[0]?.message).toBe(
-            "#4 is at level 3, under #1 › #2: past 2 levels.",
+        expect(analyse(limited).checks[1]?.message).toBe(
+            "#4 is at level 3, under #1 › #2: past the source's limit of 2.",
         );
     });
 

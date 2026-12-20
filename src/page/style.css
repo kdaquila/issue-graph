@@ -12,14 +12,10 @@
     --acc: var(--mui-palette-primary-main);
     --bad: var(--mui-palette-error-main);
     --box: var(--mui-palette-ig-box);
-    --wait-bg: var(--mui-palette-ig-waitBg);
-    --wait-fg: var(--mui-palette-ig-waitFg);
-    --ready-bg: var(--mui-palette-ig-readyBg);
-    --ready-fg: var(--mui-palette-ig-readyFg);
-    --prog-bg: var(--mui-palette-ig-progBg);
-    --prog-fg: var(--mui-palette-ig-progFg);
-    --draft-bg: var(--mui-palette-ig-draftBg);
-    --draft-fg: var(--mui-palette-ig-draftFg);
+    --open-bg: var(--mui-palette-ig-openBg);
+    --open-fg: var(--mui-palette-ig-openFg);
+    --prog-bg: var(--mui-palette-ig-activeBg);
+    --prog-fg: var(--mui-palette-ig-activeFg);
     --done-bg: var(--ink);
     --done-fg: var(--bg);
 }
@@ -34,24 +30,17 @@ code {
     font-size: 13px;
 }
 
-/* The states (style the chips, the bars, the item chips and the minimap). */
-.s-ready {
-    --sb: var(--ready-bg);
-    --sf: var(--ready-fg);
+/* The status categories (style the chips, the bars, the item chips and the minimap): a status is a
+   plain label, coloured only by whether it's open, active or closed (#8). */
+.c-open {
+    --sb: var(--open-bg);
+    --sf: var(--open-fg);
 }
-.s-inProgress {
+.c-active {
     --sb: var(--prog-bg);
     --sf: var(--prog-fg);
 }
-.s-waiting {
-    --sb: var(--wait-bg);
-    --sf: var(--wait-fg);
-}
-.s-notReady {
-    --sb: var(--draft-bg);
-    --sf: var(--draft-fg);
-}
-.s-done {
+.c-closed {
     --sb: var(--done-bg);
     --sf: var(--done-fg);
 }
@@ -116,8 +105,8 @@ code {
     font-size: 14px;
     white-space: pre-wrap;
 }
-/* The step being worked on now stands out: a plan's in-progress cards are ringed in its blue. */
-.plan .card.s-inProgress {
+/* The step being worked on now stands out: a plan's active cards are ringed in its blue. */
+.plan .card.c-active {
     border: 2px solid var(--prog-fg);
     box-shadow: 0 0 0 4px var(--prog-bg);
 }
@@ -322,7 +311,7 @@ code {
     border-radius: 0;
 }
 /* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
-   on hover; every card's left one shows while a link is held, in the ready colour, larger, where the drop would be taken. */
+   on hover; every card's left one shows while a link is held, in the accent colour, larger, where the drop would be taken. */
 .card .react-flow__handle.connectable {
     width: 12px;
     height: 12px;
@@ -347,7 +336,7 @@ code {
     opacity: 1;
 }
 .graph[data-connecting] .card .react-flow__handle.target.connectingto.valid {
-    background: var(--ready-bg);
+    background: var(--acc);
     transform: translate(-50%, -50%) scale(1.4);
 }
 .react-flow__connectionline path {
@@ -414,10 +403,7 @@ code {
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
 }
-.card.s-notReady .ti {
-    color: var(--mut);
-}
-.card.s-done {
+.card.c-closed {
     opacity: 0.6;
 }
 .toggle {

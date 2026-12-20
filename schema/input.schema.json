@@ -10,7 +10,7 @@
   "properties": {
     "schema": {
       "type": "string",
-      "pattern": "^issue-graph/input@1\\.(0|[1-9][0-9]*)$"
+      "pattern": "^issue-graph/input@2\\.(0|[1-9][0-9]*)$"
     },
     "source": {
       "type": "object",
@@ -65,16 +65,6 @@
     "profile": {
       "type": "object",
       "properties": {
-        "maxDepth": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "A convention: flag anything nested deeper."
-        },
-        "sortField": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The id of the single-select field whose option order sorts lists."
-        },
         "newItemBody": {
           "type": "string",
           "description": "The body a new item starts from."
@@ -123,10 +113,6 @@
                   }
                 ],
                 "description": "open: not started; active: being worked on; closed: done, or won't be."
-              },
-              "startable": {
-                "type": "boolean",
-                "description": "false: its items aren't ready to be worked on yet."
               },
               "color": {
                 "type": "string"
@@ -532,5 +518,5 @@
     }
   },
   "additionalProperties": false,
-  "description": "issue-graph/input@1: the issues Issue Graph reads, and the metadata that gives them meaning."
+  "description": "issue-graph/input@2: the issues Issue Graph reads, and the metadata that gives them meaning."
 }

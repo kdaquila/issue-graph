@@ -5,13 +5,11 @@ import type { Analysis } from "../core/analyse.ts";
 import { ancestors, isClosed } from "../core/model.ts";
 import { coverMap, type View } from "./view.ts";
 
-export type Highlight = "none" | "ready" | "critical" | "stalled";
+export type Highlight = "none" | "critical";
 
 export const HIGHLIGHTS: readonly { readonly id: Highlight; readonly name: string }[] = [
     { id: "none", name: "Nothing" },
-    { id: "ready", name: "Ready" },
     { id: "critical", name: "Longest chain" },
-    { id: "stalled", name: "Not ready, holding work up" },
 ];
 
 export interface Trace {
@@ -61,17 +59,13 @@ export interface Marks {
     readonly edges: ReadonlyMap<string, EdgeMark>;
 }
 
-/** The items a highlight lights: work items for Ready, the chain, or the stalled items and what they hold. */
+/** The items a highlight lights: the longest chain's. */
 export function highlighted(analysis: Analysis, highlight: Highlight): Set<string> {
     switch (highlight) {
         case "none":
             return new Set();
-        case "ready":
-            return new Set(analysis.ready);
         case "critical":
             return new Set(analysis.critical.path);
-        case "stalled":
-            return new Set(analysis.stalled.flatMap((s) => [s.item, ...s.folded, ...s.held]));
     }
 }
 

@@ -1,6 +1,6 @@
 ---
 name: issue-graph
-description: "Open the Issue Graph, a project's issues as a dependency graph in a local web app, and carry out a changeset exported from it. Fetches the issues read-only (GitHub through the user's gh, or any tracker through a producer), serves the app on localhost and gives the link. Also answers in text from the same fetch. Use when asked to 'open the issue graph', 'show the issues as a graph', 'show the workstreams' or 'the roadmap', refresh it, 'apply this changeset', or 'what's the dependency order', 'what can be built now', 'what's the critical path', 'what is a Draft holding up'."
+description: "Open the Issue Graph, a project's issues as a dependency graph in a local web app, and carry out a changeset exported from it. Fetches the issues read-only (GitHub through the user's gh, or any tracker through a producer), serves the app on localhost and gives the link. Also answers in text from the same fetch. Use when asked to 'open the issue graph', 'show the issues as a graph', 'show the workstreams' or 'the roadmap', refresh it, 'apply this changeset', or 'what's the dependency order', 'what's the critical path', 'are there any cycles'."
 argument-hint: "[open | apply <changeset>]"
 ---
 
@@ -38,12 +38,12 @@ To refresh, fetch again (step 3) and reload the page.
 ## Read the page
 
 - **The graph** runs left to right, from what must finish first to what waits. It opens with the top-level items as cards; a parent's ▸ opens it into a box of its children, ▾ closes it. Expand all, Collapse all and Reset View are in the bar; what's open is remembered in the browser, per source.
-- **Cards:** the item's key, its state chip (Ready, In progress, Waiting, Done, or a not-startable status under its own name, such as a Draft), its title and, on a parent, a bar of its leaves' states and how many children it holds.
+- **Cards:** the item's key, its status as the tracker names it (a plain label, coloured only by open, active or closed: the app works nothing out from it), its title and, on a parent, a bar of its leaves counted by status and how many children it holds.
 - **Links:** an arrow is a blocked-by link, drawn between what's visible: a link to a child inside a closed box is drawn to the box, and several links between the same two cards merge into one with a count. A **dashed** arrow crosses parents. Hover an arrow for who blocks whom.
 - **Click a card** to trace it: what it waits on outlined in the accent, what waits on it in ink, the rest faded; waits it inherits through its parents count. The panel then shows its fields, where it sits, its blockers, what it blocks, the waits it inherits, its children and its link. Escape clears it.
-- **Search** by key or title; picking a match opens its boxes and selects it. **Highlight** lights Ready, the Longest chain, or the not-startable items holding work up. **Done** shows closed items too.
+- **Search** by key or title; picking a match opens its boxes and selects it. **Highlight** lights the Longest chain. **Done** shows closed items too.
 - **Filters**, in the row under the bar, come from the input itself: Under (a parent's subtree), Type, Status (grouped open, active, closed), each select field, date and number ranges, milestones, labels, assignees and authors, each with a "No …" option. Picks are or-ed within a filter and and-ed across them; what they don't keep is hidden, a parent holding a match stays (quieter), and a closed box says "n match". They're remembered per source; Clear filters or Reset View drops them.
-- **The panel**, with nothing selected, lists what's ready, in flight, the longest chain, what's holding work up, cycles and the checks, each item a chip that jumps to it. It floats at the right on a wide window and sits below the graph under 900px.
+- **The panel**, with nothing selected, counts the items by status and lists the longest chain, cycles and the checks, each item a chip that jumps to it. It floats at the right on a wide window and sits below the graph under 900px.
 - **The header** says when the snapshot was taken, warning past a day; Open file…, Paste… or a file dropped on the page loads another input.
 
 ## Edit and export
@@ -64,7 +64,7 @@ Fetch (steps 1 to 4 of _Open the graph_), then:
 
 ```
 node "$IG/src/cli/main.ts" report "$P/input.json"                 # every section
-node "$IG/src/cli/main.ts" report --only ready "$P/input.json"    # one: states, ready, critical, stalled, cycles, checks
+node "$IG/src/cli/main.ts" report --only critical "$P/input.json" # one: critical, cycles, checks
 ```
 
-Each section is `key [Status] title` lines under its heading, `(under W › E)` saying where an item sits, so quote them: what's ready and in flight (sorted by the profile's sort field), the critical path, the not-startable items holding work up (most first), cycles and the checks. What each means: [analysis.md](../../.claude/rules/analysis.md).
+Each section is `key [Status] title` lines under its heading, `(under W › E)` saying where an item sits, so quote them: the critical path (the longest chain of open items), cycles and the checks. Each status is quoted as stored; what's ready to build is the project's call, not the report's. What each means: [analysis.md](../../.claude/rules/analysis.md).

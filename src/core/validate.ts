@@ -46,7 +46,7 @@ export function readVersion(
 ): { ok: true; version: Version } | { ok: false; problems: Problem[] } {
     const wanted =
         expected === undefined
-            ? "issue-graph/input@1.0 or issue-graph/changeset@1.0"
+            ? `issue-graph/input@${MAJORS.input}.0 or issue-graph/changeset@${MAJORS.changeset}.0`
             : `issue-graph/${expected}@${MAJORS[expected]}.0`;
     if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
         return fail([], `Not an Issue Graph document: it should be a JSON object whose \`schema\` is ${wanted}.`);
@@ -138,22 +138,6 @@ export function inputProblems(input: Input): Problem[] {
         );
         if (!fields.has(field.id)) fields.set(field.id, { field, options: new Set(options.keys()) });
     });
-
-    const sortField = input.profile?.sortField;
-    if (sortField !== undefined) {
-        const found = fields.get(sortField);
-        if (found === undefined) {
-            problems.push({
-                path: jsonPath(["profile", "sortField"]),
-                message: `The sort field ${JSON.stringify(sortField)} isn't one of meta.fields.`,
-            });
-        } else if (found.field.kind !== "single") {
-            problems.push({
-                path: jsonPath(["profile", "sortField"]),
-                message: `The sort field ${JSON.stringify(found.field.name)} is a ${found.field.kind} field; it should be a single-select field.`,
-            });
-        }
-    }
 
     input.items.forEach((item, i) => {
         const at: Segment[] = ["items", i];

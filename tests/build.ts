@@ -1,9 +1,9 @@
 // Small inputs for the analysis' tests, written as one line per item.
 import type { Input, Item } from "../schema/input.ts";
 
-/** The statuses the tests use: two open (one not startable), one active, one closed. */
+/** The statuses the tests use: two open, one active, one closed. */
 export const STATUSES = [
-    { id: "draft", name: "Draft", category: "open", startable: false },
+    { id: "draft", name: "Draft", category: "open" },
     { id: "todo", name: "Todo", category: "open" },
     { id: "doing", name: "Doing", category: "active" },
     { id: "done", name: "Done", category: "closed" },
@@ -23,7 +23,7 @@ export function makeInput(rows: Short[], extra: Partial<Input> = {}): Input {
         ...more,
     }));
     return {
-        schema: "issue-graph/input@1.0",
+        schema: "issue-graph/input@2.0",
         source: { asOf: "2026-12-19T00:00:00Z" },
         meta: { statuses: STATUSES.map((s) => ({ ...s })) },
         items,

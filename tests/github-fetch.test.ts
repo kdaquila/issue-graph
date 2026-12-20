@@ -48,13 +48,13 @@ function fakeGh(edit: (op: string, data: Record<string, unknown>) => void = () =
 /** A gh whose every answer is GitHub refusing. */
 const failingGh: Gh = () => JSON.stringify({ errors: [{ message: "Could not resolve to a Repository" }] });
 
-const OPTIONS: Options = { out: "unused", notStartable: ["Draft"], maxDepth: 3, sortField: "Priority" };
+const OPTIONS: Options = { out: "unused" };
 
 describe("fetchInput", () => {
     const { input, counts } = fetchInput(fakeGh(), OPTIONS, NOW);
     const item = (id: string) => input.items.find((i) => i.id === id)!;
 
-    it("builds a valid input@1", () => {
+    it("builds a valid input@2", () => {
         const result = validateInput(input);
         expect(result.ok ? [] : result.problems).toEqual([]);
         expect(input.source).toEqual({
@@ -67,21 +67,21 @@ describe("fetchInput", () => {
         });
     });
 
-    it("maps the native statuses to categories, and marks the not-startable ones", () => {
-        expect(input.meta.statuses.map((s) => [s.id, s.category, s.startable ?? true])).toEqual([
-            ["draft", "open", false],
-            ["backlog", "open", true],
-            ["todo", "open", true],
-            ["in-progress", "active", true],
-            ["in-review", "active", true],
-            ["done", "closed", true],
-            ["not-planned", "closed", true],
-            ["duplicate", "closed", true],
+    it("maps the native statuses to categories, and nothing more", () => {
+        expect(input.meta.statuses.map((s) => [s.id, s.category])).toEqual([
+            ["draft", "open"],
+            ["backlog", "open"],
+            ["todo", "open"],
+            ["in-progress", "active"],
+            ["in-review", "active"],
+            ["done", "closed"],
+            ["not-planned", "closed"],
+            ["duplicate", "closed"],
         ]);
         expect(input.meta.statuses[0]?.ext).toEqual({ github: { id: "IS_kgAA" } });
     });
 
-    it("keeps the fields' kinds and their options in order, and sets the profile", () => {
+    it("keeps the fields' kinds and their options in order, and writes no profile", () => {
         expect(input.meta.fields?.map((f) => [f.id, f.kind])).toEqual([
             ["priority", "single"],
             ["start-date", "date"],
@@ -94,7 +94,7 @@ describe("fetchInput", () => {
             ["medium", "yellow"],
             ["low", "green"],
         ]);
-        expect(input.profile).toEqual({ maxDepth: 3, sortField: "priority" });
+        expect(input.profile).toBeUndefined();
     });
 
     it("reads the issues across pages, with parents, ranks, blockers and field values", () => {
@@ -134,7 +134,7 @@ describe("fetchInput", () => {
                 .assignableUsers;
             users.nodes[0]!.name = "";
         });
-        const out = fetchInput(gh, { out: "x", notStartable: [] }, NOW);
+        const out = fetchInput(gh, { out: "x" }, NOW);
         expect(out.input.meta.people).toEqual([{ id: "avery-q", name: "avery-q", url: "https://github.com/avery-q" }]);
         expect(validateInput(out.input).ok).toBe(true);
     });
@@ -143,29 +143,23 @@ describe("fetchInput", () => {
         const gh = fakeGh((op, data) => {
             if (op === "Repo") (data["repository"] as Record<string, unknown>)["planningStatuses"] = { nodes: [] };
         });
-        const out = fetchInput(gh, { out: "x", notStartable: [] }, NOW);
+        const out = fetchInput(gh, { out: "x" }, NOW);
         expect(out.input.meta.statuses.map((s) => s.id)).toEqual(["open", "closed"]);
         expect(out.input.items.map((i) => i.status)).toEqual(["closed", "closed", "open", "closed", "open", "closed"]);
         expect(validateInput(out.input).ok).toBe(true);
     });
 
-    it("refuses an unknown status, a sort field that isn't a single select, and a truncated list", () => {
-        expect(() => fetchInput(fakeGh(), { out: "x", notStartable: ["Someday"] }, NOW)).toThrow(
-            /no status called "Someday". There are: Draft, Backlog/,
-        );
-        expect(() => fetchInput(fakeGh(), { out: "x", notStartable: [], sortField: "Component" }, NOW)).toThrow(
-            /no single-select field called "Component". There are: Priority, Workstream/,
-        );
+    it("refuses a truncated list", () => {
         const truncated = fakeGh((op, data) => {
             if (op !== "Issues") return;
             const issues = (data["repository"] as { issues: { nodes: { labels: { totalCount: number } }[] } }).issues;
             issues.nodes[0]!.labels.totalCount = 101;
         });
-        expect(() => fetchInput(truncated, { out: "x", notStartable: [] }, NOW)).toThrow(/has 101 labels/);
+        expect(() => fetchInput(truncated, { out: "x" }, NOW)).toThrow(/has 101 labels/);
     });
 
     it("passes GitHub's errors on", () => {
-        expect(() => fetchInput(failingGh, { repo: "a/b", out: "x", notStartable: [] }, NOW)).toThrow(Failed);
+        expect(() => fetchInput(failingGh, { repo: "a/b", out: "x" }, NOW)).toThrow(Failed);
     });
 });
 
@@ -177,16 +171,15 @@ describe("the command line", () => {
     });
 
     it("parses its options", () => {
-        const options = parseArgs(
-            ["--repo", "o/n", "--not-startable", "Draft", "--not-startable", "Idea", "--max-depth", "3"],
-            () => "",
-        );
-        expect(options).toMatchObject({ repo: "o/n", notStartable: ["Draft", "Idea"], maxDepth: 3 });
+        expect(parseArgs(["--repo", "o/n", "--out", "x.json"], () => "")).toMatchObject({ repo: "o/n" });
         expect(parseArgs(["--new-item-body", "f"], () => "## Goal\n")).toMatchObject({ newItemBody: "## Goal\n" });
         expect(parseArgs(["--help"], () => "")).toBe("help");
-        expect(() => parseArgs(["--max-depth", "0"], () => "")).toThrow(/whole number/);
         expect(() => parseArgs(["--repo"], () => "")).toThrow(/needs a value/);
         expect(() => parseArgs(["--colour", "red"], () => "")).toThrow(/Unknown option/);
+    });
+
+    it.each(["--not-startable", "--sort-field", "--max-depth"])("refuses the retired %s", (flag) => {
+        expect(() => parseArgs([flag, "x"], () => "")).toThrow(/Unknown option/);
     });
 
     it("writes a valid file and prints counts only, never titles or bodies", () => {
@@ -196,7 +189,7 @@ describe("the command line", () => {
         const printed: string[] = [];
         vi.spyOn(console, "log").mockImplementation((line: string) => printed.push(line));
         vi.spyOn(console, "error").mockImplementation((line: string) => printed.push(line));
-        const code = main(["--out", out, "--not-startable", "Draft"], fakeGh(), NOW);
+        const code = main(["--out", out], fakeGh(), NOW);
         expect(code).toBe(0);
         const written = JSON.parse(readFileSync(out, "utf8")) as unknown;
         expect(validateInput(written).ok).toBe(true);
@@ -211,8 +204,8 @@ describe("the command line", () => {
     it("says what's wrong in one line, with no stack", () => {
         const printed: string[] = [];
         vi.spyOn(console, "error").mockImplementation((line: string) => printed.push(line));
-        expect(main(["--sort-field", "Nope"], fakeGh(), NOW)).toBe(1);
-        expect(printed).toEqual([expect.stringMatching(/^--sort-field: no single-select field called "Nope"/)]);
+        expect(main(["--repo", "a/b"], failingGh, NOW)).toBe(1);
+        expect(printed).toEqual([expect.stringMatching(/Could not resolve to a Repository/)]);
         expect(main(["--bogus", "x"], fakeGh(), NOW)).toBe(2);
     });
 });

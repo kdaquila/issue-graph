@@ -24,8 +24,7 @@ import "@xyflow/react/dist/style.css";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { stateLabel } from "../core/states.ts";
-import { ChangeChip, LeafBar, StateChip, stateClass } from "./chips.tsx";
+import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
 import { editsInside, linkRefusal } from "./edits.ts";
 import { absolute, fromElk, toElk, type Layout, type LayoutEngine, type Point } from "./layout.ts";
 import { useGraph } from "./store.ts";
@@ -182,7 +181,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
 }
 
 function miniClass(analysis: Analysis, n: Node): string {
-    return n.type === "box" ? "mini-box" : `mini ${stateClass(analysis.states.get(n.id))}`;
+    return n.type === "box" ? "mini-box" : `mini ${itemClass(analysis, n.id)}`;
 }
 
 function toNodes(
@@ -240,7 +239,7 @@ function toEdges(view: View, layout: Layout, edgeMarks: ReadonlyMap<string, Edge
     return out;
 }
 
-/** The item's own card: its key, state, title and, for a parent, its leaves' bar and a ▸ to open it. */
+/** The item's own card: its key, status, title and, for a parent, its leaves' bar and a ▸ to open it. */
 function Card({ id, data }: NodeProps<CardNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -250,10 +249,9 @@ function Card({ id, data }: NodeProps<CardNode>) {
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
-    const state = analysis.states.get(id);
     const inside = editsInside(analysis.model, pending, id);
     return (
-        <div className={`card ${stateClass(state)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
+        <div className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
             <Handle
                 type="target"
                 position={Position.Left}
@@ -276,12 +274,12 @@ function Card({ id, data }: NodeProps<CardNode>) {
                 type="button"
                 className="card-main"
                 aria-pressed={selected}
-                aria-label={`${key} ${item?.title ?? ""}, ${stateLabel(analysis.model, analysis.states, id)}`}
+                aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
                 onClick={() => select(selected ? null : id)}
             >
                 <span className="hd">
                     <span className="key">{key}</span>
-                    <StateChip id={id} />
+                    <StatusChip id={id} />
                     {data.children > 0 && data.match !== null ? (
                         <span className="count match" title="Items here the filters keep">
                             {data.match} match
@@ -312,7 +310,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
     );
 }
 
-/** An open box: its header (▾ to close it, key, state, title, leaves' bar); React Flow draws what's in it. */
+/** An open box: its header (▾ to close it, key, status, title, leaves' bar); React Flow draws what's in it. */
 function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -322,10 +320,7 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
     return (
-        <div
-            className={`box ${stateClass(analysis.states.get(id))} m-${data.mark}${data.context ? " ctx" : ""}`}
-            data-item={id}
-        >
+        <div className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}`} data-item={id}>
             <Handle type="target" position={Position.Left} isConnectable={false} />
             <div className="box-hd">
                 <button
@@ -342,11 +337,11 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                     type="button"
                     className="box-main"
                     aria-pressed={selected}
-                    aria-label={`${key} ${item?.title ?? ""}, ${stateLabel(analysis.model, analysis.states, id)}`}
+                    aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
                     onClick={() => select(selected ? null : id)}
                 >
                     <span className="key">{key}</span>
-                    <StateChip id={id} />
+                    <StatusChip id={id} />
                     <ChangeChip id={id} />
                     <span className="ti">{item?.title}</span>
                 </button>

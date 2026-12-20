@@ -1,5 +1,5 @@
 {
-    "schema": "issue-graph/input@1.0",
+    "schema": "issue-graph/input@2.0",
     "source": {
         "kind": "github",
         "name": "example-org/sample-app",
@@ -9,13 +9,11 @@
         "limits": { "maxDepth": 8, "maxChildren": 100, "maxLinks": 50 }
     },
     "profile": {
-        "maxDepth": 3,
-        "sortField": "priority",
         "newItemBody": "## Goal\n\n## Approach\n\n## Acceptance checks\n\n## Open questions\n\n## Out of scope\n\n"
     },
     "meta": {
         "statuses": [
-            { "id": "draft", "name": "Draft", "category": "open", "startable": false },
+            { "id": "draft", "name": "Draft", "category": "open" },
             { "id": "backlog", "name": "Backlog", "category": "open" },
             { "id": "todo", "name": "Todo", "category": "open" },
             { "id": "in-progress", "name": "In progress", "category": "active" },
@@ -6324,6 +6322,123 @@
             "createdAt": "2026-11-18T09:00:00Z",
             "updatedAt": "2026-11-20T16:30:00Z",
             "ext": { "github": { "nodeId": "I_sample00331" } }
+        },
+        {
+            "id": "332",
+            "key": "#332",
+            "title": "Import recipes from other apps",
+            "url": "https://github.com/example-org/sample-app/issues/332",
+            "status": "in-progress",
+            "type": "feature",
+            "parent": null,
+            "blockedBy": [],
+            "body": "## Goal\n\nIt is fast enough that nobody notices it.\n\n## Acceptance checks\n\n- it is in the help centre\n- it reads well with a screen reader\n",
+            "fields": {
+                "component": ["web"],
+                "priority": "medium",
+                "start-date": "2027-01-22",
+                "target-date": "2027-01-26",
+                "estimate": 2
+            },
+            "labels": ["documentation"],
+            "author": "devon-t",
+            "createdAt": "2026-11-07T09:00:00Z",
+            "updatedAt": "2026-11-21T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00332" } }
+        },
+        {
+            "id": "333",
+            "key": "#333",
+            "title": "Import from a file",
+            "url": "https://github.com/example-org/sample-app/issues/333",
+            "status": "in-progress",
+            "type": "feature",
+            "parent": "332",
+            "blockedBy": [],
+            "rank": 0,
+            "body": "## Goal\n\nIt is fast enough that nobody notices it.\n\n## Acceptance checks\n\n- a test covers the happy path\n- a test covers the happy path\n",
+            "fields": { "component": ["web"], "start-date": "2027-01-28", "estimate": 5 },
+            "milestone": "3",
+            "author": "blake-r",
+            "createdAt": "2026-11-28T09:00:00Z",
+            "updatedAt": "2026-12-12T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00333" } }
+        },
+        {
+            "id": "334",
+            "key": "#334",
+            "title": "Read each file format",
+            "url": "https://github.com/example-org/sample-app/issues/334",
+            "status": "in-progress",
+            "type": "task",
+            "parent": "333",
+            "blockedBy": [],
+            "rank": 0,
+            "fields": { "component": ["api"], "priority": "low" },
+            "author": "casey-s",
+            "createdAt": "2026-11-18T09:00:00Z",
+            "updatedAt": "2026-12-01T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00334" } }
+        },
+        {
+            "id": "335",
+            "key": "#335",
+            "title": "Read the CSV export",
+            "url": "https://github.com/example-org/sample-app/issues/335",
+            "status": "in-progress",
+            "type": "task",
+            "parent": "334",
+            "blockedBy": [],
+            "rank": 0,
+            "fields": { "component": ["api"], "priority": "low" },
+            "labels": ["accessibility"],
+            "assignees": ["avery-q"],
+            "milestone": "2",
+            "author": "devon-t",
+            "createdAt": "2026-11-15T09:00:00Z",
+            "updatedAt": "2026-11-20T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00335" } }
+        },
+        {
+            "id": "336",
+            "key": "#336",
+            "title": "Read the JSON export",
+            "url": "https://github.com/example-org/sample-app/issues/336",
+            "status": "todo",
+            "type": "task",
+            "parent": "334",
+            "blockedBy": ["335"],
+            "rank": 1,
+            "fields": {
+                "component": ["web"],
+                "priority": "medium",
+                "start-date": "2026-12-18",
+                "target-date": "2026-12-24"
+            },
+            "milestone": "3",
+            "author": "casey-s",
+            "createdAt": "2026-11-03T09:00:00Z",
+            "updatedAt": "2026-11-21T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00336" } }
+        },
+        {
+            "id": "337",
+            "key": "#337",
+            "title": "Import from a link",
+            "url": "https://github.com/example-org/sample-app/issues/337",
+            "status": "draft",
+            "type": "task",
+            "parent": "332",
+            "blockedBy": ["333"],
+            "rank": 1,
+            "body": "## Goal\n\nIt is fast enough that nobody notices it.\n\n## Acceptance checks\n\n- a test covers the failure it names\n- it is in the help centre\n",
+            "fields": { "component": ["database"], "priority": "medium" },
+            "assignees": ["blake-r"],
+            "milestone": "2",
+            "author": "avery-q",
+            "createdAt": "2026-11-07T09:00:00Z",
+            "updatedAt": "2026-11-21T16:30:00Z",
+            "ext": { "github": { "nodeId": "I_sample00337" } }
         }
     ]
 }

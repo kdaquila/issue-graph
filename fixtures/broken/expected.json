@@ -24,12 +24,12 @@
     "duplicate-id.json": ["$.items[2].id: Duplicate item id \"A\": $.items[0].id has it too."],
     "missing-as-of.json": ["$.source.asOf: Required, but missing."],
     "not-issue-graph.json": [
-        "$.schema: Not an Issue Graph document: `schema` should be issue-graph/input@1.0 or issue-graph/changeset@1.0."
+        "$.schema: Not an Issue Graph document: `schema` should be issue-graph/input@2.0 or issue-graph/changeset@1.0."
     ],
     "not-json.json": ["$: Not JSON:"],
     "option-outside-field.json": ["$.items[0].fields.pri: Item \"A\": field \"Priority\" has no option \"urgent\"."],
     "other-major.json": [
-        "$.schema: This is issue-graph/input@2.0; this version of Issue Graph reads issue-graph/input major version 1 only."
+        "$.schema: This is issue-graph/input@3.0; this version of Issue Graph reads issue-graph/input major version 2 only."
     ],
     "parent-loop.json": ["$.items[0].parent: The parent chain loops: \"A\" → \"C\" → \"B\" → \"A\"."],
     "unknown-key.json": [

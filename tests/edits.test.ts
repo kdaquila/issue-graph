@@ -246,8 +246,8 @@ describe("the verdict that gates export", () => {
         expect(verdict(dangling).errors.length).toBeGreaterThan(0);
     });
 
-    it("blocks depth past the profile's maxDepth", () => {
-        const deep: Input = { ...base, profile: { maxDepth: 4 } };
+    it("blocks depth past the source's maxDepth", () => {
+        const deep: Input = { ...base, source: { ...base.source, limits: { maxDepth: 4 } } };
         // PLAT-14 is at level 2; under PLAT-9 (level 5) it would be at 6.
         const edits = fold(deep, [], { kind: "setParent", item: "PLAT-14", parent: "PLAT-9" }).edits;
         const applied = applyOps(
