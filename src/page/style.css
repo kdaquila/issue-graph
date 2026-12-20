@@ -888,9 +888,6 @@ code {
     overflow: auto;
     padding: 0 14px 14px;
 }
-.ptabs {
-    border-bottom: 1px solid var(--rule);
-}
 .psec-h {
     color: var(--mut);
     margin: 14px 0 4px;
@@ -1026,7 +1023,7 @@ dl.fields dd {
     margin-top: 12px;
 }
 
-/* Editing (#361): pending edits on the graph, the editors, the Changes tab. */
+/* Editing (#361): pending edits on the graph, the editors, the Changes dialog (#52). */
 .chip.change {
     background: transparent;
     color: var(--prog-bg);
@@ -1124,6 +1121,17 @@ ol.ops li > .MuiButton-root {
 }
 .said {
     margin-top: 6px;
+}
+.changes-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.changes-title > span {
+    flex: 1;
+}
+.changes > .edit-row:first-child {
+    margin-top: 0;
 }
 .confirm {
     margin-top: 8px;

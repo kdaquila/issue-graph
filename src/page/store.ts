@@ -267,10 +267,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
             },
             select(id) {
-                set(id === null ? { selected: id, arrow: null } : { selected: id, arrow: null, panelTab: "item" });
+                set({ selected: id, arrow: null });
             },
             selectArrow(arrow) {
-                set(arrow === null ? { arrow } : { arrow, selected: null, panelTab: "item" });
+                set(arrow === null ? { arrow } : { arrow, selected: null });
             },
             followArrow(arrow) {
                 set({ arrow });
@@ -295,7 +295,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     showDone: done,
                     focus: focus(id),
                     panelOpen: true,
-                    panelTab: "item",
+                    // A jump from the Changes dialog (an op's item chip) closes it, to show the item.
+                    changesOpen: false,
                     ...(hidden
                         ? { filters: NO_FILTERS, filterNote: `Filters cleared to show ${label(analysis.model, id)}.` }
                         : {}),

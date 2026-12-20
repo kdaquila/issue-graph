@@ -1,19 +1,17 @@
 // The panel: the selected item's details, or, with nothing selected, the overview (Overview.tsx:
 // Status counts, the longest chain, cycles, checks, each section folding away, #32). It floats at the right on a
 // wide window and docks below the graph under 900px (style.css). Later steps add their own sections
-// to ItemDetails (editing, #361) and to the overview. MUI's Paper, Tabs and buttons (#394).
+// to ItemDetails (editing, #361) and to the overview. MUI's Paper and buttons (#394). No tabs: the
+// pending edits are the Changes dialog's, opened from the bar (#52, EditControls.tsx).
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import type { ExternalLink } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label, waitingOn } from "../core/model.ts";
-import { Changes } from "./Changes.tsx";
 import { ItemChip, StatusChip } from "./chips.tsx";
 import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
 import { fieldValues, names } from "./describe.ts";
@@ -26,21 +24,16 @@ export function Panel() {
     const open = useGraph((s) => s.panelOpen);
     const setOpen = useGraph((s) => s.setPanelOpen);
     const select = useGraph((s) => s.select);
-    const tab = useGraph((s) => s.panelTab);
-    const setTab = useGraph((s) => s.setPanelTab);
-    const count = useGraph((s) => s.edits.length);
     const arrow = useGraph((s) => s.arrow);
     const selectArrow = useGraph((s) => s.selectArrow);
     if (analysis === null) return null;
     const item = selected === null ? undefined : analysis.model.items.get(selected);
     const heading =
-        tab === "changes"
-            ? "Changes"
-            : arrow !== null
-              ? arrowHeading(analysis, arrow)
-              : item === undefined
-                ? "Overview"
-                : `${label(analysis.model, item.id)} ${item.title}`;
+        arrow !== null
+            ? arrowHeading(analysis, arrow)
+            : item === undefined
+              ? "Overview"
+              : `${label(analysis.model, item.id)} ${item.title}`;
     return (
         <Paper
             component="aside"
@@ -53,7 +46,7 @@ export function Panel() {
                 <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
                     {heading}
                 </Typography>
-                {(item !== undefined || arrow !== null) && tab === "item" ? (
+                {item !== undefined || arrow !== null ? (
                     <IconButton
                         size="small"
                         aria-label="Clear the selection"
@@ -74,29 +67,7 @@ export function Panel() {
             </header>
             {open ? (
                 <div className="panel-body" id="panel-body">
-                    <Tabs
-                        value={tab}
-                        onChange={(_, v: "item" | "changes") => setTab(v)}
-                        aria-label="The panel"
-                        className="ptabs"
-                    >
-                        <Tab
-                            value="item"
-                            label={
-                                arrow !== null
-                                    ? arrow.links.length === 1
-                                        ? "Link"
-                                        : "Links"
-                                    : item === undefined
-                                      ? "Overview"
-                                      : label(analysis.model, item.id)
-                            }
-                        />
-                        <Tab value="changes" label={`Changes (${count})`} />
-                    </Tabs>
-                    {tab === "changes" ? (
-                        <Changes />
-                    ) : arrow !== null ? (
+                    {arrow !== null ? (
                         <ArrowDetails analysis={analysis} arrow={arrow} />
                     ) : item === undefined ? (
                         <Overview analysis={analysis} />
