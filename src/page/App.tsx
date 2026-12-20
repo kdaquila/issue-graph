@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 // The page: loads the input (the local server's, or a file picked, dropped or pasted), then shows
-// the header, the toolbar, the graph and the panel; a refused input shows its problems instead.
+// the header, the address row (#36), the toolbar, the graph and the panel; a refused input shows its problems instead.
 // Everything sits in the app's one MUI theme (theme.ts, #394), MUI's styles in `@layer mui` so
 // style.css's plain rules override them without a fight over specificity.
 import Button from "@mui/material/Button";
@@ -14,10 +14,11 @@ import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { planInfo } from "../plan/plan.ts";
+import { AddressRow } from "./AddressBar.tsx";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
 import { EditControls } from "./EditControls.tsx";
@@ -77,8 +78,15 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
     const [dragging, setDragging] = useState(false);
     // The input or a plan, as the address names it (`?plan=<file>`); the plan picker changes it.
     const [source, setSource] = useState<PageSource>(() => sourceFromSearch(globalThis.location?.search ?? ""));
-    // A plan's latest copy that was refused, while the last good one stays on screen.
+    // Why a newer copy (a plan's, or one Refresh read) was refused, while the last good one stays.
     const [liveProblem, setLiveProblem] = useState<string | null>(null);
+    const [refreshing, setRefreshing] = useState(false);
+    const graphStore = useContext(GraphStoreContext);
+    // The source on screen now, so a Refresh answer for one that's been switched away from is dropped.
+    const sourceNow = useRef(source);
+    useEffect(() => {
+        sourceNow.current = source;
+    }, [source]);
 
     // Set once a file is opened, dropped or pasted: the server's answer, if it comes later, is dropped.
     const userLoaded = useRef(false);
@@ -136,7 +144,9 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 setLiveProblem(null);
                 refresh(next.input);
             } else if (next.state === "refused") {
-                setLiveProblem(next.problems.map(formatProblem).join("\n"));
+                setLiveProblem(
+                    `The plan's latest copy was refused, so the last good one stays: ${next.problems.map(formatProblem).join("\n")}`,
+                );
             }
         };
         const tick = (first: boolean) => {
@@ -180,7 +190,46 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
         return () => removeEventListener("keydown", onKey);
     }, [select]);
 
+    // Refresh (#36): reads the source again from the local server, in place, as a plan's live copy
+    // is (`refresh`): what's open, the selection, the filters, the zoom and the pending edits stay.
+    // A copy of another source loads as a new one; a refused copy leaves the one on screen.
+    const reread = async () => {
+        if (graphStore === null) return;
+        setRefreshing(true);
+        try {
+            const got = await fetchSource(fetcher, source);
+            if (userLoaded.current || sourceNow.current !== source) return;
+            if (!("text" in got)) {
+                setLiveProblem(`Refresh: the server answered ${got.status}, so the copy on screen stays.`);
+                return;
+            }
+            const next = readInput(got.text);
+            if (next.state !== "ready") {
+                setLiveProblem(
+                    next.state === "refused"
+                        ? `Refresh: the server's copy was refused, so the one on screen stays: ${next.problems.map(formatProblem).join("\n")}`
+                        : "Refresh: the server has no input now, so the copy on screen stays.",
+                );
+                return;
+            }
+            setLiveProblem(null);
+            const { base, origin } = graphStore.getState();
+            const same =
+                base !== null &&
+                base.source.kind === next.input.source.kind &&
+                (base.source.name ?? "") === (next.input.source.name ?? "");
+            if (same) graphStore.getState().refresh(next.input);
+            else setLoaded(next, origin);
+        } catch (e) {
+            setLiveProblem(`Refresh: couldn't read the server (${String(e)}), so the copy on screen stays.`);
+        } finally {
+            setRefreshing(false);
+        }
+    };
+    const fromServer = useGraph((s) => s.origin.kind === "server" || s.origin.kind === "plan");
+
     const loadText = (text: string, origin: Origin) => {
+        setLiveProblem(null);
         userLoaded.current = true;
         setLoaded(readInput(text), origin);
     };
@@ -208,10 +257,15 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
             <Header now={now} onText={loadText} fetcher={fetcher} source={source} onPick={pick} />
             {liveProblem === null ? null : (
                 <p className="live-problem" role="alert">
-                    ⚠ The plan's latest copy was refused, so the last good one stays: {liveProblem}
+                    ⚠ {liveProblem}
                 </p>
             )}
-            <Body loaded={loaded} engine={engine} />
+            <Body
+                loaded={loaded}
+                engine={engine}
+                onRefresh={fromServer ? () => void reread() : null}
+                refreshing={refreshing}
+            />
         </div>
     );
 }
@@ -398,7 +452,14 @@ function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: 
     );
 }
 
-function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: LayoutEngine }) {
+interface BodyProps {
+    loaded: GraphState["loaded"];
+    engine: LayoutEngine;
+    onRefresh: (() => void) | null;
+    refreshing: boolean;
+}
+
+function Body({ loaded, engine, onRefresh, refreshing }: BodyProps) {
     switch (loaded.state) {
         case "loading":
             return <Message>Loading…</Message>;
@@ -414,6 +475,7 @@ function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: Layout
         case "ready":
             return (
                 <>
+                    <AddressRow onRefresh={onRefresh} refreshing={refreshing} />
                     <Toolbar>
                         <EditControls />
                         <Filters />
