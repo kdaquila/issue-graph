@@ -172,61 +172,108 @@ code {
     white-space: nowrap;
 }
 
-/* The filters (#360): one line each, the first pick a chip and the rest a "+n" chip. */
+/* The filters (#360, #21): one Filters button in the bar, opening a menu of rows. */
 .filters {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 14px 12px;
-    width: 100%;
 }
-.cb {
-    flex: 1 1 200px;
-    max-width: 360px;
+.filters-btn {
+    gap: 6px;
 }
-.cb .MuiAutocomplete-inputRoot {
-    flex-wrap: nowrap;
+.filters-n {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--acc);
+    color: var(--panel);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+}
+.fm {
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    margin-top: 6px;
+}
+.fm-rows {
+    padding: 4px 0;
+}
+.fm-row {
+    gap: 8px;
+}
+.fm-row .fm-name {
+    font-size: 14px;
+}
+.fm-row .fm-set {
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
 }
-.cb .MuiAutocomplete-inputRoot .MuiAutocomplete-input {
-    min-width: 44px;
-}
-.cb .pick {
-    min-width: 0;
-    flex: 0 1 auto;
-}
-.cb .more {
-    flex: none;
+.fm-row.on .fm-set {
+    color: var(--acc);
     font-weight: 700;
 }
-.cb-grp-ul {
-    padding: 0;
+.fm-go {
+    color: var(--mut);
+    font-size: 18px;
 }
-.cb-grp-h {
-    position: sticky;
-    top: -8px;
-    z-index: 1;
+.fm-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding: 8px 12px;
+}
+.fm-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px 0;
+}
+.fm-title {
+    font-size: 15px;
+    font-weight: 700;
+}
+.fm-search {
+    padding: 8px 12px;
+}
+.fm-opts {
+    max-height: min(360px, 55vh);
+    overflow: auto;
+    padding: 0 0 6px;
+}
+.fm-empty {
+    padding: 4px 16px 12px;
+    color: var(--mut);
+    font-size: 14px;
+}
+.fm-grp {
     padding: 6px 12px 2px;
     background: var(--panel);
     color: var(--mut);
     font-size: 12px;
     font-weight: 700;
+    line-height: 1.6;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
-.cb-opt {
+.fm-opt {
     gap: 6px;
+    min-height: 36px;
+    font-size: 14px;
 }
-.cb-opt .cb-mark {
+.fm-opt .fm-mark {
     padding: 2px;
 }
-.cb-opt .nm {
+.fm-opt .nm {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.cb-opt small {
+.fm-opt small {
     color: var(--mut);
     font-size: 12px;
 }
@@ -236,25 +283,15 @@ code {
     height: 10px;
     border-radius: 999px;
 }
-/* A date or number field's range (#375): one line, its name, a from and a to, either open. */
+/* A date or number field's range (#375), in the menu: a from and a to, either open, and Clear. */
 .rng {
     display: flex;
-    flex: 0 1 auto;
-    align-items: center;
-    gap: 4px;
-    max-width: 100%;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 12px 10px;
 }
-.rng-l {
-    flex: none;
-    font-size: 13px;
-    color: var(--mut);
-    margin-right: 2px;
-}
-.rng input[type="number"] {
-    width: 72px;
-}
-.rng-to {
-    color: var(--mut);
+.rng-clear {
+    align-self: flex-end;
 }
 .filter-count {
     font-size: 14px;

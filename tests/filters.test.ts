@@ -7,6 +7,7 @@ import { analyse } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import {
+    activeCount,
     asksForClosed,
     counts,
     cssColor,
@@ -18,7 +19,9 @@ import {
     NO_FILTERS,
     NO_VALUE,
     parents,
+    pickSummary,
     rangeFilters,
+    rangeSummary,
     sanitize,
     validEnd,
     type Range,
@@ -335,5 +338,33 @@ describe("colours", () => {
         expect(cssColor("BLUE")).toBe("#0969da");
         expect(cssColor("plaid")).toBeUndefined();
         expect(cssColor(undefined)).toBeUndefined();
+    });
+});
+
+describe("the Filters button and its menu's rows (#21)", () => {
+    it("count each filter that's set once: Under, a facet with picks, a range with an end", () => {
+        expect(activeCount(NO_FILTERS)).toBe(0);
+        expect(
+            activeCount({
+                under: "PLAT-1",
+                picks: { status: ["10000", "10001"], labels: [], milestone: [NO_VALUE] },
+                ranges: { "field:a": { from: "2", to: null }, "field:b": { from: null, to: null } },
+            }),
+        ).toBe(4);
+    });
+
+    it("say a filter's picks in short", () => {
+        expect(pickSummary([])).toBe("Any");
+        expect(pickSummary([], "Anywhere")).toBe("Anywhere");
+        expect(pickSummary(["To Do"])).toBe("To Do");
+        expect(pickSummary(["To Do", "In Progress"])).toBe("To Do, In Progress");
+        expect(pickSummary(["a", "b", "c"])).toBe("3 selected");
+    });
+
+    it("say a range in short, either end open", () => {
+        expect(rangeSummary({ from: null, to: null })).toBe("Any");
+        expect(rangeSummary({ from: "2", to: null })).toBe("From 2");
+        expect(rangeSummary({ from: null, to: "2026-12-31" })).toBe("To 2026-12-31");
+        expect(rangeSummary({ from: "1", to: "5" })).toBe("1 – 5");
     });
 });

@@ -208,6 +208,30 @@ export function active(filters: Filters): boolean {
     );
 }
 
+/** How many filters are set (#21): Under, each facet with a pick, each range with an end. */
+export function activeCount(filters: Filters): number {
+    return (
+        (filters.under === null ? 0 : 1) +
+        Object.values(filters.picks).filter((p) => p.length > 0).length +
+        Object.values(filters.ranges).filter(setRange).length
+    );
+}
+
+/** A filter's picks in short, for its row in the menu (#21): "Any", "A", "A, B" or "3 selected". */
+export function pickSummary(names: readonly string[], none = "Any"): string {
+    if (names.length === 0) return none;
+    if (names.length <= 2) return names.join(", ");
+    return `${names.length} selected`;
+}
+
+/** A range in short, for its row in the menu (#21): "Any", "From 2", "To 5" or "2 – 5". */
+export function rangeSummary(r: Range): string {
+    if (r.from !== null && r.to !== null) return `${r.from} – ${r.to}`;
+    if (r.from !== null) return `From ${r.from}`;
+    if (r.to !== null) return `To ${r.to}`;
+    return "Any";
+}
+
 /** The item and everything under it. */
 export function subtree(model: Model, id: string): Set<string> {
     const out = new Set<string>();
