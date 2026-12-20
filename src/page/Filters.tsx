@@ -340,7 +340,7 @@ export function ChoiceList({ choice, onBack, onPick }: ChoiceListProps) {
     for (const o of shown) {
         if (o.group !== undefined && o.group !== "" && o.group !== group) {
             items.push(
-                <ListSubheader key={`g:${o.group}`} className="fm-grp" role="presentation">
+                <ListSubheader key={`g:${o.group}`} className="fm-grp" role="presentation" disableSticky>
                     {o.group}
                 </ListSubheader>,
             );
