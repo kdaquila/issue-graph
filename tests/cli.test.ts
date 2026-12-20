@@ -12,7 +12,7 @@ describe("issue-graph validate", () => {
     it("summarises a valid changeset", () => {
         const { out, code } = run(["validate", here("fixtures/changesets/example.json")]);
         expect(code).toBe(0);
-        expect(out).toMatch(/valid changeset@1\.0, against 2026-12-01T12:00:00Z: 7 ops\.$/);
+        expect(out).toMatch(/valid changeset@2\.0, against 2026-12-01T12:00:00Z: 5 ops\.$/);
     });
 
     it("says when a file can't be read", () => {

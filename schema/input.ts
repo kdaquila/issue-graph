@@ -38,7 +38,6 @@ export const Profile = Strict(
                 description: "The id of the single-select field whose option order sorts lists.",
             }),
         ),
-        newItemBody: Type.Optional(Type.String({ description: "The body a new item starts from." })),
     },
     "This project's optional conventions.",
 );

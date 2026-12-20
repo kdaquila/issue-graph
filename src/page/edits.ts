@@ -1,7 +1,7 @@
 // The edit layer: what the user changes, kept as the net ops of a changeset over the snapshot, and
 // the changeset they export as. Pure: no DOM, no React (.claude/rules/page.md; #354, section 10).
-// Each change folds into the list: setting a title twice is one op, setting it back is none, adding
-// a link then removing it is nothing, and taking back a create takes every op that names it too.
+// Each change folds into the list: setting a title twice is one op, setting it back is none, and
+// adding a link then removing it is nothing. The app makes no new items (#9).
 import { CHANGESET_MAJOR, CHANGESET_MINOR, type Changeset, type Op } from "../../schema/changeset.ts";
 import type { Input, Item } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
@@ -19,19 +19,11 @@ export interface Edit {
 
 /** A change the user makes, before it's folded into the ops. */
 export type Change =
-    | { readonly kind: "create"; readonly title: string; readonly body: string }
     | { readonly kind: "setTitle"; readonly item: string; readonly title: string }
     | { readonly kind: "setBody"; readonly item: string; readonly body: string }
     | { readonly kind: "setParent"; readonly item: string; readonly parent: string | null }
     | { readonly kind: "addBlocker"; readonly item: string; readonly blocker: string }
     | { readonly kind: "removeBlocker"; readonly item: string; readonly blocker: string };
-
-const NEW_REF = /^new:([1-9][0-9]*)$/;
-
-/** Whether an id is a new item's `new:n` ref. */
-export function isNew(id: string): boolean {
-    return NEW_REF.test(id);
-}
 
 const byId = new WeakMap<Input, ReadonlyMap<string, Item>>();
 
@@ -45,41 +37,11 @@ function snapshotItems(input: Input): ReadonlyMap<string, Item> {
     return map;
 }
 
-/** The next free `new:n`, one past the highest created so far. */
-export function nextRef(edits: readonly Edit[]): string {
-    let n = 0;
-    for (const { op } of edits) {
-        const m = op.op === "create" ? NEW_REF.exec(op.ref) : null;
-        if (m !== null) n = Math.max(n, Number(m[1]));
-    }
-    return `new:${n + 1}`;
-}
-
-/** Whether an op names the item (as its item, its new parent or its blocker), or creates it. */
-export function names(op: Op, id: string): boolean {
-    switch (op.op) {
-        case "create":
-            return op.ref === id;
-        case "setParent":
-            return op.item === id || op.parent === id;
-        case "addBlocker":
-        case "removeBlocker":
-            return op.item === id || op.blocker === id;
-        default:
-            return op.item === id;
-    }
-}
-
 /**
- * The edits with one change folded in, and the ref a create made. `asOf` is the snapshot's: a new
- * op records it; a replaced op keeps the base, `updatedAt` and `asOf` it was first made against.
+ * The edits with one change folded in. `asOf` is the snapshot's: a new op records it; a replaced op
+ * keeps the base, `updatedAt` and `asOf` it was first made against.
  */
-export function fold(
-    base: Input,
-    edits: readonly Edit[],
-    change: Change,
-    asOf: string = base.source.asOf,
-): { edits: Edit[]; ref?: string } {
+export function fold(base: Input, edits: readonly Edit[], change: Change, asOf: string = base.source.asOf): Edit[] {
     const was = snapshotItems(base);
     const list = [...edits];
     const find = (test: (op: Op) => boolean) => list.findIndex((e) => test(e.op));
@@ -94,25 +56,10 @@ export function fold(
     const updatedAt = (id: string) => was.get(id)?.updatedAt ?? null;
 
     switch (change.kind) {
-        case "create": {
-            const ref = nextRef(list);
-            list.push({ op: { op: "create", ref, title: change.title, body: change.body }, asOf });
-            return { edits: list, ref };
-        }
         case "setTitle":
         case "setBody": {
-            const created = find((op) => op.op === "create" && op.ref === change.item);
-            const createOp = list[created]?.op;
-            if (createOp?.op === "create") {
-                const next =
-                    change.kind === "setTitle"
-                        ? { ...createOp, title: change.title }
-                        : { ...createOp, body: change.body };
-                put(created, next);
-                return { edits: list };
-            }
             const item = was.get(change.item);
-            if (item === undefined) return { edits: list };
+            if (item === undefined) return list;
             const at = find((op) => op.op === change.kind && op.item === change.item);
             const old = list[at]?.op;
             if (change.kind === "setTitle") {
@@ -142,7 +89,7 @@ export function fold(
                     });
                 }
             }
-            return { edits: list };
+            return list;
         }
         case "setParent": {
             const at = find((op) => op.op === "setParent" && op.item === change.item);
@@ -158,7 +105,7 @@ export function fold(
                     updatedAt: old?.op === "setParent" ? old.updatedAt : updatedAt(change.item),
                 });
             }
-            return { edits: list };
+            return list;
         }
         case "addBlocker":
         case "removeBlocker": {
@@ -167,12 +114,12 @@ export function fold(
             const undo = find((op) => op.op === other && op.item === item && op.blocker === blocker);
             if (undo >= 0) {
                 drop(undo); // adding back a removed link, or removing an added one: no change
-                return { edits: list };
+                return list;
             }
             const there = was.get(item)?.blockedBy.includes(blocker) ?? false;
-            if (change.kind === "addBlocker" ? there : !there) return { edits: list };
+            if (change.kind === "addBlocker" ? there : !there) return list;
             if (find((op) => op.op === change.kind && op.item === item && op.blocker === blocker) >= 0) {
-                return { edits: list };
+                return list;
             }
             const blockedBy = [...(was.get(item)?.blockedBy ?? [])];
             if (change.kind === "addBlocker") {
@@ -186,29 +133,19 @@ export function fold(
                     asOf,
                 });
             }
-            return { edits: list };
+            return list;
         }
     }
 }
 
-/** The edits without the one at `index`; taking back a create takes every op naming its ref too. */
+/** The edits without the one at `index`. */
 export function withdraw(edits: readonly Edit[], index: number): Edit[] {
-    const gone = edits[index];
-    if (gone === undefined) return [...edits];
-    if (gone.op.op !== "create") return edits.filter((_, i) => i !== index);
-    const ref = gone.op.ref;
-    return edits.filter((e) => !names(e.op, ref));
+    return edits.filter((_, i) => i !== index);
 }
 
-/** The edits without those in `cleared`, and without any op left naming a `new:n` that's no longer created. */
+/** The edits without those in `cleared`. */
 export function clearEdits(edits: readonly Edit[], cleared: (e: Edit) => boolean): Edit[] {
-    const kept = edits.filter((e) => !cleared(e));
-    const created = new Set(kept.flatMap((e) => (e.op.op === "create" ? [e.op.ref] : [])));
-    const orphan = (op: Op) =>
-        [op.op === "create" ? null : op.item, op.op === "setParent" ? op.parent : null]
-            .concat(op.op === "addBlocker" || op.op === "removeBlocker" ? [op.blocker] : [])
-            .some((id) => id !== null && isNew(id) && !created.has(id));
-    return kept.filter((e) => !orphan(e.op));
+    return edits.filter((e) => !cleared(e));
 }
 
 /** An op's identity for "was this exported": its JSON, which says everything it does. */
@@ -263,13 +200,13 @@ export function judge(
     const errors: Problem[] = [...applied.problems];
     const warnings: Problem[] = [...applied.stale];
     edits.forEach(({ op, asOf }, i) => {
-        if ((op.op === "create" || op.op === "setTitle") && op.title.trim() === "") {
-            errors.push({ path: jsonPath(["ops", i, "title"]), message: `${opItem(op)}'s title is empty.` });
+        if (op.op === "setTitle" && op.title.trim() === "") {
+            errors.push({ path: jsonPath(["ops", i, "title"]), message: `${op.item}'s title is empty.` });
         }
         if (asOf !== base.source.asOf && Date.parse(asOf) < Date.parse(base.source.asOf)) {
             warnings.push({
                 path: jsonPath(["ops", i]),
-                message: `Made on an older snapshot (${asOf}): check ${opItem(op)} still wants it.`,
+                message: `Made on an older snapshot (${asOf}): check ${op.item} still wants it.`,
             });
         }
     });
@@ -287,15 +224,9 @@ export function judge(
     return { errors, warnings };
 }
 
-function opItem(op: Op): string {
-    return op.op === "create" ? op.ref : op.item;
-}
-
 /** An op in words, for the Changes list. */
 export function describeOp(op: Op, name: (id: string) => string): string {
     switch (op.op) {
-        case "create":
-            return `New item ${op.ref}: “${op.title}”`;
         case "setTitle":
             return `${name(op.item)}: title “${op.base.title}” → “${op.title}”`;
         case "setBody":
@@ -315,27 +246,23 @@ export function describeOp(op: Op, name: (id: string) => string): string {
 
 /** What the edits change, for the graph: each touched item's mark, and the links added and removed. */
 export interface Marks {
-    /** "new" for a created item, "edited" for one whose title, body, parent or blockers changed. */
-    readonly items: ReadonlyMap<string, "new" | "edited">;
+    /** The items whose title, body, parent or blockers an edit changes. */
+    readonly items: ReadonlySet<string>;
     /** Added links, as `blocker>item`. */
     readonly added: ReadonlySet<string>;
     /** Removed links. */
     readonly removed: readonly { readonly blocker: string; readonly item: string }[];
 }
 
-export const NO_MARKS: Marks = { items: new Map(), added: new Set(), removed: [] };
+export const NO_MARKS: Marks = { items: new Set(), added: new Set(), removed: [] };
 
 export function changeMarks(edits: readonly Edit[]): Marks {
     if (edits.length === 0) return NO_MARKS;
-    const items = new Map<string, "new" | "edited">();
+    const items = new Set<string>();
     const added = new Set<string>();
     const removed: { blocker: string; item: string }[] = [];
     for (const { op } of edits) {
-        if (op.op === "create") {
-            items.set(op.ref, "new");
-            continue;
-        }
-        if (!items.has(op.item)) items.set(op.item, "edited");
+        items.add(op.item);
         if (op.op === "addBlocker") added.add(`${op.blocker}>${op.item}`);
         if (op.op === "removeBlocker") removed.push({ blocker: op.blocker, item: op.item });
     }

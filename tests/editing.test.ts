@@ -158,34 +158,14 @@ describe("the editors", () => {
         await waitFor(() => expect(card("PLAT-14").parentElement?.closest("[data-item]")).toBeNull());
     });
 
-    it("creates a new item under the selection, as one step to undo", async () => {
-        const store = await open("PLAT-12");
-        fireEvent.click(screen.getByRole("button", { name: "New item…" }));
-        const dialog = screen.getByRole("dialog", { name: "New item" });
-        expect(within(dialog).getByRole("button", { name: "Create" }).hasAttribute("disabled")).toBe(true);
-        fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Card details" } });
-        fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
-        await waitFor(() => card("new:1"));
-        expect(within(card("new:1")).getByText("New")).toBeTruthy();
-        expect(store.getState().selected).toBe("new:1");
-        expect(store.getState().ops).toEqual([
-            { op: "create", ref: "new:1", title: "Card details", body: "" },
-            { op: "setParent", item: "new:1", parent: "PLAT-12", base: { parent: null }, updatedAt: null },
-        ]);
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
-        expect(store.getState().ops).toEqual([]);
-        expect(store.getState().selected).toBeNull();
-    });
-
-    it("starts a new item's body from the profile's", async () => {
-        const doc = JSON.parse(other) as Record<string, unknown>;
-        doc["profile"] = { newItemBody: "## Goal\n" };
-        const store = await open(undefined, JSON.stringify(doc));
-        fireEvent.click(screen.getByRole("button", { name: "New item…" }));
-        const dialog = screen.getByRole("dialog", { name: "New item" });
-        fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Top" } });
-        fireEvent.submit(within(dialog).getByRole("textbox", { name: "Title" }));
-        expect(store.getState().ops).toEqual([{ op: "create", ref: "new:1", title: "Top", body: "## Goal\n" }]);
+    it("has no New item… control: the app makes no new items", async () => {
+        await open("PLAT-12");
+        expect(screen.queryByRole("button", { name: /New item/ })).toBeNull();
+        expect(
+            within(screen.getByRole("group", { name: "Edits" }))
+                .getAllByRole("button")
+                .map((b) => b.textContent),
+        ).toEqual(["Undo", "Redo", "Changes (0)"]);
     });
 });
 
@@ -248,17 +228,19 @@ describe("undo, redo and the Changes tab", () => {
         const store = await open();
         act(() => {
             const s = store.getState();
-            const ref = s.createItem("Card details", "", "PLAT-12");
-            s.edit({ kind: "addBlocker", item: "PLAT-13", blocker: ref ?? "" });
             s.edit({ kind: "setTitle", item: "PLAT-3", title: "Account settings page" });
+            s.edit({ kind: "setParent", item: "PLAT-11", parent: "PLAT-12" });
+            s.edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(4\)/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(3\)/ }));
         fireEvent.click(within(panel()).getByRole("button", { name: "Copy changeset" }));
-        await within(panel()).findByText(/Copied 4 ops/);
-        const doc = JSON.parse(copied) as unknown;
+        await within(panel()).findByText(/Copied 3 ops/);
+        const doc = JSON.parse(copied) as { schema: string; ops: { op: string }[] };
         expect(Value.Check(schema, doc)).toBe(true);
         expect(validateChangeset(doc).ok).toBe(true);
-        expect(within(panel()).getAllByText("exported")).toHaveLength(4);
+        expect(doc.schema).toBe("issue-graph/changeset@2.0");
+        expect(doc.ops.map((o) => o.op)).toEqual(["setTitle", "setParent", "addBlocker"]);
+        expect(within(panel()).getAllByText("exported")).toHaveLength(3);
 
         // An edit made after the export stays when the exported ones are cleared.
         act(() => {
@@ -321,6 +303,39 @@ describe("pending edits across a reload", () => {
         localStorage.setItem(key, JSON.stringify({ edits: [bad, good, { op: null, asOf: "x" }], exported: null }));
         const again = await open();
         expect(again.getState().ops).toEqual([good.op]);
+    });
+
+    it("drops a stored create from before #9, with the ops naming its new:n", async () => {
+        const store = await open();
+        const key = editsKey(store.getState().base!);
+        cleanup();
+        const asOf = "2026-12-01T12:00:00Z";
+        const kept = {
+            op: {
+                op: "setTitle",
+                item: "PLAT-3",
+                title: "Settings",
+                base: { title: "Account settings" },
+                updatedAt: null,
+            },
+            asOf,
+        };
+        const old = [
+            { op: { op: "create", ref: "new:1", title: "Card details", body: "" }, asOf },
+            {
+                op: { op: "setParent", item: "new:1", parent: "PLAT-12", base: { parent: null }, updatedAt: null },
+                asOf,
+            },
+            {
+                op: { op: "addBlocker", item: "PLAT-13", blocker: "new:1", base: { blockedBy: [] }, updatedAt: null },
+                asOf,
+            },
+            kept,
+        ];
+        localStorage.setItem(key, JSON.stringify({ edits: old, exported: null }));
+        const again = await open();
+        expect(again.getState().ops).toEqual([kept.op]);
+        expect(again.getState().verdict.errors).toEqual([]);
     });
 });
 

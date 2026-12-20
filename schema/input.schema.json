@@ -74,10 +74,6 @@
           "type": "string",
           "minLength": 1,
           "description": "The id of the single-select field whose option order sorts lists."
-        },
-        "newItemBody": {
-          "type": "string",
-          "description": "The body a new item starts from."
         }
       },
       "additionalProperties": false,

@@ -1,5 +1,5 @@
 {
-    "schema": "issue-graph/changeset@1.0",
+    "schema": "issue-graph/changeset@2.0",
     "id": "c1",
     "source": {},
     "base": {

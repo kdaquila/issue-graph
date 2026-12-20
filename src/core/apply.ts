@@ -21,8 +21,7 @@ export interface Applied {
 const memo = new WeakMap<Input, WeakMap<readonly Op[], Applied>>();
 
 /**
- * The input with the ops applied in order. A new item (`create`) takes its ref as its id, the first
- * open status in `meta.statuses` and no parent or links (its own ops add those). An op that can't
+ * The input with the ops applied in order; every op names items the snapshot has. An op that can't
  * be applied (an unknown item, a parent that would make a loop, a reserved op) is skipped and
  * listed in `problems`; one applied over a changed value is listed in `stale`. Adding a link that's
  * there, or removing one that isn't, changes nothing.
@@ -51,7 +50,6 @@ function apply(input: Input, ops: readonly Op[]): Applied {
     const snapshot: ReadonlyMap<string, Item> = new Map(items); // a base is the snapshot's value
     const problems: Problem[] = [];
     const stale: Problem[] = [];
-    const newStatus = input.meta.statuses.find((s) => s.category === "open")?.id ?? input.meta.statuses[0]?.id;
 
     ops.forEach((op, i) => {
         const at = (key?: string) => jsonPath(key === undefined ? ["ops", i] : ["ops", i, key]);
@@ -60,28 +58,11 @@ function apply(input: Input, ops: readonly Op[]): Applied {
             skip("op", `${op.op} is reserved for a later version, so it isn't applied.`);
             return;
         }
-        if (op.op === "create") {
-            if (items.has(op.ref)) {
-                skip("ref", `${op.ref} is already an item, so it isn't created again.`);
-                return;
-            }
-            if (newStatus === undefined) return;
-            items.set(op.ref, {
-                id: op.ref,
-                key: op.ref,
-                title: op.title,
-                body: op.body,
-                status: newStatus,
-                parent: null,
-                blockedBy: [],
-            });
-            return;
-        }
         if (op.op === "setStatus" || op.op === "setField") return;
         const item = items.get(op.item);
         const was = snapshot.get(op.item);
         if (item === undefined) {
-            skip("item", `${JSON.stringify(op.item)} isn't an item in the snapshot or created before this op.`);
+            skip("item", `${JSON.stringify(op.item)} isn't an item in the snapshot.`);
             return;
         }
         switch (op.op) {

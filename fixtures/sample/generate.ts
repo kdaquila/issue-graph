@@ -523,7 +523,6 @@ function generate(seed = 7): Input {
         profile: {
             maxDepth: 3,
             sortField: "priority",
-            newItemBody: "## Goal\n\n## Approach\n\n## Acceptance checks\n\n## Open questions\n\n## Out of scope\n\n",
         },
         meta: {
             statuses: STATUSES.map((s) => ({ ...s })),

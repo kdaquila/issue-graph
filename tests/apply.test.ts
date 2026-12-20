@@ -16,9 +16,8 @@ describe("applyOps", () => {
         const input = base();
         const before = JSON.stringify(input);
         const ops: Op[] = [
-            { op: "create", ref: "new:1", title: "New", body: "" },
-            { op: "setParent", item: "new:1", parent: "1", base: { parent: null }, updatedAt: null },
-            { op: "addBlocker", item: "new:1", blocker: "2", base: { blockedBy: [] }, updatedAt: null },
+            { op: "setParent", item: "3", parent: "1", base: { parent: null }, updatedAt: null },
+            { op: "addBlocker", item: "3", blocker: "2", base: { blockedBy: [] }, updatedAt: null },
             { op: "setTitle", item: "3", title: "Three", base: { title: "Item 3" }, updatedAt: null },
             { op: "setBody", item: "3", body: "Body", base: { body: null }, updatedAt: null },
             { op: "removeBlocker", item: "2", blocker: "3", base: { blockedBy: ["3"] }, updatedAt: null },
@@ -31,11 +30,10 @@ describe("applyOps", () => {
         expect(out.input.items.map((i) => [i.id, i.title, i.parent, i.blockedBy, i.status])).toEqual([
             ["1", "Item 1", null, [], "todo"],
             ["2", "Item 2", "1", [], "todo"],
-            ["3", "Three", null, [], "todo"],
-            ["new:1", "New", "1", ["2"], "draft"], // the first open status
+            ["3", "Three", "1", ["2"], "todo"],
         ]);
         expect(out.input.items[2]?.body).toBe("Body");
-        expect(analyse(out.input).states.get("new:1")).toBe("notReady");
+        expect(analyse(out.input).states.get("3")).toBe("waiting");
     });
 
     it("skips what can't be applied, with why", () => {
@@ -44,8 +42,6 @@ describe("applyOps", () => {
             { op: "setParent", item: "1", parent: "2", base: { parent: null }, updatedAt: null },
             { op: "addBlocker", item: "1", blocker: "1", base: { blockedBy: [] }, updatedAt: null },
             { op: "addBlocker", item: "1", blocker: "new:4", base: { blockedBy: [] }, updatedAt: null },
-            { op: "create", ref: "new:1", title: "a", body: "" },
-            { op: "create", ref: "new:1", title: "b", body: "" },
             { op: "setStatus", item: "1", status: "done", base: { status: "todo" }, updatedAt: null },
         ];
         const out = applyOps(base(), ops);
@@ -54,11 +50,10 @@ describe("applyOps", () => {
             "$.ops[1].parent",
             "$.ops[2].blocker",
             "$.ops[3].blocker",
-            "$.ops[5].ref",
-            "$.ops[6].op",
+            "$.ops[4].op",
         ]);
         expect(out.problems[1]?.message).toBe("2 is 1 or under it: the parent chain would loop.");
-        expect(out.input.items.map((i) => i.id)).toEqual(["1", "2", "3", "new:1"]);
+        expect(out.input.items.map((i) => i.id)).toEqual(["1", "2", "3"]);
     });
 
     it("applies an op over a changed value, and says so", () => {
@@ -75,7 +70,7 @@ describe("applyOps", () => {
 
     it("memoises on the input and the ops", () => {
         const input = base();
-        const ops: Op[] = [{ op: "create", ref: "new:1", title: "a", body: "" }];
+        const ops: Op[] = [{ op: "setTitle", item: "1", title: "a", base: { title: "Item 1" }, updatedAt: null }];
         expect(applyOps(input, ops)).toBe(applyOps(input, ops));
         expect(applyOps(input, [...ops])).not.toBe(applyOps(input, ops));
         expect(applyOps(input, []).input).toBe(input);
