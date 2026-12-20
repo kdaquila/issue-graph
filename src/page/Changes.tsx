@@ -1,4 +1,4 @@
-// The Changes tab (#361): the pending ops, each with its own undo; the errors that block export and
+// The Changes dialog (#361, a panel tab until #52): the pending ops, each with its own undo; the errors that block export and
 // the warnings that don't; Copy and Download of the changeset; and, once exported, Clear exported
 // edits and Discard all. The app never sorts out what landed: the agent the changeset goes to
 // reports that in conversation (the owner, #354's answer 13). The controls are MUI's (#394).
@@ -6,8 +6,12 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
+import Dialog from "@mui/material/Dialog";
+import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
+import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Problem } from "../core/problems.ts";
 import { label } from "../core/model.ts";
 import { ItemChip } from "./chips.tsx";
@@ -27,6 +31,54 @@ function newId(): string {
 function fileName(name: string | undefined, at: string): string {
     const safe = (name ?? "changes").replace(/[^A-Za-z0-9._-]+/g, "-");
     return `changeset-${safe}-${at.slice(0, 19).replace(/[:T]/g, "")}.json`;
+}
+
+/**
+ * The Changes dialog (#52), opened by the bar's Changes (n) and rendered only while open, as Paste…
+ * is: the list below, under "Changes (n)". Its ×, Escape or a click outside close it. Opening and
+ * closing it change neither the selection nor the view.
+ */
+export function ChangesDialog() {
+    const open = useGraph((s) => s.changesOpen);
+    const setOpen = useGraph((s) => s.setChangesOpen);
+    const count = useGraph((s) => s.edits.length);
+    // The dialog takes Escape wherever the focus is, and it goes no further: not to the selection.
+    // Taken on the window before anything else (capture), not by MUI's onKeyDown on the dialog: a
+    // button the list drops (Undo this on the last op, Discard, Clear exported edits) leaves the
+    // focus on the body, outside the dialog, where MUI never sees the key and the page's Escape would
+    // clear the selection (found by hand).
+    useEffect(() => {
+        if (!open) return;
+        // Delete and Backspace stop here too, or a selected arrow's link (#31) would go behind the
+        // dialog: it holds no text field to type them in (found by /code-review).
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Delete" || e.key === "Backspace") {
+                e.stopImmediatePropagation();
+                return;
+            }
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            setOpen(false);
+        };
+        addEventListener("keydown", onKey, { capture: true });
+        return () => removeEventListener("keydown", onKey, { capture: true });
+    }, [open, setOpen]);
+    if (!open) return null;
+    const close = () => setOpen(false);
+    return (
+        <Dialog open fullWidth maxWidth="md" scroll="paper" aria-labelledby="changes-title" onClose={close}>
+            <DialogTitle id="changes-title" className="changes-title">
+                <span>Changes ({count})</span>
+                <IconButton size="small" aria-label="Close" onClick={close}>
+                    ×
+                </IconButton>
+            </DialogTitle>
+            <DialogContent dividers>
+                <Changes />
+            </DialogContent>
+        </Dialog>
+    );
 }
 
 export function Changes({ now = () => new Date() }: { now?: () => Date }) {

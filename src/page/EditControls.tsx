@@ -1,9 +1,11 @@
-// The edit controls in the toolbar's slot (#361): Undo, Redo and Changes (n), and the keyboard's
+// The edit controls in the toolbar's slot (#361): Undo, Redo and Changes (n), which opens the
+// Changes dialog (#52, Changes.tsx), and the keyboard's
 // undo and redo (Ctrl or ⌘ with Z, Shift+Z or Y) outside text fields. MUI's (#394). No New item…:
 // the app makes no new items (#9).
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import { useEffect } from "react";
+import { ChangesDialog } from "./Changes.tsx";
 import { useGraph } from "./store.ts";
 
 /** Whether a key goes to a text field, which keeps it. */
@@ -21,7 +23,7 @@ export function EditControls() {
     const canRedo = useGraph((s) => s.future.length > 0);
     const count = useGraph((s) => s.edits.length);
     const errors = useGraph((s) => s.verdict.errors.length);
-    const setPanelTab = useGraph((s) => s.setPanelTab);
+    const setChangesOpen = useGraph((s) => s.setChangesOpen);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -50,11 +52,13 @@ export function EditControls() {
             <Button
                 className="changes-btn"
                 color={errors > 0 ? "error" : count > 0 ? "secondary" : "inherit"}
-                onClick={() => setPanelTab("changes")}
+                onClick={() => setChangesOpen(true)}
+                aria-haspopup="dialog"
                 title={errors > 0 ? `${errors} error${errors === 1 ? "" : "s"} block export` : undefined}
             >
                 Changes ({count}){errors > 0 ? " ⚠" : ""}
             </Button>
+            <ChangesDialog />
         </Box>
     );
 }
