@@ -30,7 +30,7 @@ code {
     font-size: 13px;
 }
 
-/* The status categories (style the chips, the bars, the item chips and the minimap): a status is a
+/* The status categories (style the chips, the bars, and the item chips): a status is a
    plain label, coloured only by whether it's open, active or closed (#8). */
 .c-open {
     --sb: var(--open-bg);
@@ -79,6 +79,17 @@ code {
     align-items: baseline;
     gap: 4px 16px;
     padding: 10px max(2vw, 16px) 8px;
+}
+/* The mark (#81) beside the title: the pair keeps the title's baseline for the header's row, the
+   mark centred on the title's line. */
+.brand {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.brand .logo {
+    align-self: center;
+    display: block;
 }
 .source {
     margin: 0;
@@ -632,7 +643,6 @@ code {
 }
 .graph .react-flow {
     --xy-background-color: var(--bg);
-    --xy-minimap-background-color: var(--panel);
     --xy-controls-button-background-color: var(--panel);
     --xy-controls-button-color: var(--ink);
     --xy-controls-button-border-color: var(--rule);
@@ -1047,14 +1057,6 @@ code {
     border-color: var(--acc);
     color: var(--acc);
 }
-.react-flow__minimap .mini {
-    fill: var(--sb);
-}
-.react-flow__minimap .mini-box {
-    fill: none;
-    stroke: var(--mut);
-    stroke-width: 4;
-}
 
 /* The panel under 900px (#73: never floating), below the graph while something is selected. */
 .panel {
@@ -1145,13 +1147,31 @@ code {
     flex: 1;
     font-weight: 600;
 }
+/* An item's title bar: "Details", then its link at the source beside it (#82). */
+.panel-hd h2:has(+ .source-link) {
+    flex: 0 0 auto;
+}
+.panel-hd .source-link {
+    flex: 1;
+    min-width: 0;
+    margin-left: 10px;
+    font-size: 14px;
+}
 .panel-body {
     overflow: auto;
     padding: 0 14px 14px;
 }
+/* A part's heading (#82): its name and count, an action such as Edit at its right end. */
 .psec-h {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 30px;
     color: var(--mut);
     margin: 14px 0 4px;
+}
+.psec-h > .MuiButton-root {
+    margin-left: auto;
 }
 .psec .n {
     font-variant-numeric: tabular-nums;
@@ -1192,27 +1212,6 @@ code {
 .ichip-title {
     font-weight: 400;
 }
-.state-line,
-.under {
-    margin: 10px 0 4px;
-    font-size: 14px;
-}
-dl.fields {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 2px 12px;
-    margin: 8px 0 0;
-    font-size: 14px;
-}
-dl.fields > div {
-    display: contents;
-}
-dl.fields dt {
-    color: var(--mut);
-}
-dl.fields dd {
-    margin: 0;
-}
 .check .lvl {
     font-weight: 700;
     text-transform: capitalize;
@@ -1222,10 +1221,6 @@ dl.fields dd {
 }
 .check.warning .lvl {
     color: var(--mui-palette-warning-main);
-}
-/* The item's link, first in its details (#57), just under the panel's header. */
-.source-link {
-    margin-top: 10px;
 }
 
 /* Editing (#361): pending edits on the graph, the editors, the Changes dialog (#52). */
@@ -1255,25 +1250,21 @@ dl.fields dd {
     border-color: var(--prog-bg);
     color: var(--prog-bg);
 }
-.title-line {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin: 10px 0 0;
-}
-.title-line .title-text {
-    flex: 1;
+.title-sec .title-text {
     margin: 0;
     font-weight: 600;
 }
-.title-line.editing {
-    flex-direction: column;
-    align-items: stretch;
+.psec .value {
+    margin: 0;
+    font-size: 14px;
 }
 .picker {
     margin-top: 6px;
 }
-.edit-row,
+/* A part's select (#82): status, type, a select field. The menu's status chips as on the cards. */
+.choice .MuiSelect-select .chip {
+    vertical-align: middle;
+}
 .actions {
     display: flex;
     flex-wrap: wrap;
@@ -1287,6 +1278,7 @@ dl.fields dd {
     display: flex;
     gap: 4px;
     align-items: center;
+    justify-content: space-between;
 }
 .chips li.removable .ichip {
     min-width: 0;
@@ -1394,9 +1386,6 @@ ol.ops .op-undo {
     }
     .main {
         flex-direction: column;
-    }
-    .react-flow__minimap {
-        display: none;
     }
 }
 /* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */

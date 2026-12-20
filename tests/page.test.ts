@@ -48,7 +48,7 @@ beforeAll(() => {
     globalThis.DOMMatrixReadOnly ??= class {
         m22 = 1;
     } as unknown as typeof DOMMatrixReadOnly;
-    // jsdom lays nothing out; give the graph's pane a size, so the minimap has one to scale by.
+    // jsdom lays nothing out; give the graph's pane a size, so React Flow has one to lay the view out in.
     for (const [name, value] of [
         ["offsetWidth", 1200],
         ["offsetHeight", 800],
@@ -191,6 +191,9 @@ describe("the graph", () => {
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull();
+        // No minimap (#78); the zoom controls stay.
+        expect(document.querySelector(".react-flow__minimap")).toBeNull();
+        expect(document.querySelector(".react-flow__controls-zoomin")).not.toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => card("PLAT-2"));
@@ -255,7 +258,7 @@ describe("the graph", () => {
 
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         expect(
-            within(screen.getByRole("complementary")).getByRole("heading", { name: "PLAT-12 Billing" }),
+            within(screen.getByRole("complementary")).getByText("Billing", { selector: ".title-text" }),
         ).toBeTruthy();
         // No tab strip (#52, #54): just the header and the item's details.
         expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
@@ -294,7 +297,7 @@ describe("the graph", () => {
 
             // A selection fills it, the graph's card marked, and Escape empties it again, the panel staying.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-            expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
+            expect(within(sidePanel()).getByText("Billing", { selector: ".title-text" })).toBeTruthy();
             expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
             expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
             act(() => {
@@ -338,7 +341,7 @@ describe("the graph", () => {
             // A selection opens it (#73, the owner's call), at its remembered width.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
             await waitFor(() =>
-                expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy(),
+                expect(within(sidePanel()).getByText("Billing", { selector: ".title-text" })).toBeTruthy(),
             );
             // jsdom lays nothing out, so the pane's width is checked by hand (page.md); the store's here.
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
@@ -435,7 +438,7 @@ describe("the graph", () => {
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
         expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
         const panel = screen.getByRole("complementary");
-        expect(within(panel).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
+        expect(within(panel).getByText("Billing", { selector: ".title-text" })).toBeTruthy();
         expect(within(panel).getByText("Blocked by")).toBeTruthy();
 
         act(() => {
@@ -610,7 +613,9 @@ describe("the graph", () => {
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(card("PLAT-9").classList.contains("m-selected")).toBe(true));
         expect(card("PLAT-6").classList.contains("box")).toBe(true);
-        expect(within(screen.getByRole("complementary")).getByText("Under:")).toBeTruthy();
+        expect(within(screen.getByRole("complementary")).getByRole("region", { name: "Parent" }).textContent).toMatch(
+            /PLAT-6/,
+        );
     });
 
     it("keeps a pasted input when the server answers after it", async () => {
@@ -1309,6 +1314,19 @@ describe("the bar and the header (#62)", () => {
         // The View and Filters buttons carry an icon beside their label.
         for (const name of [/^View$/, /^Filters/])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
+    });
+
+    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const brand = document.querySelector<HTMLElement>("header.top .brand")!;
+        const mark = within(brand).getByRole("img", { name: "Issue Graph" });
+        // The build serves logo.svg or inlines it as a data URL, by its size.
+        expect(mark.getAttribute("src")).toMatch(/logo\.svg|^data:image\/svg\+xml,/);
+        expect(within(brand).getByRole("heading", { level: 1, name: "Issue Graph" })).toBeTruthy();
+        const html = readFileSync(resolve(import.meta.dirname, "../src/page/index.html"), "utf8");
+        expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\.\/logo\.svg" \/>/);
+        expect(readFileSync(resolve(import.meta.dirname, "../src/page/logo.svg"), "utf8")).toMatch(/^<svg /);
     });
 
     it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {

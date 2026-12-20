@@ -26,6 +26,7 @@ import { ChangesButton } from "./EditControls.tsx";
 import { Filters, FilterStatus } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
+import { Logo } from "./Logo.tsx";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
 import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
@@ -363,9 +364,12 @@ function Header({ now, fetcher, source, onPick }: HeaderProps) {
               : "pasted text";
     return (
         <header className="top">
-            <Typography variant="h6" component="h1">
-                Issue Graph
-            </Typography>
+            <div className="brand">
+                <Logo />
+                <Typography variant="h6" component="h1">
+                    Issue Graph
+                </Typography>
+            </div>
             <PlanPicker fetcher={fetcher} source={source} onPick={onPick} />
             {input === null ? null : plan !== null ? (
                 <p className="source plan-head">

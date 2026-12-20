@@ -211,15 +211,168 @@ describe("the editors", () => {
         expect(within(panel()).queryByRole("status")).toBeNull();
     });
 
-    it("changes the parent through the picker, and moves an item to the top level", async () => {
+    it("sets the parent through its picker, and its × moves the item to the top level; no Move to the top level (#82)", async () => {
         const store = await open("PLAT-14");
-        fireEvent.click(within(panel()).getByRole("button", { name: "Change parent" }));
-        pick("New parent", "Billing");
+        const parent = () => within(panel()).getByRole("region", { name: "Parent" });
+        expect(parent().textContent).toMatch(/PLAT-1/);
+        expect(within(panel()).queryByRole("button", { name: /Move to the top level|Change parent/ })).toBeNull();
+        pick("Set the parent", "Billing");
         expect(store.getState().ops[0]).toMatchObject({ op: "setParent", item: "PLAT-14", parent: "PLAT-12" });
-        await waitFor(() => expect(within(panel()).getByText("Under:").parentElement?.textContent).toMatch(/PLAT-12/));
-        fireEvent.click(within(panel()).getByRole("button", { name: "Move to the top level" }));
+        await waitFor(() => expect(parent().textContent).toMatch(/PLAT-12/));
+        fireEvent.click(
+            within(parent()).getByRole("button", { name: "Clear the parent: PLAT-14 moves to the top level" }),
+        );
         expect(store.getState().ops[0]).toMatchObject({ op: "setParent", parent: null, base: { parent: "PLAT-1" } });
         await waitFor(() => expect(card("PLAT-14").parentElement?.closest("[data-item]")).toBeNull());
+        await waitFor(() => expect(parent().textContent).toMatch(/None \(top level\)/));
+        ctrlZ();
+        ctrlZ();
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("shows a parent under the item disabled with why, and says why under the picker if one is refused (#82)", async () => {
+        const store = await open("PLAT-1");
+        const box = within(panel()).getByRole("combobox", { name: "Set the parent" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-3" } });
+        const list = await screen.findByRole("listbox", { name: "Set the parent: matches" });
+        const option = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-3");
+        expect(option?.getAttribute("aria-disabled")).toBe("true");
+        expect(option?.querySelector(".why")?.textContent).toBe("PLAT-3 is under PLAT-1: the parent chain would loop.");
+        fireEvent.change(box, { target: { value: "" } });
+        // Were one to slip through as allowed, the pick still goes through reparent, which refuses it.
+        act(() => store.setState({ parentRefused: () => null }));
+        pick("Set the parent", "PLAT-2");
+        await waitFor(() => expect(within(panel()).getByRole("status").textContent).toMatch(/would loop/));
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("lists Blocked by, Blocks and Children alike: a row per item with its ×, and an Add picker (#82)", async () => {
+        const store = await open("PLAT-1");
+        for (const name of ["Blocked by", "Blocks", "Children"]) {
+            const part = within(panel()).getByRole("region", { name });
+            expect(within(part).getByRole("heading", { level: 3 }).textContent).toMatch(
+                new RegExp(`^${name} \\(\\d+\\)`),
+            );
+            expect(within(part).getByRole("combobox")).toBeTruthy();
+        }
+        // Blocks: PLAT-1 blocks PLAT-12; its × removes the link where PLAT-1 is the blocker.
+        const blocks = within(panel()).getByRole("region", { name: "Blocks" });
+        fireEvent.click(
+            within(blocks).getByRole("button", { name: "Remove the link: PLAT-1 no longer blocks PLAT-12" }),
+        );
+        expect(store.getState().ops[0]).toMatchObject({ op: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" });
+        // …and its picker adds one, refusing what a drag would.
+        const box = within(blocks).getByRole("combobox", { name: "Add an item it blocks" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-1" } });
+        const list = await screen.findByRole("listbox", { name: "Add an item it blocks: matches" });
+        const self = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-1");
+        expect(self?.querySelector(".why")?.textContent).toMatch(/can't block itself/);
+        fireEvent.change(box, { target: { value: "" } });
+        pick("Add an item it blocks", "Invoices");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops[1]).toMatchObject({ op: "addBlocker", item: "PLAT-13", blocker: "PLAT-1" });
+
+        // Children: adding one moves it under this item; its × moves it to the top level.
+        pick("Add a child", "Delete the account");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(3));
+        expect(store.getState().ops[2]).toMatchObject({ op: "setParent", item: "PLAT-11", parent: "PLAT-1" });
+        const children = () => within(panel()).getByRole("region", { name: "Children" });
+        await waitFor(() => within(children()).getByRole("button", { name: /Remove the child: PLAT-11/ }));
+        fireEvent.click(
+            within(children()).getByRole("button", { name: "Remove the child: PLAT-2 moves to the top level" }),
+        );
+        expect(store.getState().ops[3]).toMatchObject({ op: "setParent", item: "PLAT-2", parent: null });
+        // A child that would loop is refused with why.
+        act(() => store.getState().jump("PLAT-4"));
+        await waitFor(() => within(panel()).getByRole("region", { name: "Children" }));
+        expect(store.getState().reparent("PLAT-2", "PLAT-4")).toBe(
+            "PLAT-4 is under PLAT-2: the parent chain would loop.",
+        );
+        for (let i = 0; i < 4; i++) ctrlZ();
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("gives every part a heading, in order, under a 'Details' title bar (#82)", async () => {
+        await open("PLAT-4", withFields());
+        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Details");
+        const parts = [...panel().querySelectorAll(".details > section")].map(
+            (sec) => sec.querySelector("h3")?.firstChild?.textContent,
+        );
+        expect(parts).toEqual([
+            "Title",
+            "Status",
+            "Type",
+            "Parent",
+            "Priority",
+            "Component",
+            "Due",
+            "Estimate",
+            "Notes",
+            "Labels",
+            "Blocked by",
+            "Blocks",
+            "Children",
+            "Body",
+        ]);
+    });
+
+    it("changes Status, Type and fields through their pickers, each one pending edit, undoable (#82)", async () => {
+        const store = await open("PLAT-4", withFields());
+        choose("Status", "Done");
+        expect(store.getState().ops).toEqual([
+            { op: "setStatus", item: "PLAT-4", status: "10002", base: { status: "10001" }, updatedAt: null },
+        ]);
+        choose("Type", "Task");
+        expect(store.getState().ops[1]).toMatchObject({ op: "setType", type: "task", base: { type: "story" } });
+        choose("Priority", "High");
+        expect(store.getState().ops[2]).toMatchObject({
+            op: "setField",
+            field: "pri",
+            value: "hi",
+            base: { value: null },
+        });
+        choose("Component", "API");
+        expect(store.getState().ops[3]).toMatchObject({ op: "setField", field: "comp", value: ["web", "api"] });
+        fireEvent.change(panel().querySelector<HTMLInputElement>('input[aria-label="Due"]')!, {
+            target: { value: "2027-02-03" },
+        });
+        expect(store.getState().ops[4]).toMatchObject({ op: "setField", field: "due", value: "2027-02-03" });
+        const est = within(panel()).getByRole("spinbutton", { name: "Estimate" });
+        fireEvent.change(est, { target: { value: "5" } });
+        fireEvent.keyDown(est, { key: "Enter" });
+        expect(store.getState().ops[5]).toMatchObject({ op: "setField", field: "est", value: 5, base: { value: 2 } });
+        const notes = within(panel()).getByRole("textbox", { name: "Notes" });
+        fireEvent.change(notes, { target: { value: "" } });
+        fireEvent.blur(notes);
+        expect(store.getState().ops[6]).toMatchObject({
+            op: "setField",
+            field: "notes",
+            value: null,
+            base: { value: "hi" },
+        });
+        expect(changes()).toBe("Changes (7)");
+        await waitFor(() => expect(card("PLAT-4").textContent).toMatch(/Done/));
+        // The Changes dialog says each in words.
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(7\)/ }));
+        const words = [...dialog().querySelectorAll(".op-text")].map((e) => e.textContent);
+        expect(words).toEqual([
+            "status In Progress → Done",
+            "type Story → Task",
+            "Priority none → High",
+            "Component Web → Web, API",
+            "Due none → 2027-02-03",
+            "Estimate 2 → 5",
+            "Notes hi → none",
+        ]);
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+        for (let i = 0; i < 7; i++) ctrlZ();
+        expect(store.getState().ops).toEqual([]);
     });
 
     it("has no New item… control: the app makes no new items", async () => {
@@ -406,7 +559,7 @@ describe("undo, redo and the Changes dialog", () => {
         const doc = JSON.parse(copied) as { schema: string; ops: { op: string }[] };
         expect(Value.Check(schema, doc)).toBe(true);
         expect(validateChangeset(doc).ok).toBe(true);
-        expect(doc.schema).toBe("issue-graph/changeset@2.0");
+        expect(doc.schema).toBe("issue-graph/changeset@2.1");
         expect(doc.ops.map((o) => o.op)).toEqual(["setTitle", "setParent", "addBlocker"]);
         expect(within(dialog()).getAllByText("exported")).toHaveLength(3);
 
@@ -1367,6 +1520,48 @@ describe("a hovered arrow's head, and dangling arrows (#63)", () => {
 });
 
 /** `other` with PLAT-3 given a URL and a long body. */
+/** The `other` fixture with a field of each kind, PLAT-4 holding some values. */
+function withFields(): string {
+    const doc = JSON.parse(other) as {
+        meta: Record<string, unknown>;
+        items: { id: string; fields?: Record<string, unknown> }[];
+    };
+    doc.meta["fields"] = [
+        {
+            id: "pri",
+            name: "Priority",
+            kind: "single",
+            options: [
+                { id: "hi", name: "High" },
+                { id: "lo", name: "Low" },
+            ],
+        },
+        {
+            id: "comp",
+            name: "Component",
+            kind: "multi",
+            options: [
+                { id: "web", name: "Web" },
+                { id: "api", name: "API" },
+            ],
+        },
+        { id: "due", name: "Due", kind: "date" },
+        { id: "est", name: "Estimate", kind: "number" },
+        { id: "notes", name: "Notes", kind: "text" },
+    ];
+    doc.items.find((i) => i.id === "PLAT-4")!.fields = { comp: ["web"], est: 2, notes: "hi" };
+    return JSON.stringify(doc);
+}
+
+/** Picks `option` in the panel's select named `name` (MUI's Select opens on a mouse down). */
+function choose(name: string, option: string) {
+    fireEvent.mouseDown(within(panel()).getByRole("combobox", { name }));
+    const list = screen.getByRole("listbox");
+    fireEvent.click(within(list).getByRole("option", { name: new RegExp(`^${option}$`) }));
+    // A multi select's menu stays open: Escape closes it.
+    if (screen.queryByRole("listbox") !== null) fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+}
+
 function withLongBody(): string {
     const doc = JSON.parse(other) as { items: { id: string; url?: string; body?: string }[] };
     const item = doc.items.find((i) => i.id === "PLAT-3")!;
@@ -1383,13 +1578,17 @@ describe("the details' link and scroll (#57)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts the link at the source first, and the body has no scroll box of its own", async () => {
+    it("puts the link at the source beside the panel's 'Details' heading, and the body has no scroll box of its own", async () => {
         await open("PLAT-3", withLongBody());
         const details = panel().querySelector(".details")!;
         const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
         expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
-        // First in the details: before the title, the fields and the body.
-        expect(details.firstElementChild?.contains(link)).toBe(true);
+        // In the title bar beside "Details" (#82), before the details themselves.
+        const bar = panel().querySelector<HTMLElement>(".panel-hd")!;
+        expect(bar.contains(link)).toBe(true);
+        expect(within(bar).getByRole("heading", { level: 2 }).textContent).toBe("Details");
+        expect(link.previousElementSibling?.textContent).toBe("Details");
+        expect(details.contains(link)).toBe(false);
         const md = details.querySelector(".md")!;
         expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(md.querySelectorAll("p")).toHaveLength(80);

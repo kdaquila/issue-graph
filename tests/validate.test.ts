@@ -190,11 +190,37 @@ describe("the changeset's checks", () => {
     it("refuses a create op and a changeset@1: the app makes no new items", () => {
         const result = validateChangeset(changeset([{ op: "create", ref: "new:1", title: "X", body: "" }]));
         expect(problems(result)).toEqual([
-            '$.ops[0].op: Unknown op "create": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker.',
+            '$.ops[0].op: Unknown op "create": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker, setStatus, setType, setField.',
         ]);
         const v1 = { ...changeset([]), schema: "issue-graph/changeset@1.0" };
         expect(problems(validateChangeset(v1))).toEqual([
             "$.schema: This is issue-graph/changeset@1.0; this version of Issue Graph reads issue-graph/changeset major version 2 only.",
+        ]);
+    });
+
+    it("takes setStatus, setType and setField in a changeset@2.1, refuses them in a 2.0, and a 2.0 without them still validates (#82)", () => {
+        const ops = [
+            { op: "setStatus", item: "A", status: "done", base: { status: "todo" }, ...base },
+            { op: "setType", item: "A", type: null, base: { type: "bug" }, ...base },
+            { op: "setField", item: "A", field: "pri", value: "high", base: { value: null }, ...base },
+            { op: "setField", item: "A", field: "due", value: "2027-01-02", base: { value: null }, ...base },
+        ];
+        expect(problems(validateChangeset({ ...changeset(ops), schema: "issue-graph/changeset@2.1" }))).toEqual([]);
+        expect(problems(validateChangeset({ ...changeset(ops), schema: "issue-graph/changeset@2.0" }))).toEqual([
+            "$.ops[0].op: setStatus came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
+            "$.ops[1].op: setType came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
+            "$.ops[2].op: setField came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
+            "$.ops[3].op: setField came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
+        ]);
+        const old = changeset([{ op: "setTitle", item: "A", title: "T", base: { title: "S" }, ...base }]);
+        expect(problems(validateChangeset({ ...old, schema: "issue-graph/changeset@2.0" }))).toEqual([]);
+        // Two values of one field clash; values of two fields don't.
+        const twice = validateChangeset({
+            ...changeset([...ops.slice(2), { ...ops[2], value: "low" }]),
+            schema: "issue-graph/changeset@2.1",
+        });
+        expect(problems(twice)).toEqual([
+            "$.ops[2]: $.ops[0] changes the same thing: a changeset holds one net change for each.",
         ]);
     });
 
