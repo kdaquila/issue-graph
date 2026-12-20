@@ -266,11 +266,14 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ showDone: on });
                 save();
             },
+            // A selection opens a collapsed panel (#73); clearing it leaves the panel as it is.
             select(id) {
                 set({ selected: id, arrow: null });
+                if (id !== null) get().openDock();
             },
             selectArrow(arrow) {
                 set(arrow === null ? { arrow } : { arrow, selected: null });
+                if (arrow !== null) get().openDock();
             },
             followArrow(arrow) {
                 set({ arrow });
@@ -303,6 +306,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 });
                 save();
                 if (hidden) saveF();
+                get().openDock();
             },
             setColorBy(id) {
                 const { input } = get();

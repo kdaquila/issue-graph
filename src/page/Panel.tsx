@@ -94,7 +94,8 @@ export function Panel() {
  * The docked panel (#55), filling the side panel `Dock.tsx` sizes: the details, or with nothing
  * selected a picture and a line saying how to fill it. Collapsed (#73), a strip that is one button:
  * the ‹ and the word "Details" turned to read bottom to top, a dot under it while something is
- * selected (a selection leaves it collapsed), and a click anywhere on it expands the panel.
+ * selected (a selection opens the panel, so that's one collapsed after selecting), and a click
+ * anywhere on it expands the panel.
  */
 export function DockedPanel({
     collapsed,

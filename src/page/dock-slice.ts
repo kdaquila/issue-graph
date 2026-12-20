@@ -1,6 +1,7 @@
 // The docked panel's size (#55): its width and whether it's collapsed. Kept once for every source,
 // in localStorage under `issue-graph:dock:1`, since it's about the page rather than the data
-// (.claude/rules/page.md). The panel is always docked since #73: a `docked` value saved before
+// (.claude/rules/page.md). Selecting a card or an arrow opens a collapsed panel (#73, `openDock`,
+// called by the store's `select`, `selectArrow` and `jump`). The panel is always docked since #73: a `docked` value saved before
 // (floating was #55's default) is ignored on load and dropped on the next save. The old overview's
 // folds (`issue-graph:panel:1`, #32) are another key, left alone (#54).
 import type { StoreApi } from "zustand";
@@ -18,6 +19,8 @@ export interface DockState {
     readonly dockCollapsed: boolean;
     /** Records the docked panel's size after the user changes it: its width (unless collapsed) and whether it's collapsed. */
     setDockSize(width: number, collapsed: boolean): void;
+    /** Opens the collapsed panel at its remembered width (a selection does, #73); nothing if it's open. */
+    openDock(): void;
 }
 
 export const DOCK_KEY = "issue-graph:dock:1";
@@ -70,6 +73,12 @@ export function createDockSlice(
             const next = !collapsed && Number.isFinite(width) && width >= DOCK_MIN ? Math.round(width) : dockWidth;
             set({ dockWidth: next, dockCollapsed: collapsed });
             writeDock(storage, { width: next, collapsed });
+        },
+        openDock() {
+            const { dockWidth, dockCollapsed } = get();
+            if (!dockCollapsed) return;
+            set({ dockCollapsed: false });
+            writeDock(storage, { width: dockWidth, collapsed: false });
         },
     };
 }

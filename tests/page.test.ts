@@ -333,13 +333,39 @@ describe("the graph", () => {
             expect(strip.querySelector(".dock-strip-dot")).toBeNull();
             expect(savedDock()).toEqual({ width: 520, collapsed: true });
 
-            // A selection leaves it collapsed, marking the strip with a dot and naming what's selected.
+            // A selection opens it (#73, the owner's call), at its remembered width.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-            expect(within(sidePanel()).queryByRole("heading")).toBeNull();
+            await waitFor(() =>
+                expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy(),
+            );
+            // jsdom lays nothing out, so the pane's width is checked by hand (page.md); the store's here.
+            expect(savedDock()).toEqual({ width: 520, collapsed: false });
+
+            // Collapsed again with the selection kept: the strip marks it with a dot and names it.
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
             const marked = within(sidePanel()).getByRole("button", {
                 name: "Expand the details panel: PLAT-12 Billing",
             });
             expect(marked.querySelector(".dock-strip-dot")).not.toBeNull();
+            // Clearing the selection leaves it collapsed.
+            act(() => {
+                fireEvent.keyDown(window, { key: "Escape" });
+            });
+            expect(within(sidePanel()).getByRole("button", { name: "Expand the details panel" })).toBeTruthy();
+            expect(savedDock()).toEqual({ width: 520, collapsed: true });
+
+            // An arrow opens it too, and so does a jump.
+            fireEvent.click(document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit')!);
+            await waitFor(() =>
+                expect(within(sidePanel()).getByRole("heading", { level: 2 }).textContent).toBe(
+                    "PLAT-1 blocks PLAT-12",
+                ),
+            );
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+            act(() => store.getState().jump("PLAT-3"));
+            await waitFor(() => expect(within(sidePanel()).getByRole("heading", { level: 2 })).toBeTruthy());
+            expect(savedDock()).toEqual({ width: 520, collapsed: false });
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
             act(() => {
                 fireEvent.keyDown(window, { key: "Escape" });
             });

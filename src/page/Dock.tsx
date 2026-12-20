@@ -4,9 +4,9 @@
 // arrow keys, collapsible to a strip by its button or by dragging it narrow, both remembered
 // (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it while
 // something is selected. The graph is always the group's first pane, so crossing 900px never mounts
-// it again and the view stays where it was.
+// it again and the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Group, Panel as Pane, Separator, usePanelRef } from "react-resizable-panels";
 import { DOCK_COLLAPSED, DOCK_MIN } from "./dock-slice.ts";
 import { Graph } from "./Graph.tsx";
@@ -29,6 +29,12 @@ export function Main({ engine }: { engine: LayoutEngine }) {
     const details = usePanelRef();
     const groupEl = useRef<HTMLDivElement>(null);
     const separator = useRef<HTMLDivElement>(null);
+    // The store opened it (a selection, #73): the pane follows at the remembered width. The strip's ‹
+    // and a drag have already moved the pane by the time the store hears of it, so they do nothing here.
+    useEffect(() => {
+        const pane = details.current;
+        if (!collapsed && pane !== null && pane.isCollapsed()) pane.resize(width);
+    }, [collapsed, width, details]);
     return (
         <main className="main">
             <Group
