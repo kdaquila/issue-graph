@@ -1,24 +1,7 @@
-// Words for what the page shows: an item's field values, the data's age, search matches and leaf
+// Words for what the page shows: names from the metadata, the data's age, search matches and leaf
 // statuses. Pure: no DOM, no React.
-import type { Input, Item, Status } from "../../schema/input.ts";
+import type { Status } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
-
-/** An item's field values as names and words, in the fields' defined order. */
-export function fieldValues(input: Input, item: Item): { name: string; value: string }[] {
-    const out: { name: string; value: string }[] = [];
-    for (const field of input.meta.fields ?? []) {
-        const raw = item.fields?.[field.id];
-        if (raw === undefined) continue;
-        const option = (id: string) => field.options?.find((o) => o.id === id)?.name ?? id;
-        const value = Array.isArray(raw)
-            ? raw.map(option).join(", ")
-            : field.kind === "single" && typeof raw === "string"
-              ? option(raw)
-              : String(raw);
-        out.push({ name: field.name, value });
-    }
-    return out;
-}
 
 /** Names from a metadata list, for an item's labels or assignees. */
 export function names(list: readonly { id: string; name: string }[] | undefined, ids: readonly string[] | undefined) {

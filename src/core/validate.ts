@@ -1,7 +1,7 @@
 // The validator: a document's version, then its schema, then the semantic checks the schema can't
 // express (.claude/rules/schema.md). Plain TypeScript: no DOM, no network.
 import { Value } from "typebox/value";
-import { Changeset, CHANGESET_MAJOR, CHANGESET_MINOR, OPS, RESERVED_OPS, type OpName } from "../../schema/changeset.ts";
+import { Changeset, CHANGESET_MAJOR, OP_SINCE, OPS, type OpName } from "../../schema/changeset.ts";
 import { DateOnly } from "../../schema/common.ts";
 import { Input, INPUT_MAJOR, type Field } from "../../schema/input.ts";
 import { jsonPath, type Problem, type Segment } from "./problems.ts";
@@ -193,8 +193,8 @@ export function inputProblems(input: Input): Problem[] {
     return problems;
 }
 
-/** What's wrong with a field's value, if anything. */
-function fieldValueProblem(field: Field, options: Set<string>, value: unknown): string | undefined {
+/** What's wrong with a field's value, if anything; applyOps checks a setField's value with it too (#82). */
+export function fieldValueProblem(field: Field, options: Set<string>, value: unknown): string | undefined {
     const name = JSON.stringify(field.name);
     const notAnOption = (v: string) => `field ${name} has no option ${JSON.stringify(v)}.`;
     switch (field.kind) {
@@ -264,7 +264,7 @@ const OP_NAMES = Object.keys(OPS) as OpName[];
 
 /**
  * Checks a changeset on its own: its version, its schema (op by op, so each op's problems are its
- * own), the reserved ops, and two ops changing the same thing. Checking it against a snapshot is
+ * own), an op newer than the document's minor version (#82), and two ops changing the same thing. Checking it against a snapshot is
  * applyOps' job.
  */
 export function validateChangeset(doc: unknown): Validation<Changeset> {
@@ -280,7 +280,7 @@ export function validateChangeset(doc: unknown): Validation<Changeset> {
             if (typeof name !== "string" || !OP_NAMES.includes(name as OpName)) {
                 problems.push({
                     path: jsonPath(["ops", i, "op"]),
-                    message: `Unknown op ${JSON.stringify(name ?? null)}: the ops are ${OP_NAMES.filter((n) => !RESERVED_OPS.includes(n)).join(", ")}.`,
+                    message: `Unknown op ${JSON.stringify(name ?? null)}: the ops are ${OP_NAMES.join(", ")}.`,
                 });
                 return;
             }
@@ -289,26 +289,35 @@ export function validateChangeset(doc: unknown): Validation<Changeset> {
     }
     if (problems.length > 0) return { ok: false, problems };
     const changeset = doc as Changeset;
-    const semantic = changesetProblems(changeset);
+    const semantic = changesetProblems(changeset, read.version.minor);
     return semantic.length > 0
         ? { ok: false, problems: semantic }
         : { ok: true, doc: changeset, version: read.version };
 }
 
-/** The checks of a changeset the schema has passed, without its snapshot. */
-export function changesetProblems(changeset: Changeset): Problem[] {
+/**
+ * The checks of a changeset the schema has passed, without its snapshot. `minor` is the version
+ * the document names: an op that came in at a later minor is refused (setStatus in a 2.0, #82).
+ */
+export function changesetProblems(changeset: Changeset, minor: number): Problem[] {
     const problems: Problem[] = [];
     const seen = new Map<string, number>(); // one net op per item and kind (per link for links)
     changeset.ops.forEach((op, i) => {
         const at: Segment[] = ["ops", i];
-        if (RESERVED_OPS.includes(op.op)) {
+        const since = OP_SINCE[op.op] ?? 0;
+        if (since > minor) {
             problems.push({
                 path: jsonPath([...at, "op"]),
-                message: `${op.op} is reserved for a later version: changeset@${CHANGESET_MAJOR}.${CHANGESET_MINOR} doesn't accept it.`,
+                message: `${op.op} came in at changeset@${CHANGESET_MAJOR}.${since}: this document says changeset@${CHANGESET_MAJOR}.${minor}, which doesn't have it.`,
             });
             return;
         }
-        const link = op.op === "addBlocker" || op.op === "removeBlocker" ? ` ${op.blocker}` : "";
+        const link =
+            op.op === "addBlocker" || op.op === "removeBlocker"
+                ? ` ${op.blocker}`
+                : op.op === "setField"
+                  ? ` ${op.field}`
+                  : "";
         const kind = op.op === "removeBlocker" ? "addBlocker" : op.op; // adding and removing one link clash
         const key = `${kind} ${op.item}${link}`;
         const first = seen.get(key);

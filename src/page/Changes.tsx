@@ -185,7 +185,8 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
         <div className="changes">
             {edits.length === 0 ? (
                 <Typography className="none">
-                    No pending edits. Select an item to edit its title, body, parent or blockers.
+                    No pending edits. Select an item to edit its title, status, type, fields, parent, links, children or
+                    body.
                 </Typography>
             ) : (
                 <ol className="ops">
@@ -204,7 +205,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                                 {/* The item once: its chip (a jump to it) and the words without its number (#70). */}
                                 {known ? <ItemChip id={id} /> : null}
                                 <span className="op-text">
-                                    {known ? describeChange(e.op, name) : describeOp(e.op, name)}
+                                    {known ? describeChange(e.op, name, base.meta) : describeOp(e.op, name, base.meta)}
                                 </span>
                                 {flags.map((f) => (
                                     <Chip

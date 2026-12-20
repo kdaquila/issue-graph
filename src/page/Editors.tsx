@@ -1,22 +1,31 @@
-// The editors in the panel's item details (#361): the title in place, the body as Markdown with a
-// preview (never HTML), the parent and the blockers through combobox pickers. Each edit goes to the
-// store's edit slice, which folds it into the pending ops; nothing here keeps an edit of its own
-// once it's committed. The controls are MUI's (#394).
+// The editors in the panel's item details (#361, #82): each part a heading with its value or
+// controls under it (`Part`). The title in place, the body as Markdown with a preview (never HTML),
+// the status, type and fields through selects and fields, the parent through a combobox picker with
+// an × to clear it, and Blocked by, Blocks and Children as one kind of list (`RelationList`): a row
+// per item, its chip and an ×, and an "Add …" picker under them. Each edit goes to the store's edit
+// slice, which folds it into the pending ops; nothing here keeps an edit of its own once it's
+// committed. The controls are MUI's (#394).
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
+import ListItemText from "@mui/material/ListItemText";
+import MenuItem from "@mui/material/MenuItem";
+import Select from "@mui/material/Select";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import Markdown from "react-markdown";
+import type { Field, FieldValue } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
-import { isAncestor, label } from "../core/model.ts";
-import { ItemChip, itemClass, statusName } from "./chips.tsx";
+import { label } from "../core/model.ts";
+import { categoryClass, ItemChip, itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
+import { keepEscape as menuKeepsEscape } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 
 /** Keeps Escape for the field it's pressed in: it cancels there and never clears the selection. */
@@ -27,18 +36,52 @@ function keepEscape(e: KeyboardEvent, then: () => void) {
     then();
 }
 
-/** The title: shown as a heading with an Edit button; Enter (or leaving the field) saves, Escape cancels. */
+/**
+ * One part of the item's details (#82): a small heading (with a count, and an action such as Edit
+ * beside it), then its value or controls below. Every part of the panel is one.
+ */
+export function Part({
+    title,
+    count,
+    action,
+    className,
+    children,
+}: {
+    title: string;
+    count?: number;
+    action?: ReactNode;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <section className={`psec ${className ?? ""}`} aria-label={title}>
+            <Typography variant="subtitle2" component="h3" className="psec-h">
+                {title}
+                {count === undefined ? null : <span className="n"> ({count})</span>}
+                {action}
+            </Typography>
+            {children}
+        </section>
+    );
+}
+
+/** The title, under its heading with an Edit button; Enter (or leaving the field) saves, Escape cancels. */
 export function TitleEditor({ id, title }: { id: string; title: string }) {
     const edit = useGraph((s) => s.edit);
     const [draft, setDraft] = useState<string | null>(null);
     if (draft === null) {
         return (
-            <Box className="title-line">
+            <Part
+                title="Title"
+                className="title-sec"
+                action={
+                    <Button onClick={() => setDraft(title)} aria-label="Edit the title">
+                        Edit
+                    </Button>
+                }
+            >
                 <Typography className="title-text">{title}</Typography>
-                <Button onClick={() => setDraft(title)} aria-label="Edit the title">
-                    Edit
-                </Button>
-            </Box>
+            </Part>
         );
     }
     const empty = draft.trim() === "";
@@ -48,7 +91,7 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
         setDraft(null);
     };
     return (
-        <Box className="title-line editing">
+        <Part title="Title" className="title-sec editing">
             <TextField
                 fullWidth
                 value={draft}
@@ -65,7 +108,7 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
                 }}
                 slotProps={{ htmlInput: { "aria-label": "Title" }, formHelperText: { role: "alert" } }}
             />
-        </Box>
+        </Part>
     );
 }
 
@@ -85,9 +128,10 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
     const [preview, setPreview] = useState(false);
     if (draft === null) {
         return (
-            <section className="psec body-sec">
-                <Typography variant="subtitle2" component="h3" className="psec-h">
-                    Body{" "}
+            <Part
+                title="Body"
+                className="body-sec"
+                action={
                     <Button
                         onClick={() => {
                             setDraft(body);
@@ -97,16 +141,14 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
                     >
                         Edit
                     </Button>
-                </Typography>
+                }
+            >
                 {body.trim() === "" ? <p className="none">Empty</p> : <Body text={body} />}
-            </section>
+            </Part>
         );
     }
     return (
-        <section className="psec body-sec editing">
-            <Typography variant="subtitle2" component="h3" className="psec-h">
-                Body
-            </Typography>
+        <Part title="Body" className="body-sec editing">
             <Tabs value={preview ? 1 : 0} onChange={(_, v: number) => setPreview(v === 1)} aria-label="The body">
                 <Tab label="Write" />
                 <Tab label="Preview" />
@@ -139,7 +181,7 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
                     Save body
                 </Button>
             </Box>
-        </section>
+        </Part>
     );
 }
 
@@ -242,42 +284,226 @@ export function Picker({
     );
 }
 
-/** "Under: #W › #E", with a picker to move the item and a button to move it to the top. */
-export function ParentEditor({ analysis, id, children }: { analysis: Analysis; id: string; children: ReactNode }) {
-    const edit = useGraph((s) => s.edit);
-    const [picking, setPicking] = useState(false);
-    const { model } = analysis;
-    const parent = model.items.get(id)?.parent ?? null;
+/** The value a select shows for "no value": MUI's Select wants a string, never null. */
+const NONE = "";
+
+/** A select under a part's heading: MUI's Select, its menu keeping Escape from the page (#82). */
+function Choice({
+    name,
+    value,
+    onChange,
+    children,
+}: {
+    name: string;
+    value: string;
+    onChange: (value: string) => void;
+    children: ReactNode;
+}) {
     return (
-        <div className="under-edit">
+        <Select
+            size="small"
+            fullWidth
+            className="choice"
+            value={value}
+            displayEmpty
+            onChange={(e) => onChange(e.target.value)}
+            inputProps={{ "aria-label": name }}
+            MenuProps={{ onKeyDown: menuKeepsEscape }}
+        >
             {children}
-            <Box className="edit-row">
-                <Button onClick={() => setPicking(!picking)} aria-expanded={picking}>
-                    Change parent
-                </Button>
-                {parent !== null ? (
-                    <Button onClick={() => edit({ kind: "setParent", item: id, parent: null })}>
-                        Move to the top level
-                    </Button>
-                ) : null}
-            </Box>
-            {picking ? (
-                <Picker
-                    analysis={analysis}
-                    label="New parent"
-                    placeholder="Parent: #n or title"
-                    allow={(c) => c !== id && c !== parent && !isAncestor(model, id, c)}
-                    onPick={(p) => {
-                        edit({ kind: "setParent", item: id, parent: p });
-                        setPicking(false);
-                    }}
-                />
-            ) : null}
-        </div>
+        </Select>
     );
 }
 
-/** Each link's reason, judged once per analysis: it's new with every edit list, so they're judged afresh. */
+/** The status: one of the input's statuses, its chip coloured by its category (#82). */
+export function StatusEditor({ analysis, id }: { analysis: Analysis; id: string }) {
+    const edit = useGraph((s) => s.edit);
+    const item = analysis.model.items.get(id);
+    if (item === undefined) return null;
+    return (
+        <Part title="Status">
+            <Choice
+                name="Status"
+                value={item.status}
+                onChange={(status) => edit({ kind: "setStatus", item: id, status })}
+            >
+                {analysis.model.input.meta.statuses.map((st) => (
+                    <MenuItem key={st.id} value={st.id}>
+                        <span className={`chip ${categoryClass(st.category)}`}>{st.name}</span>
+                    </MenuItem>
+                ))}
+            </Choice>
+        </Part>
+    );
+}
+
+/** The type: one of the input's types, or none (#82). Not shown where the input has no types. */
+export function TypeEditor({ analysis, id }: { analysis: Analysis; id: string }) {
+    const edit = useGraph((s) => s.edit);
+    const item = analysis.model.items.get(id);
+    const types = analysis.model.input.meta.types ?? [];
+    if (item === undefined || (types.length === 0 && (item.type ?? null) === null)) return null;
+    return (
+        <Part title="Type">
+            <Choice
+                name="Type"
+                value={item.type ?? NONE}
+                onChange={(type) => edit({ kind: "setType", item: id, type: type === NONE ? null : type })}
+            >
+                <MenuItem value={NONE}>
+                    <em className="muted">None</em>
+                </MenuItem>
+                {types.map((t) => (
+                    <MenuItem key={t.id} value={t.id}>
+                        {t.name}
+                    </MenuItem>
+                ))}
+            </Choice>
+        </Part>
+    );
+}
+
+/**
+ * One of the input's fields, under its name (#82): a select of its options (single, with None), a
+ * list of checkboxes (multi), the browser's date field (date), or a field committed on Enter or on
+ * leaving it, Escape putting it back (number and text). Clearing it removes the value.
+ */
+export function FieldEditor({ id, field, value }: { id: string; field: Field; value: FieldValue | undefined }) {
+    const edit = useGraph((s) => s.edit);
+    const set = (v: FieldValue | null) => edit({ kind: "setField", item: id, field: field.id, value: v });
+    const options = field.options ?? [];
+    const name = field.name;
+    let control: ReactNode;
+    switch (field.kind) {
+        case "single":
+            control = (
+                <Choice
+                    name={name}
+                    value={typeof value === "string" ? value : NONE}
+                    onChange={(v) => set(v === NONE ? null : v)}
+                >
+                    <MenuItem value={NONE}>
+                        <em className="muted">None</em>
+                    </MenuItem>
+                    {options.map((o) => (
+                        <MenuItem key={o.id} value={o.id}>
+                            {o.name}
+                        </MenuItem>
+                    ))}
+                </Choice>
+            );
+            break;
+        case "multi": {
+            const picked = Array.isArray(value) ? value : [];
+            control = (
+                <Select<string[]>
+                    size="small"
+                    fullWidth
+                    multiple
+                    displayEmpty
+                    className="choice"
+                    value={picked}
+                    // Kept in the options' order, as the tracker shows them.
+                    onChange={(e) => {
+                        const v = e.target.value;
+                        const chosen = new Set(typeof v === "string" ? v.split(",") : v);
+                        set(options.filter((o) => chosen.has(o.id)).map((o) => o.id));
+                    }}
+                    renderValue={(ids) =>
+                        ids.length === 0 ? (
+                            <em className="muted">None</em>
+                        ) : (
+                            options
+                                .filter((o) => ids.includes(o.id))
+                                .map((o) => o.name)
+                                .join(", ")
+                        )
+                    }
+                    inputProps={{ "aria-label": name }}
+                    MenuProps={{ onKeyDown: menuKeepsEscape }}
+                >
+                    {options.map((o) => (
+                        <MenuItem key={o.id} value={o.id}>
+                            <Checkbox size="small" checked={picked.includes(o.id)} />
+                            <ListItemText primary={o.name} />
+                        </MenuItem>
+                    ))}
+                </Select>
+            );
+            break;
+        }
+        case "date":
+            control = (
+                <TextField
+                    size="small"
+                    fullWidth
+                    type="date"
+                    value={typeof value === "string" ? value : ""}
+                    // The browser gives a whole date or nothing: each is one edit, folded into one op.
+                    onChange={(e) => set(e.target.value === "" ? null : e.target.value)}
+                    slotProps={{ htmlInput: { "aria-label": name } }}
+                />
+            );
+            break;
+        case "number":
+        case "text":
+            control = (
+                <TypedField
+                    key={`${id}:${field.id}:${String(value ?? "")}`}
+                    name={name}
+                    number={field.kind === "number"}
+                    value={value === undefined || Array.isArray(value) ? "" : String(value)}
+                    onCommit={(text) => {
+                        if (text.trim() === "") set(null);
+                        else if (field.kind === "number") set(Number(text));
+                        else set(text);
+                    }}
+                />
+            );
+            break;
+    }
+    return <Part title={name}>{control}</Part>;
+}
+
+/** A number or text field: its draft committed on Enter or on leaving it; Escape puts it back. */
+function TypedField({
+    name,
+    number,
+    value,
+    onCommit,
+}: {
+    name: string;
+    number: boolean;
+    value: string;
+    onCommit: (text: string) => void;
+}) {
+    const [draft, setDraft] = useState(value);
+    const bad = number && draft.trim() !== "" && !Number.isFinite(Number(draft));
+    const commit = () => {
+        if (!bad && draft !== value) onCommit(draft);
+    };
+    return (
+        <TextField
+            size="small"
+            fullWidth
+            type={number ? "number" : "text"}
+            value={draft}
+            error={bad}
+            helperText={bad ? "A number, such as 3 or 2.5." : undefined}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                    commit();
+                } else keepEscape(e, () => setDraft(value));
+            }}
+            slotProps={{ htmlInput: { "aria-label": name } }}
+        />
+    );
+}
+
+/** Each pick's reason, judged once per analysis: it's new with every edit list, so they're judged afresh. */
 const reasons = new WeakMap<Analysis, Map<string, string | null>>();
 function judged(analysis: Analysis, key: string, judge: () => string | null): string | null {
     let known = reasons.get(analysis);
@@ -287,54 +513,184 @@ function judged(analysis: Analysis, key: string, judge: () => string | null): st
 }
 
 /**
- * The item's blockers, each with a ×, and a picker to add one. The picker refuses what a drag
- * would (#2): a match that would link the item to itself, link it twice or bring in an error (a
- * cycle, an ancestor or descendant link) is shown disabled with the drag's reason, judged once per
- * edit list; a pick goes through the slice's `link`, as a drop does, and says why if it's refused.
+ * One row of a part: the item's chip (a click jumps to it) and an × that undoes the relation. The
+ * parent's row and every row of Blocked by, Blocks and Children (#82).
  */
-export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: string }) {
-    const edit = useGraph((s) => s.edit);
-    const link = useGraph((s) => s.link);
-    const linkRefused = useGraph((s) => s.linkRefused);
-    const [refused, setRefused] = useState<string | null>(null);
-    const blockedBy = analysis.model.items.get(id)?.blockedBy ?? [];
-    const refuse = (b: string) => judged(analysis, `${b}>${id}`, () => linkRefused(b, id));
+function Row({ id, remove, onRemove }: { id: string; remove: string; onRemove: () => void }) {
     return (
-        <section className="psec">
-            <Typography variant="subtitle2" component="h3" className="psec-h">
-                Blocked by<span className="n"> ({blockedBy.length})</span>
-            </Typography>
-            {blockedBy.length === 0 ? (
+        <li className="removable">
+            <ItemChip id={id} withTitle />
+            <IconButton size="small" aria-label={remove} title={remove} onClick={onRemove}>
+                ×
+            </IconButton>
+        </li>
+    );
+}
+
+/**
+ * Blocked by, Blocks and Children alike (#82): a row per item, its chip and an × (`remove` says what
+ * it does), then an "Add …" picker whose matches `refuse` judges, a refused one shown disabled with
+ * its reason; a pick goes through `add`, which says why if it's refused all the same.
+ */
+function RelationList({
+    analysis,
+    title,
+    ids,
+    remove,
+    onRemove,
+    add,
+    placeholder,
+    refuse,
+    onAdd,
+}: {
+    analysis: Analysis;
+    title: string;
+    ids: readonly string[];
+    remove: (other: string) => string;
+    onRemove: (other: string) => void;
+    /** The picker's accessible name, such as "Add a blocker". */
+    add: string;
+    placeholder: string;
+    refuse: (other: string) => string | null;
+    onAdd: (other: string) => string | null;
+}) {
+    const [refused, setRefused] = useState<string | null>(null);
+    return (
+        <Part title={title} count={ids.length}>
+            {ids.length === 0 ? (
                 <Typography className="none">None</Typography>
             ) : (
-                <ul className="chips">
-                    {blockedBy.map((b) => (
-                        <li key={b} className="removable">
-                            <ItemChip id={b} withTitle />
-                            <IconButton
-                                size="small"
-                                aria-label={`Remove the link: ${label(analysis.model, b)} no longer blocks ${label(analysis.model, id)}`}
-                                title="Remove this link"
-                                onClick={() => edit({ kind: "removeBlocker", item: id, blocker: b })}
-                            >
-                                ×
-                            </IconButton>
-                        </li>
+                <ul className="chips rel-list">
+                    {ids.map((o) => (
+                        <Row key={o} id={o} remove={remove(o)} onRemove={() => onRemove(o)} />
                     ))}
                 </ul>
             )}
             <Picker
                 analysis={analysis}
-                label="Add a blocker"
-                placeholder="Add a blocker: #n or title"
+                label={add}
+                placeholder={placeholder}
                 refuse={refuse}
-                onPick={(b) => setRefused(link(b, id))}
+                onPick={(o) => setRefused(onAdd(o))}
             />
             {refused !== null ? (
                 <Typography role="status" className="pick-refused">
                     {refused}
                 </Typography>
             ) : null}
-        </section>
+        </Part>
+    );
+}
+
+/**
+ * The item's blockers (#361, #82). The picker refuses what a drag would (#2): a match that would
+ * link the item to itself, link it twice or bring in an error (a cycle, an ancestor or descendant
+ * link) is shown disabled with the drag's reason, judged once per edit list; a pick goes through
+ * the slice's `link`, as a drop does.
+ */
+export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: string }) {
+    const unlink = useGraph((s) => s.unlink);
+    const link = useGraph((s) => s.link);
+    const linkRefused = useGraph((s) => s.linkRefused);
+    const { model } = analysis;
+    return (
+        <RelationList
+            analysis={analysis}
+            title="Blocked by"
+            ids={model.items.get(id)?.blockedBy ?? []}
+            remove={(b) => `Remove the link: ${label(model, b)} no longer blocks ${label(model, id)}`}
+            onRemove={(b) => unlink(b, id)}
+            add="Add a blocker"
+            placeholder="Add a blocker: #n or title"
+            refuse={(b) => judged(analysis, `${b}>${id}`, () => linkRefused(b, id))}
+            onAdd={(b) => link(b, id)}
+        />
+    );
+}
+
+/** What the item blocks (#82): the same list, the item the blocker in each link. */
+export function BlocksEditor({ analysis, id }: { analysis: Analysis; id: string }) {
+    const unlink = useGraph((s) => s.unlink);
+    const link = useGraph((s) => s.link);
+    const linkRefused = useGraph((s) => s.linkRefused);
+    const { model } = analysis;
+    return (
+        <RelationList
+            analysis={analysis}
+            title="Blocks"
+            ids={model.blocks.get(id) ?? []}
+            remove={(o) => `Remove the link: ${label(model, id)} no longer blocks ${label(model, o)}`}
+            onRemove={(o) => unlink(id, o)}
+            add="Add an item it blocks"
+            placeholder="Add an item it blocks: #n or title"
+            refuse={(o) => judged(analysis, `${id}>${o}`, () => linkRefused(id, o))}
+            onAdd={(o) => link(id, o)}
+        />
+    );
+}
+
+/**
+ * The item's children (#82): adding one moves it under this item (refused, saying why, if it would
+ * loop, is already here, or brings in an error, such as past the source's depth limit); its × moves
+ * it to the top level, as GitHub's removeSubIssue leaves a sub-issue.
+ */
+export function ChildrenEditor({ analysis, id }: { analysis: Analysis; id: string }) {
+    const edit = useGraph((s) => s.edit);
+    const reparent = useGraph((s) => s.reparent);
+    const parentRefused = useGraph((s) => s.parentRefused);
+    const { model } = analysis;
+    return (
+        <RelationList
+            analysis={analysis}
+            title="Children"
+            ids={model.children.get(id) ?? []}
+            remove={(c) => `Remove the child: ${label(model, c)} moves to the top level`}
+            onRemove={(c) => edit({ kind: "setParent", item: c, parent: null })}
+            add="Add a child"
+            placeholder="Add a child: #n or title"
+            refuse={(c) => judged(analysis, `${c}^${id}`, () => parentRefused(c, id))}
+            onAdd={(c) => reparent(c, id)}
+        />
+    );
+}
+
+/**
+ * The parent (#82): its chip and an × that moves the item to the top level, or "None (top level)"
+ * (or a parent outside the graph, `outside`), then a picker to set it, whose matches are judged as
+ * Children's are. Replaces #361's Change parent and Move to the top level.
+ */
+export function ParentEditor({ analysis, id, outside }: { analysis: Analysis; id: string; outside?: ReactNode }) {
+    const edit = useGraph((s) => s.edit);
+    const reparent = useGraph((s) => s.reparent);
+    const parentRefused = useGraph((s) => s.parentRefused);
+    const [refused, setRefused] = useState<string | null>(null);
+    const { model } = analysis;
+    const parent = model.items.get(id)?.parent ?? null;
+    return (
+        <Part title="Parent">
+            {parent !== null ? (
+                <ul className="chips rel-list">
+                    <Row
+                        id={parent}
+                        remove={`Clear the parent: ${label(model, id)} moves to the top level`}
+                        onRemove={() => edit({ kind: "setParent", item: id, parent: null })}
+                    />
+                </ul>
+            ) : (
+                <Typography className="none">{outside ?? "None (top level)"}</Typography>
+            )}
+            <Picker
+                analysis={analysis}
+                label="Set the parent"
+                placeholder="Set the parent: #n or title"
+                refuse={(p) => judged(analysis, `${id}^${p}`, () => parentRefused(id, p))}
+                onPick={(p) => setRefused(reparent(id, p))}
+            />
+            {refused !== null ? (
+                <Typography role="status" className="pick-refused">
+                    {refused}
+                </Typography>
+            ) : null}
+        </Part>
     );
 }

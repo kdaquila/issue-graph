@@ -18,6 +18,7 @@ import {
     linkRefusal,
     mayBringError,
     newErrors,
+    parentRefusal,
     withdraw,
     type Change,
     type Edit,
@@ -67,6 +68,15 @@ export interface EditState {
      * `mayBringError` flags; `link` itself always judges in full.
      */
     linkRefused(blocker: string, item: string): string | null;
+    /**
+     * Moves `item` under `parent` (null: to the top level), as one undo step: the panel's Parent
+     * picker, and Children's "Add a child" (#82). Refused, saying why, if it's where it already is,
+     * would loop, or brings in an error the edits didn't have (past the source's depth or children
+     * limits, a link to an ancestor or descendant, a cycle). Returns why, or null once moved.
+     */
+    reparent(item: string, parent: string | null): string | null;
+    /** Why `reparent` would refuse, without moving anything, or null if it wouldn't (#82). */
+    parentRefused(item: string, parent: string | null): string | null;
     /** Removes a blocked-by link, as one undo step: a selected arrow's Delete or × (#31). */
     unlink(blocker: string, item: string): void;
     /**
@@ -185,6 +195,22 @@ function judgeLink(
     return { edits: next };
 }
 
+/** Judges moving `item` under `parent` over the edits as they stand, as `judgeLink` judges a link (#82). */
+function judgeParent(
+    state: Pick<EditState, "base" | "edits" | "verdict"> & { analysis: Analysis | null },
+    item: string,
+    parent: string | null,
+): { refused: string } | { edits: readonly Edit[] } {
+    const { base, edits, analysis, verdict } = state;
+    if (base === null || analysis === null) return { refused: "Nothing is loaded." };
+    const refused = parentRefusal(analysis.model, item, parent);
+    if (refused !== null) return { refused };
+    const next = fold(base, edits, { kind: "setParent", item, parent });
+    const brought = newErrors(verdict, derive(base, next).verdict);
+    if (brought[0] !== undefined) return { refused: `Not moved: ${brought[0].message}` };
+    return { edits: next };
+}
+
 /** The slice's initial state, and what `setLoaded` sets when a new snapshot comes in. */
 export function loadEdits(storage: Storage | undefined, base: Input) {
     const saved = readEdits(storage, base);
@@ -262,6 +288,16 @@ export function createEditSlice(
                 !mayBringError(analysis, blocker, item);
             if (clear) return null;
             const judged = judgeLink(state, blocker, item);
+            return "refused" in judged ? judged.refused : null;
+        },
+        reparent(item, parent) {
+            const judged = judgeParent(get(), item, parent);
+            if ("refused" in judged) return judged.refused;
+            push(judged.edits);
+            return null;
+        },
+        parentRefused(item, parent) {
+            const judged = judgeParent(get(), item, parent);
             return "refused" in judged ? judged.refused : null;
         },
         unlink(blocker, item) {

@@ -3,13 +3,13 @@
 // Each change folds into the list: setting a title twice is one op, setting it back is none, and
 // adding a link then removing it is nothing. The app makes no new items (#9).
 import { CHANGESET_MAJOR, CHANGESET_MINOR, type Changeset, type Op } from "../../schema/changeset.ts";
-import type { Input, Item } from "../../schema/input.ts";
+import type { FieldValue, Input, Item } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import type { Check } from "../core/checks.ts";
 import { isAncestor, label, type Model } from "../core/model.ts";
 import { jsonPath, type Problem } from "../core/problems.ts";
 import { validateChangeset } from "../core/validate.ts";
-import type { Applied } from "../core/apply.ts";
+import { sameValue, type Applied } from "../core/apply.ts";
 
 /** One pending op, and the `asOf` of the snapshot it was made on. */
 export interface Edit {
@@ -23,7 +23,10 @@ export type Change =
     | { readonly kind: "setBody"; readonly item: string; readonly body: string }
     | { readonly kind: "setParent"; readonly item: string; readonly parent: string | null }
     | { readonly kind: "addBlocker"; readonly item: string; readonly blocker: string }
-    | { readonly kind: "removeBlocker"; readonly item: string; readonly blocker: string };
+    | { readonly kind: "removeBlocker"; readonly item: string; readonly blocker: string }
+    | { readonly kind: "setStatus"; readonly item: string; readonly status: string }
+    | { readonly kind: "setType"; readonly item: string; readonly type: string | null }
+    | { readonly kind: "setField"; readonly item: string; readonly field: string; readonly value: FieldValue | null };
 
 const byId = new WeakMap<Input, ReadonlyMap<string, Item>>();
 
@@ -105,6 +108,59 @@ export function fold(base: Input, edits: readonly Edit[], change: Change, asOf: 
                     updatedAt: old?.op === "setParent" ? old.updatedAt : updatedAt(change.item),
                 });
             }
+            return list;
+        }
+        case "setStatus": {
+            const item = was.get(change.item);
+            if (item === undefined) return list;
+            const at = find((op) => op.op === "setStatus" && op.item === change.item);
+            const old = list[at]?.op;
+            if (change.status === item.status) drop(at);
+            else
+                put(at, {
+                    op: "setStatus",
+                    item: item.id,
+                    status: change.status,
+                    base: old?.op === "setStatus" ? old.base : { status: item.status },
+                    updatedAt: old?.op === "setStatus" ? old.updatedAt : updatedAt(item.id),
+                });
+            return list;
+        }
+        case "setType": {
+            const item = was.get(change.item);
+            if (item === undefined) return list;
+            const at = find((op) => op.op === "setType" && op.item === change.item);
+            const old = list[at]?.op;
+            if (change.type === (item.type ?? null)) drop(at);
+            else
+                put(at, {
+                    op: "setType",
+                    item: item.id,
+                    type: change.type,
+                    base: old?.op === "setType" ? old.base : { type: item.type ?? null },
+                    updatedAt: old?.op === "setType" ? old.updatedAt : updatedAt(item.id),
+                });
+            return list;
+        }
+        case "setField": {
+            const item = was.get(change.item);
+            if (item === undefined) return list;
+            const at = find((op) => op.op === "setField" && op.item === change.item && op.field === change.field);
+            const old = list[at]?.op;
+            // An empty list or text is no value: the op clears it (null), as the tracker would.
+            const value =
+                change.value === "" || (Array.isArray(change.value) && change.value.length === 0) ? null : change.value;
+            const now = item.fields?.[change.field] ?? null;
+            if (sameValue(value, now)) drop(at);
+            else
+                put(at, {
+                    op: "setField",
+                    item: item.id,
+                    field: change.field,
+                    value: Array.isArray(value) ? [...value] : value,
+                    base: old?.op === "setField" ? old.base : { value: Array.isArray(now) ? [...now] : now },
+                    updatedAt: old?.op === "setField" ? old.updatedAt : updatedAt(item.id),
+                });
             return list;
         }
         case "addBlocker":
@@ -225,15 +281,27 @@ export function judge(
 }
 
 /** An op in words, naming its item: the Changes dialog's line for an item the input no longer holds. */
-export function describeOp(op: Op, name: (id: string) => string): string {
-    return `${name(op.item)}: ${describeChange(op, name)}`;
+export function describeOp(op: Op, name: (id: string) => string, meta?: Input["meta"]): string {
+    return `${name(op.item)}: ${describeChange(op, name, meta)}`;
+}
+
+/** A field value in words: options by name, a list joined, none as "none". */
+export function fieldValueWords(meta: Input["meta"] | undefined, fieldId: string, value: FieldValue | null): string {
+    if (value === null || (Array.isArray(value) && value.length === 0) || value === "") return "none";
+    const field = meta?.fields?.find((f) => f.id === fieldId);
+    const option = (id: string) => field?.options?.find((o) => o.id === id)?.name ?? id;
+    if (Array.isArray(value)) return value.map(option).join(", ");
+    return field?.kind === "single" && typeof value === "string" ? option(value) : String(value);
 }
 
 /**
  * What an op does to its item, without naming the item: the Changes dialog (#70) shows the item as
  * its chip beside these words, so its number is said once.
  */
-export function describeChange(op: Op, name: (id: string) => string): string {
+export function describeChange(op: Op, name: (id: string) => string, meta?: Input["meta"]): string {
+    const status = (id: string | null) =>
+        id === null ? "none" : (meta?.statuses.find((x) => x.id === id)?.name ?? id);
+    const type = (id: string | null) => (id === null ? "none" : (meta?.types?.find((x) => x.id === id)?.name ?? id));
     switch (op.op) {
         case "setTitle":
             return `title “${op.base.title}” → “${op.title}”`;
@@ -247,14 +315,20 @@ export function describeChange(op: Op, name: (id: string) => string): string {
             return `now blocked by ${name(op.blocker)}`;
         case "removeBlocker":
             return `no longer blocked by ${name(op.blocker)}`;
-        default:
-            return op.op;
+        case "setStatus":
+            return `status ${status(op.base.status)} → ${status(op.status)}`;
+        case "setType":
+            return `type ${type(op.base.type)} → ${type(op.type)}`;
+        case "setField": {
+            const field = meta?.fields?.find((f) => f.id === op.field)?.name ?? op.field;
+            return `${field} ${fieldValueWords(meta, op.field, op.base.value)} → ${fieldValueWords(meta, op.field, op.value)}`;
+        }
     }
 }
 
 /** What the edits change, for the graph: each touched item's mark, and the links added and removed. */
 export interface Marks {
-    /** The items whose title, body, parent or blockers an edit changes. */
+    /** The items an edit changes: their title, body, status, type, fields, parent or blockers. */
     readonly items: ReadonlySet<string>;
     /** Added links, as `blocker>item`. */
     readonly added: ReadonlySet<string>;
@@ -287,6 +361,27 @@ export function linkRefusal(model: Model, blocker: string, item: string): string
     if (!model.items.has(blocker) || !model.items.has(item)) return "Link two items on the graph.";
     if (model.items.get(item)?.blockedBy.includes(blocker) === true) {
         return `${label(model, blocker)} already blocks ${label(model, item)}.`;
+    }
+    return null;
+}
+
+/**
+ * Why `item` can't be moved under `parent` (null: the top level), judged on the input on screen, or
+ * null if it can: itself, where it already is, or under itself (the parent chain would loop). Cheap;
+ * what the move would bring in (past the source's depth or children limits, a link to an ancestor,
+ * a cycle) is judged in full by the slice's `parentRefused` (#82).
+ */
+export function parentRefusal(model: Model, item: string, parent: string | null): string | null {
+    const it = model.items.get(item);
+    if (it === undefined || (parent !== null && !model.items.has(parent))) return "Pick an item on the graph.";
+    if (parent === item) return `${label(model, item)} can't be its own parent.`;
+    if (parent === it.parent) {
+        return parent === null
+            ? `${label(model, item)} is already at the top level.`
+            : `${label(model, item)} is already under ${label(model, parent)}.`;
+    }
+    if (parent !== null && isAncestor(model, item, parent)) {
+        return `${label(model, parent)} is under ${label(model, item)}: the parent chain would loop.`;
     }
     return null;
 }

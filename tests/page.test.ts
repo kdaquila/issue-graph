@@ -254,7 +254,7 @@ describe("the graph", () => {
 
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         expect(
-            within(screen.getByRole("complementary")).getByRole("heading", { name: "PLAT-12 Billing" }),
+            within(screen.getByRole("complementary")).getByText("Billing", { selector: ".title-text" }),
         ).toBeTruthy();
         // No tab strip (#52, #54): just the header and the item's details.
         expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
@@ -293,7 +293,7 @@ describe("the graph", () => {
 
             // A selection fills it, the graph's card marked, and Escape empties it again, the panel staying.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-            expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
+            expect(within(sidePanel()).getByText("Billing", { selector: ".title-text" })).toBeTruthy();
             expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
             expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
             act(() => {
@@ -337,7 +337,7 @@ describe("the graph", () => {
             // A selection opens it (#73, the owner's call), at its remembered width.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
             await waitFor(() =>
-                expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy(),
+                expect(within(sidePanel()).getByText("Billing", { selector: ".title-text" })).toBeTruthy(),
             );
             // jsdom lays nothing out, so the pane's width is checked by hand (page.md); the store's here.
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
@@ -434,7 +434,7 @@ describe("the graph", () => {
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
         expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
         const panel = screen.getByRole("complementary");
-        expect(within(panel).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
+        expect(within(panel).getByText("Billing", { selector: ".title-text" })).toBeTruthy();
         expect(within(panel).getByText("Blocked by")).toBeTruthy();
 
         act(() => {
@@ -609,7 +609,9 @@ describe("the graph", () => {
         fireEvent.keyDown(box, { key: "Enter" });
         await waitFor(() => expect(card("PLAT-9").classList.contains("m-selected")).toBe(true));
         expect(card("PLAT-6").classList.contains("box")).toBe(true);
-        expect(within(screen.getByRole("complementary")).getByText("Under:")).toBeTruthy();
+        expect(within(screen.getByRole("complementary")).getByRole("region", { name: "Parent" }).textContent).toMatch(
+            /PLAT-6/,
+        );
     });
 
     it("keeps a pasted input when the server answers after it", async () => {

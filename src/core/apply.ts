@@ -2,9 +2,9 @@
 // input it's given, and items it doesn't touch are shared with it. Memoised on the input and the
 // ops (.claude/rules/analysis.md; #354, sections 6 and 10).
 import type { Op } from "../../schema/changeset.ts";
-import { RESERVED_OPS } from "../../schema/changeset.ts";
-import type { Input, Item } from "../../schema/input.ts";
+import type { FieldValue, Input, Item } from "../../schema/input.ts";
 import { jsonPath, type Problem } from "./problems.ts";
+import { fieldValueProblem } from "./validate.ts";
 
 export interface Applied {
     /** The input with every op that could be applied applied. */
@@ -22,7 +22,8 @@ const memo = new WeakMap<Input, WeakMap<readonly Op[], Applied>>();
 
 /**
  * The input with the ops applied in order; every op names items the snapshot has. An op that can't
- * be applied (an unknown item, a parent that would make a loop, a reserved op) is skipped and
+ * be applied (an unknown item, a parent that would make a loop, a status, type, field or field
+ * value the input's metadata doesn't hold) is skipped and
  * listed in `problems`; one applied over a changed value is listed in `stale`. Adding a link that's
  * there, or removing one that isn't, changes nothing.
  */
@@ -37,6 +38,14 @@ export function applyOps(input: Input, ops: readonly Op[]): Applied {
     const applied = apply(input, ops);
     byOps.set(ops, applied);
     return applied;
+}
+
+/** Whether two field values are the same: a list's order doesn't count; null and undefined are none. */
+export function sameValue(a: FieldValue | null | undefined, b: FieldValue | null | undefined): boolean {
+    const x = a ?? null;
+    const y = b ?? null;
+    if (Array.isArray(x) && Array.isArray(y)) return same(x, y);
+    return x === y;
 }
 
 /** Whether two lists hold the same ids, in any order. */
@@ -54,11 +63,6 @@ function apply(input: Input, ops: readonly Op[]): Applied {
     ops.forEach((op, i) => {
         const at = (key?: string) => jsonPath(key === undefined ? ["ops", i] : ["ops", i, key]);
         const skip = (key: string | undefined, message: string) => problems.push({ path: at(key), message });
-        if (RESERVED_OPS.includes(op.op)) {
-            skip("op", `${op.op} is reserved for a later version, so it isn't applied.`);
-            return;
-        }
-        if (op.op === "setStatus" || op.op === "setField") return;
         const item = items.get(op.item);
         const was = snapshot.get(op.item);
         if (item === undefined) {
@@ -92,6 +96,46 @@ function apply(input: Input, ops: readonly Op[]): Applied {
                 if (was !== undefined && was.parent !== op.base.parent)
                     stale.push({ path: at(), message: changed(op.item, "parent") });
                 items.set(item.id, { ...item, parent: op.parent });
+                break;
+            }
+            case "setStatus":
+                if (!input.meta.statuses.some((st) => st.id === op.status)) {
+                    skip("status", `${JSON.stringify(op.status)} isn't one of the input's statuses.`);
+                    return;
+                }
+                if (was !== undefined && was.status !== op.base.status)
+                    stale.push({ path: at(), message: changed(op.item, "status") });
+                items.set(item.id, { ...item, status: op.status });
+                break;
+            case "setType":
+                if (op.type !== null && !(input.meta.types ?? []).some((t) => t.id === op.type)) {
+                    skip("type", `${JSON.stringify(op.type)} isn't one of the input's types.`);
+                    return;
+                }
+                if (was !== undefined && (was.type ?? null) !== op.base.type)
+                    stale.push({ path: at(), message: changed(op.item, "type") });
+                items.set(item.id, { ...item, type: op.type });
+                break;
+            case "setField": {
+                const field = (input.meta.fields ?? []).find((f) => f.id === op.field);
+                if (field === undefined) {
+                    skip("field", `${JSON.stringify(op.field)} isn't one of the input's fields.`);
+                    return;
+                }
+                const wrong =
+                    op.value === null
+                        ? undefined
+                        : fieldValueProblem(field, new Set((field.options ?? []).map((o) => o.id)), op.value);
+                if (wrong !== undefined) {
+                    skip("value", `The value doesn't fit: ${wrong}`);
+                    return;
+                }
+                if (was !== undefined && !sameValue(was.fields?.[op.field], op.base.value))
+                    stale.push({ path: at(), message: changed(op.item, `${field.name} value`) });
+                const { [op.field]: _old, ...rest } = item.fields ?? {};
+                const fields = op.value === null ? rest : { ...rest, [op.field]: op.value };
+                const { fields: _f, ...bare } = item;
+                items.set(item.id, Object.keys(fields).length === 0 ? bare : { ...bare, fields });
                 break;
             }
             case "addBlocker":
