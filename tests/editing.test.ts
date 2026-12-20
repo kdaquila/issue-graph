@@ -833,6 +833,23 @@ describe("arrows to a closed box and merged arrows: edit without opening the box
         expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12");
     });
 
+    it("marks the graph while an end is held, for the grabbing cursor (#41)", async () => {
+        const store = await standIn();
+        await waitFor(() => expect(document.querySelector(".react-flow__edgeupdater-target")).not.toBeNull());
+        const graph = document.querySelector(".graph")!;
+        const grip = document.querySelector(".react-flow__edgeupdater-target")!;
+        document.elementFromPoint = () => handle("PLAT-14", "target");
+        // Hovering the grip isn't holding it (React Flow's own \`updating\` class is the hover).
+        fireEvent.mouseEnter(grip);
+        expect(graph.hasAttribute("data-moving")).toBe(false);
+        fireEvent.mouseDown(grip, { button: 0, clientX: 0, clientY: 0 });
+        fireEvent.mouseMove(document, { clientX: 40, clientY: 40 });
+        await waitFor(() => expect(graph.hasAttribute("data-moving")).toBe(true));
+        fireEvent.mouseUp(document, { clientX: 40, clientY: 40 });
+        await waitFor(() => expect(graph.hasAttribute("data-moving")).toBe(false));
+        expect(store.getState().ops.map((o) => o.op)).toEqual(["removeBlocker", "addBlocker"]);
+    });
+
     it("judges a held end by the link it would make, not by the drawn ends", () => {
         const edge = { source: "PLAT-7", target: "PLAT-3", links: [{ blocker: "PLAT-7", item: "PLAT-10" }] };
         expect(movedLink(edge, { source: "PLAT-7", target: "PLAT-5" })).toEqual({ blocker: "PLAT-7", item: "PLAT-5" });

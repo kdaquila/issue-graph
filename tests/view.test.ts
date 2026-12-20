@@ -89,7 +89,7 @@ describe("the trace", () => {
 
     it("puts the selection and what it waits on in the selected state, and the rest, downstream included, in the unselected one (#39)", () => {
         const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
-        const m = marks(other, v, "PLAT-13", "none");
+        const m = marks(other, v, "PLAT-13");
         expect(m.nodes.get("PLAT-13")).toBe("selected");
         expect(m.nodes.get("PLAT-1")).toBe("up");
         expect(m.edges.get("PLAT-1->PLAT-12")).toBe("up");
@@ -101,15 +101,15 @@ describe("the trace", () => {
         expect(downOnly.length).toBeGreaterThan(0);
         expect(downOnly.map((n) => m.nodes.get(n.id))).toEqual(downOnly.map(() => "plain"));
         expect([...m.edges.values()].every((e) => e === "up" || e === "plain")).toBe(true);
-        const chain = marks(other, v, null, "critical");
-        expect(chain.nodes.get("PLAT-13")).toBe("lit"); // on the longest chain
-        expect(chain.nodes.get("PLAT-14")).toBe("plain");
+        // With nothing selected, nothing is marked: the Highlight field is gone (#46).
+        const unmarked = marks(other, v, null);
+        expect(unmarked.nodes.size + unmarked.edges.size).toBe(0);
     });
 
     it("gives a selected parent's open descendants the selected state", () => {
         const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
         const parent = v.nodes.find((n) => n.kind === "box")!;
-        const m = marks(other, v, parent.id, "none");
+        const m = marks(other, v, parent.id);
         expect(m.nodes.get(parent.id)).toBe("selected");
         for (const c of parent.children) expect(["selected", "up"]).toContain(m.nodes.get(c));
     });

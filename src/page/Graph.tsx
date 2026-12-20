@@ -99,7 +99,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const expanded = useGraph((s) => s.expanded);
     const { matches, showDone } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
-    const highlight = useGraph((s) => s.highlight);
     const select = useGraph((s) => s.select);
     const changes = useGraph((s) => s.marks);
     const link = useGraph((s) => s.link);
@@ -150,8 +149,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const pending = laid === null || laid.view !== view;
     const shown = laid?.view ?? null;
     const m = useMemo(
-        () => (analysis === null || shown === null ? null : marks(analysis, shown, selected, highlight)),
-        [analysis, shown, selected, highlight],
+        () => (analysis === null || shown === null ? null : marks(analysis, shown, selected)),
+        [analysis, shown, selected],
     );
     const nodes = useMemo(
         () => (laid === null || m === null ? [] : toNodes(laid.view, laid.layout, m.nodes, matches, arrow)),
@@ -244,11 +243,16 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         },
         [relink, selectArrow],
     );
+    // Whether an arrow's end is held, for the grabbing cursor (#41): React Flow's own `updating`
+    // class on the edge means its anchor is hovered, not held.
+    const [moving, setMoving] = useState(false);
     const reconnectStart = useCallback((_: unknown, e: LinkEdge) => {
         held.current = e.data?.edge ?? null;
+        setMoving(true);
     }, []);
     const reconnectEnd = useCallback(() => {
         held.current = null;
+        setMoving(false);
     }, []);
     // React Flow gives a node that's neither draggable nor selectable an inline `pointer-events:
     // none` unless the flow has a node mouse handler, and the cards' buttons inherit it (#19). The
@@ -272,6 +276,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
             className="graph"
             data-pending={pending ? "" : undefined}
             data-connecting={connecting ?? undefined}
+            data-moving={moving ? "" : undefined}
             data-arrow={arrow === null ? undefined : ""}
         >
             <ReactFlow<CardNode | BoxNode, LinkEdge>
