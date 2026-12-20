@@ -52,18 +52,6 @@ afterEach(() => {
     localStorage.clear();
 });
 
-/** Whether the panel's section header named so says its section is open. */
-function expanded(name: RegExp): string | null {
-    return screen.getByRole("button", { name }).getAttribute("aria-expanded");
-}
-
-/** The overview's Status counts, each row as its name and count. */
-function statusRows(): string[] {
-    return [...document.querySelectorAll(".status-counts li")].map(
-        (li) => `${li.querySelector(".sname")!.textContent} ${li.querySelector(".n")!.textContent}`,
-    );
-}
-
 /** React Flow's viewport, read from the transform it writes. */
 function viewport(): { x: number; y: number; zoom: number } {
     const t = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
@@ -189,9 +177,9 @@ describe("the graph", () => {
         const bar = screen.getByRole("toolbar", { name: "The view" });
         expect(within(bar).queryByLabelText(/Highlight/)).toBeNull();
         expect(within(bar).queryByRole("combobox")).toBeNull();
-        // Nothing is marked until something is selected; the overview still lists the longest chain.
+        // Nothing is marked until something is selected, and there's no panel (#54).
         expect(document.querySelector(":is(.card, .box, .link):is(.m-selected, .m-up, .m-lit)")).toBeNull();
-        expect(within(screen.getByRole("complementary")).getByRole("button", { name: /^Longest chain/ })).toBeTruthy();
+        expect(screen.queryByRole("complementary")).toBeNull();
     });
 
     it("shows each card's status as its plain name, coloured by category, and a parent's leaves by status", async () => {
@@ -204,70 +192,40 @@ describe("the graph", () => {
         expect(within(card("PLAT-1")).getByRole("img").getAttribute("aria-label")).toBe(
             "Leaves: 3 To Do, 1 In Progress, 2 Done, 1 Won't Do",
         );
-        // The overview counts every item by status; no Ready, In flight or holding-up sections.
+        // No Ready, In flight or holding-up sections in an item's details.
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         const panel = screen.getByRole("complementary");
-        expect(statusRows()).toContain("To Do 6");
         expect(within(panel).queryByText("Ready")).toBeNull();
         expect(within(panel).queryByText("In flight")).toBeNull();
     });
 
-    it("folds each overview section from its header, lists Status counts as rows, and remembers it (#32)", async () => {
-        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+    it("shows no panel with nothing selected, one for a card or an arrow, and ignores an old fold state (#54)", async () => {
+        // The overview's folds (#32) were saved under this key: a page with one loads as any other.
+        localStorage.setItem("issue-graph:panel:1", JSON.stringify({ folded: ["cycles", "checks"] }));
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        const panel = screen.getByRole("complementary");
-        // Status counts first, one row per status the items have, in the statuses' order, zeros left out.
-        const doc = JSON.parse(other) as {
-            meta: { statuses: { id: string; name: string }[] };
-            items: { status: string }[];
-        };
-        const expected = doc.meta.statuses.flatMap((s) => {
-            const n = doc.items.filter((i) => i.status === s.id).length;
-            return n === 0 ? [] : [`${s.name} ${n}`];
-        });
-        expect(statusRows()).toEqual(expected);
-        const headers = within(panel)
-            .getAllByRole("heading", { level: 3 })
-            .map((h) => h.textContent);
-        expect(headers).toEqual([
-            `▾Status counts (${doc.items.length})`,
-            expect.stringMatching(/^▾Longest chain \(\d+\)$/),
-            "▾Cycles (0)",
-            expect.stringMatching(/^▾Checks \(\d+\)$/),
-        ]);
+        expect(screen.queryByRole("complementary")).toBeNull();
+        expect(screen.queryByText(/Status counts|Longest chain/)).toBeNull();
 
-        // Each header is a native button saying whether its section is open; a click folds it away.
-        for (const name of [/^Status counts/, /^Longest chain/, /^Cycles/, /^Checks/]) {
-            const header = within(panel).getByRole("button", { name });
-            expect(header.tagName).toBe("BUTTON");
-            expect(header.getAttribute("aria-expanded")).toBe("true");
-            const body = document.getElementById(header.getAttribute("aria-controls")!)!;
-            expect(body.textContent).not.toBe("");
-            fireEvent.click(header);
-            expect(header.getAttribute("aria-expanded")).toBe("false");
-            await waitFor(() => expect(body.textContent).toBe(""));
-        }
-        // Back from the keyboard: the header takes focus, and a native button turns Enter and Space
-        // into a click (jsdom doesn't, so the click stands in; checked by hand with real keys).
-        const chain = within(panel).getByRole("button", { name: /^Longest chain/ });
-        chain.focus();
-        expect(document.activeElement).toBe(chain);
-        fireEvent.click(chain);
-        expect(chain.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        expect(
+            within(screen.getByRole("complementary")).getByRole("heading", { name: "PLAT-12 Billing" }),
+        ).toBeTruthy();
+        // × clears the selection, and the panel goes with it.
+        fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Clear the selection" }));
+        expect(screen.queryByRole("complementary")).toBeNull();
 
-        // A fresh page keeps what was folded, for any source.
-        cleanup();
-        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(sample) }));
-        await waitFor(() => screen.getByRole("button", { name: /^Status counts/ }));
-        expect([/^Status counts/, /^Longest chain/, /^Cycles/, /^Checks/].map(expanded)).toEqual([
-            "false",
-            "true",
-            "false",
-            "false",
-        ]);
-        expect(statusRows()).toEqual([]);
-        fireEvent.click(screen.getByRole("button", { name: /^Status counts/ }));
-        await waitFor(() => expect(statusRows().length).toBeGreaterThan(0));
-        expect(JSON.parse(localStorage.getItem("issue-graph:panel:1")!)).toEqual({ folded: ["cycles", "checks"] });
+        // An arrow's details show in the panel too.
+        const edge = document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit');
+        expect(edge).not.toBeNull();
+        fireEvent.click(edge!);
+        await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
+        expect(within(screen.getByRole("complementary")).getByRole("heading", { level: 2 }).textContent).toBe(
+            "PLAT-1 blocks PLAT-12",
+        );
+        // The old key is left alone: nothing reads it.
+        expect(localStorage.getItem("issue-graph:panel:1")).not.toBeNull();
     });
 
     it("traces a click, shows the item in the panel, and Escape clears it", async () => {
@@ -284,7 +242,8 @@ describe("the graph", () => {
             fireEvent.keyDown(window, { key: "Escape" });
         });
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(false));
-        expect(within(screen.getByRole("complementary")).getByRole("heading", { name: "Overview" })).toBeTruthy();
+        // With nothing selected there's no panel (#54).
+        expect(screen.queryByRole("complementary")).toBeNull();
     });
 
     it("shows links outside the graph as text, never as cards (#24)", async () => {
@@ -931,9 +890,6 @@ describe("Color by (#39)", () => {
         // The fixture's statuses have no colour: To Do takes the palette's first, In Progress its second.
         expect(cardColor("PLAT-12")).toBe("#4e79a7");
         expect(cardColor("PLAT-1")).toBe("#f28e2b");
-        // The overview's Status counts take the same colours.
-        const swatch = document.querySelector<HTMLElement>('.status-counts li[data-status="10001"] .swatch');
-        expect(swatch?.style.background).toBe("rgb(242, 142, 43)");
     });
 
     it("keeps the selected and unselected states with Color by on", async () => {

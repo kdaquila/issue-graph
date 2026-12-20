@@ -1,6 +1,7 @@
 // The bar over the graph: Expand all, Collapse all, Reset View, and a slot for the filters (#360;
 // Done, now Closed items, is in their menu, #33) and the edit controls (#361), passed in as
-// children. MUI's (#394). The Highlight field is gone (#46): Longest chain is the overview's.
+// children. MUI's (#394). The Highlight field is gone (#46), and the
+// overview's Longest chain with it (#54): the CLI's report keeps the critical path.
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import type { ReactNode } from "react";

@@ -1,8 +1,7 @@
-// The panel: the selected item's details, or, with nothing selected, the overview (Overview.tsx:
-// Status counts, the longest chain, cycles, checks, each section folding away, #32). It floats at the right on a
-// wide window and docks below the graph under 900px (style.css). Later steps add their own sections
-// to ItemDetails (editing, #361) and to the overview. MUI's Paper and buttons (#394). No tabs: the
-// pending edits are the Changes dialog's, opened from the bar (#52, EditControls.tsx).
+// The panel: the selected item's or arrow's details, and nothing at all with nothing selected (#54:
+// the overview is gone). It floats at the right on a wide window and docks below the graph under
+// 900px (style.css). MUI's Paper and buttons (#394). No tabs: the pending edits are the Changes
+// dialog's, opened from the bar (#52, EditControls.tsx).
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
@@ -15,7 +14,6 @@ import { ancestors, label, waitingOn } from "../core/model.ts";
 import { ItemChip, StatusChip } from "./chips.tsx";
 import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
 import { fieldValues, names } from "./describe.ts";
-import { Overview } from "./Overview.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
 export function Panel() {
@@ -28,11 +26,13 @@ export function Panel() {
     const selectArrow = useGraph((s) => s.selectArrow);
     if (analysis === null) return null;
     const item = selected === null ? undefined : analysis.model.items.get(selected);
+    // Nothing selected (or a selection the input no longer holds): no panel, and the graph has the room.
+    if (arrow === null && item === undefined) return null;
     const heading =
         arrow !== null
             ? arrowHeading(analysis, arrow)
             : item === undefined
-              ? "Overview"
+              ? ""
               : `${label(analysis.model, item.id)} ${item.title}`;
     return (
         <Paper
@@ -46,15 +46,13 @@ export function Panel() {
                 <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
                     {heading}
                 </Typography>
-                {item !== undefined || arrow !== null ? (
-                    <IconButton
-                        size="small"
-                        aria-label="Clear the selection"
-                        onClick={() => (arrow !== null ? selectArrow(null) : select(null))}
-                    >
-                        ×
-                    </IconButton>
-                ) : null}
+                <IconButton
+                    size="small"
+                    aria-label="Clear the selection"
+                    onClick={() => (arrow !== null ? selectArrow(null) : select(null))}
+                >
+                    ×
+                </IconButton>
                 <IconButton
                     size="small"
                     aria-expanded={open}
@@ -69,9 +67,7 @@ export function Panel() {
                 <div className="panel-body" id="panel-body">
                     {arrow !== null ? (
                         <ArrowDetails analysis={analysis} arrow={arrow} />
-                    ) : item === undefined ? (
-                        <Overview analysis={analysis} />
-                    ) : (
+                    ) : item === undefined ? null : (
                         <ItemDetails analysis={analysis} id={item.id} />
                     )}
                 </div>
