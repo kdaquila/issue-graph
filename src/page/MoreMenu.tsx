@@ -1,7 +1,8 @@
-// The ⋯ menu (#62), at the bar's right end: Import from file (was the header's Open file…), Import
+// The ⋯ menu (#62), right after Filters (#72; at the bar's right end before): an icon-only button in
+// the bar's command-bar style (Toolbar.tsx), opening Import from file (was the header's Open file…), Import
 // from clipboard (was Paste…) and Copy changes to clipboard (the Changes dialog's Copy changeset,
 // off with a tooltip saying why when there's nothing to copy or errors block export). Each item an
-// icon and its whole phrase, drawn glyphs (glyph.tsx). What a copy did shows beside the button for
+// icon and its whole phrase, drawn glyphs (glyph.tsx). What a copy did shows after the button for
 // a few seconds. MUI's.
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
@@ -41,28 +42,28 @@ export function MoreMenu({ imports }: { readonly imports: Imports }) {
     };
     return (
         <Box className="more" role="group" aria-label="Import and copy">
-            {said === null ? null : (
-                <Typography component="span" className="more-said" role="status">
-                    {said}
-                </Typography>
-            )}
             <IconButton
-                className="more-btn"
+                className={`bar-btn bar-icon more-btn${anchor === null ? "" : " open"}`}
                 aria-label="More: import and copy"
-                title="Import, copy"
+                title="More"
+                disableFocusRipple
                 aria-haspopup="menu"
                 aria-expanded={anchor !== null}
                 onClick={(e) => setAnchor(e.currentTarget)}
             >
                 <Glyph d={DOTS} className="glyph-dots" />
             </IconButton>
+            {said === null ? null : (
+                <Typography component="span" className="more-said" role="status">
+                    {said}
+                </Typography>
+            )}
             <Menu
                 open={anchor !== null}
                 anchorEl={anchor}
                 onClose={() => setAnchor(null)}
                 onKeyDown={keepEscape}
-                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                transformOrigin={{ vertical: "top", horizontal: "right" }}
+                anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
                 slotProps={{
                     paper: { className: "more-menu" },
                     list: { "aria-label": "Import and copy", disabledItemsFocusable: true },

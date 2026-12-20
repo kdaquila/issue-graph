@@ -1,10 +1,9 @@
-// The View menu (#62), first in the bar, left of Filters: a "View" button with an eye, opening a
+// The View menu (#62), first in the bar, left of Filters: a "View" button with an eye and a ⌄ (#72), opening a
 // menu of Expand all, Collapse all and Reset view (each runs and closes the menu) and Color by,
 // whose choices and legend open beside the menu as a filter's do in the Filters menu (#30), or in
 // its place on a narrow window. Opening the menu changes nothing in the view. MUI's, in the Filters
 // menu's style; each item an icon and its whole phrase, drawn glyphs (glyph.tsx).
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
 import MenuItem from "@mui/material/MenuItem";
@@ -15,6 +14,7 @@ import { ColorByChoices, useColorByName } from "./ColorBy.tsx";
 import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET } from "./glyph.tsx";
 import { keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
+import { BarButton } from "./Toolbar.tsx";
 
 /** Color by's submenu, while it's open: the row it hangs from, and where it shows. */
 type Open = null | { readonly row: HTMLElement; readonly side: Side };
@@ -127,15 +127,15 @@ export function ViewMenu() {
 
     return (
         <Box className="view-menu" role="group" aria-label="View">
-            <Button
+            <BarButton
                 className="view-btn"
+                icon={EYE}
+                open={anchor !== null}
                 aria-haspopup="dialog"
-                aria-expanded={anchor !== null}
-                startIcon={<Glyph d={EYE} />}
                 onClick={(e) => setAnchor(e.currentTarget)}
             >
                 View
-            </Button>
+            </BarButton>
             <Popover
                 open={anchor !== null}
                 anchorEl={anchor}
