@@ -6,7 +6,7 @@
 //
 // Its shape is a GitHub snapshot's, at about the scale of a real project's: six epics (one per
 // workstream) of features and tasks two and three levels deep, one with ten unlinked sub-issues; a
-// closed branch four levels deep; and a long tail of loose top-level issues, most features among them
+// closed branch and an open one four levels deep; and a long tail of loose top-level issues, most features among them
 // split into steps. Every native status, blocked-by links within and across parents, single, multi,
 // date and number fields, labels, people and milestones. Its links are kept clean for the checks:
 // none implied by another, none between an item and its own ancestor, none that closes a cycle (the
@@ -31,7 +31,7 @@ const REPO = "example-org/sample-app";
 const URL_BASE = `https://github.com/${REPO}`;
 
 const STATUSES = [
-    { id: "draft", name: "Draft", category: "open", startable: false },
+    { id: "draft", name: "Draft", category: "open" },
     { id: "backlog", name: "Backlog", category: "open" },
     { id: "todo", name: "Todo", category: "open" },
     { id: "in-progress", name: "In progress", category: "active" },
@@ -431,8 +431,7 @@ function generate(seed = 7): Input {
         }
     }
 
-    // A closed branch four levels deep: the source's depth, which the profile's convention (three) only
-    // flags on open items.
+    // A closed branch four levels deep.
     const legacy = add("Retire the first prototype", "feature", null, "done", null);
     const legacyApp = add("Move its users to the new app", "task", legacy.id, "done", null);
     const legacyExport = add("Export their recipes", "task", legacyApp.id, "done", null);
@@ -465,6 +464,14 @@ function generate(seed = 7): Input {
     }
     // And two epics in order.
     (epics[3] as Item).blockedBy.push((epics[0] as Item).id);
+
+    // An open branch four levels deep too: GitHub nests up to eight, and the app takes any depth (#8).
+    const importer = add("Import recipes from other apps", "feature", null, "todo", null);
+    const importFile = add("Import from a file", "feature", importer.id, "todo", null);
+    const formats = add("Read each file format", "task", importFile.id, "todo", null);
+    const csv = add("Read the CSV export", "task", formats.id, "in-progress", null);
+    add("Read the JSON export", "task", formats.id, "todo", null).blockedBy.push(csv.id);
+    add("Import from a link", "task", importer.id, "draft", null).blockedBy.push(importFile.id);
 
     function topOf(item: Item): string {
         let at = item;
@@ -511,7 +518,7 @@ function generate(seed = 7): Input {
     }
 
     return {
-        schema: "issue-graph/input@1.0",
+        schema: "issue-graph/input@2.0",
         source: {
             kind: "github",
             name: REPO,
@@ -519,10 +526,6 @@ function generate(seed = 7): Input {
             asOf: "2026-12-19T12:00:00Z",
             producer: "fixtures/sample/generate.ts",
             limits: { maxDepth: 8, maxChildren: 100, maxLinks: 50 },
-        },
-        profile: {
-            maxDepth: 3,
-            sortField: "priority",
         },
         meta: {
             statuses: STATUSES.map((s) => ({ ...s })),

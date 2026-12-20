@@ -139,22 +139,6 @@ export function inputProblems(input: Input): Problem[] {
         if (!fields.has(field.id)) fields.set(field.id, { field, options: new Set(options.keys()) });
     });
 
-    const sortField = input.profile?.sortField;
-    if (sortField !== undefined) {
-        const found = fields.get(sortField);
-        if (found === undefined) {
-            problems.push({
-                path: jsonPath(["profile", "sortField"]),
-                message: `The sort field ${JSON.stringify(sortField)} isn't one of meta.fields.`,
-            });
-        } else if (found.field.kind !== "single") {
-            problems.push({
-                path: jsonPath(["profile", "sortField"]),
-                message: `The sort field ${JSON.stringify(found.field.name)} is a ${found.field.kind} field; it should be a single-select field.`,
-            });
-        }
-    }
-
     input.items.forEach((item, i) => {
         const at: Segment[] = ["items", i];
         const who = `Item ${JSON.stringify(item.id)}`;

@@ -383,7 +383,7 @@ function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: 
                     rows={12}
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    placeholder='{"schema": "issue-graph/input@1.0", …}'
+                    placeholder='{"schema": "issue-graph/input@2.0", …}'
                     className="mono"
                     slotProps={{ htmlInput: { "aria-label": "The input's JSON" } }}
                 />
@@ -406,7 +406,7 @@ function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: Layout
             return (
                 <Message>
                     There's no <code>.data/input.json</code> on the server yet. A producer writes it there (an{" "}
-                    <code>issue-graph/input@1</code> document); then reload. Or open, drop or paste a file.
+                    <code>issue-graph/input@2</code> document); then reload. Or open, drop or paste a file.
                 </Message>
             );
         case "refused":

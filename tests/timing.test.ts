@@ -53,9 +53,8 @@ export function generate(n: number, seed = 357): Input {
     }
     // A link to an earlier item can be one to an ancestor; the checks flag those, and they're kept.
     return {
-        schema: "issue-graph/input@1.0",
+        schema: "issue-graph/input@2.0",
         source: { asOf: "2026-12-19T00:00:00Z", limits: { maxDepth: 8, maxChildren: 100, maxLinks: 50 } },
-        profile: { maxDepth: 3 },
         meta: { statuses: STATUSES.map((s) => ({ ...s })) },
         items,
     };
@@ -72,7 +71,7 @@ describe("the analysis' speed", () => {
             const start = performance.now();
             const a = analyse(fresh);
             best = Math.min(best, performance.now() - start);
-            expect(a.states.size).toBe(3000);
+            expect(a.model.items.size).toBe(3000);
         }
         console.log(`analyse, 3,000 items: ${best.toFixed(1)} ms (best of 5)`);
         expect(best).toBeLessThan(BUDGET_MS);

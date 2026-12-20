@@ -6,7 +6,7 @@ describe("issue-graph validate", () => {
     it("summarises a valid input", () => {
         const { out, code } = run(["validate", here("fixtures/other/input.json")]);
         expect(code).toBe(0);
-        expect(out).toMatch(/valid input@1\.0 from PLAT, as of 2026-12-01T12:00:00Z: 14 items, 4 statuses\.$/);
+        expect(out).toMatch(/valid input@2\.0 from PLAT, as of 2026-12-01T12:00:00Z: 14 items, 4 statuses\.$/);
     });
 
     it("summarises a valid changeset", () => {
@@ -33,31 +33,18 @@ describe("issue-graph report", () => {
         const { out, code } = run(["report", here(file)]);
         expect(code).toBe(0);
         const headings = out.split("\n").filter((l) => /^\S/.test(l));
-        expect(headings).toEqual([
-            "States:",
-            "Ready:",
-            "Critical path:",
-            "Not ready, holding work up:",
-            "Cycles:",
-            "Checks:",
-        ]);
+        expect(headings).toEqual(["Critical path:", "Cycles:", "Checks:"]);
     });
 
-    it("finds four states on other, where nothing is marked not startable", () => {
-        const { out } = run(["report", "--only", "states", here("fixtures/other/input.json")]);
-        expect(out).toBe(
-            ["States:", "  Ready: 2 items", "  In progress: 4 items", "  Waiting: 5 items", "  Done: 3 items"].join(
-                "\n",
-            ),
-        );
+    it("prints `#n [Status] title` lines, the status as stored, with where each sits", () => {
+        const { out } = run(["report", "--only=critical", here("fixtures/sample/input.json")]);
+        expect(out).toMatch(/^Critical path:\n {2}6 items:\n/);
+        expect(out).toContain("    #45 [In progress] Rank by how few items are missing (under #38 › #43)");
+        expect(out).toContain("    #38 [In progress] Search: find a recipe by what's in the cupboard");
     });
 
-    it("prints `#n [Status] title` lines, with where each sits", () => {
-        const { out } = run(["report", "--only=ready", "--only", "stalled", here("fixtures/sample/input.json")]);
-        expect(out).toMatch(/^Ready:\n {2}#\d+ \[Backlog\] /);
-        expect(out).toContain("    #35 [In review] Round to sensible kitchen units");
-        expect(out).toContain("(under #16 › #33)");
-        expect(out).toMatch(/\n\nNot ready, holding work up:\n {2}#40 \[Draft\] .*: holds up 8 items\n/);
+    it.each(["states", "ready", "stalled"])("refuses the retired %s section", (section) => {
+        expect(run(["report", "--only", section, here("fixtures/sample/input.json")]).code).toBe(2);
     });
 
     it("refuses an unknown section or an invalid input", () => {

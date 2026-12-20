@@ -101,9 +101,9 @@ describe("a session plan on the page", () => {
         expect(screen.getByRole("link", { name: "#1" }).getAttribute("href")).toBe("https://x/issues/1");
         expect(screen.getByRole("link", { name: "PR #2" }).getAttribute("href")).toBe("https://x/pull/2");
         expect(document.querySelector(".page.plan")).not.toBeNull();
-        // Done steps are shown, and the in-progress one is the one ringed (.plan .card.s-inProgress).
-        expect(card("design").classList.contains("s-done")).toBe(true);
-        expect(card("api-db").classList.contains("s-inProgress")).toBe(true);
+        // Done steps are shown, and the in-progress one is the one ringed (.plan .card.c-active).
+        expect(card("design").classList.contains("c-closed")).toBe(true);
+        expect(card("api-db").classList.contains("c-active")).toBe(true);
         expect(screen.queryByText(/is the session still working/)).toBeNull();
         expect(await screen.findByRole("combobox", { name: "Showing" })).toBeTruthy();
     });
@@ -139,7 +139,7 @@ describe("a session plan on the page", () => {
         state.text = JSON.stringify(next);
 
         await waitFor(() => card("ui-tests"));
-        expect(card("ui").classList.contains("s-inProgress")).toBe(true);
+        expect(card("ui").classList.contains("c-active")).toBe(true);
         const s = store.getState();
         expect(s.selected).toBe("ui");
         expect(s.expanded.has("api")).toBe(false);
@@ -152,7 +152,7 @@ describe("a session plan on the page", () => {
         expect(await screen.findByText(/latest copy was refused/)).toBeTruthy();
         expect(card("ui-tests")).toBeTruthy();
         state.text = JSON.stringify(ok(setStatus(next, ["ui"], "Done")));
-        await waitFor(() => expect(card("ui").classList.contains("s-done")).toBe(true));
+        await waitFor(() => expect(card("ui").classList.contains("c-closed")).toBe(true));
         expect(screen.queryByText(/latest copy was refused/)).toBeNull();
 
         // An unchanged file is read but not redrawn.
