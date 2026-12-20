@@ -20,7 +20,7 @@ import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
-import { Glyph } from "./glyph.tsx";
+import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyph.tsx";
 import { useGraph } from "./store.ts";
 
 export interface AddressRowProps {
@@ -114,14 +114,6 @@ function keepEscape(e: KeyboardEvent) {
         e.nativeEvent.stopImmediatePropagation();
     }
 }
-
-/** Up one level's, Refresh's, each ›'s and Search's glyphs (#45, #51), drawn by `Glyph` (glyph.tsx). */
-const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
-/** A ›: turned a quarter down while its menu is open. */
-const CHEVRON = "M6 3.5 10.5 8 6 12.5";
-const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
-/** Search's magnifying glass (#51): a lens and its handle, their ink box centred in the 16 px box. */
-const LENS = "M11 6.75A4.25 4.25 0 1 1 2.5 6.75A4.25 4.25 0 1 1 11 6.75ZM10 10 13.5 13.5";
 
 /** The Autocomplete's list shown in place, in the menu's own popover, not in a popper of its own. */
 function InPlace({ open, children, className, role }: PopperProps) {

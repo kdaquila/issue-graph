@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { App } from "../src/page/App.tsx";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
-import { sideFor } from "../src/page/Filters.tsx";
+import { sideFor } from "../src/page/menus.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
@@ -58,6 +58,32 @@ afterEach(() => {
     cleanup();
     localStorage.clear();
 });
+
+/** Runs an item of the bar's View menu (#62): Expand all, Collapse all or Reset view. */
+async function viewItem(name: string) {
+    fireEvent.click(screen.getByRole("button", { name: "View" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "View" })).getByRole("menuitem", { name }));
+    // The menu closes as the item runs; wait for it to go, so the next menu opens over a clear page.
+    await waitFor(() => expect(document.querySelector(".vm")).toBeNull());
+}
+
+/** The View menu's Color by row, stepping back to the rows if Color by took their place. */
+function colorByRow(): HTMLElement {
+    const back = screen.queryByRole("button", { name: "Back to the View menu" });
+    if (back !== null) fireEvent.click(back);
+    return screen.getByRole("menuitem", { name: /^Color by/ });
+}
+
+/** Import from clipboard (#62): the ⋯ menu's item, or the button shown while there's no graph. */
+async function importClipboard() {
+    const button = screen.queryByRole("button", { name: "Import from clipboard" });
+    if (button !== null) {
+        fireEvent.click(button);
+        return;
+    }
+    fireEvent.click(await screen.findByRole("button", { name: /^More/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Import from clipboard" }));
+}
 
 /** React Flow's viewport, read from the transform it writes. */
 function viewport(): { x: number; y: number; zoom: number } {
@@ -142,7 +168,8 @@ describe("loading", () => {
     it("says there's no input yet when the server has none", async () => {
         render(createElement(App, { engine, fetcher: serve("", 404) }));
         await screen.findByText(/no/, { selector: "p" });
-        expect(screen.getByRole("button", { name: "Paste…" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Import from file" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Import from clipboard" })).toBeTruthy();
     });
 
     it("warns when the data is more than a day old", async () => {
@@ -172,9 +199,9 @@ describe("the graph", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Close PLAT-1" }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
-        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
-        fireEvent.click(screen.getByRole("button", { name: "Collapse all" }));
+        await viewItem("Collapse all");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull());
     });
 
@@ -443,7 +470,7 @@ describe("the graph", () => {
     it("opens and closes a box without moving the view under it", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         const before = viewport();
@@ -495,7 +522,7 @@ describe("the graph", () => {
     it("doesn't move the view when a press focuses a wide box's ▾", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         const close = screen.getByRole("button", { name: "Close PLAT-1" });
@@ -532,7 +559,8 @@ describe("the graph", () => {
         const later = Promise.withResolvers<Response>();
         const slow = (() => later.promise) as typeof fetch;
         render(createElement(App, { engine, fetcher: slow }));
-        fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
+        await importClipboard();
+        await screen.findByRole("dialog", { name: "Paste an input" });
         fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
         fireEvent.click(screen.getByRole("button", { name: "Load" }));
         await waitFor(() => card("PLAT-1"));
@@ -543,7 +571,8 @@ describe("the graph", () => {
 
     it("reads a pasted input", async () => {
         render(createElement(App, { engine, fetcher: serve("", 404) }));
-        fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
+        await importClipboard();
+        await screen.findByRole("dialog", { name: "Paste an input" });
         fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
         fireEvent.click(screen.getByRole("button", { name: "Load" }));
         await waitFor(() => card("PLAT-1"));
@@ -826,7 +855,7 @@ describe("the filters", () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await viewItem("Expand all");
         await waitFor(() => card("PLAT-4"));
         expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
 
@@ -848,11 +877,11 @@ describe("the filters", () => {
         await closeFilters();
         cleanup();
 
-        // Saved with the view; Reset View turns it off.
+        // Saved with the view; Reset view turns it off.
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /^Reset View/ }));
+        await viewItem("Reset view");
         expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
         openFilters();
         expect(screen.getByRole("menuitemcheckbox", { name: /Closed items/ }).getAttribute("aria-checked")).toBe(
@@ -967,10 +996,27 @@ describe("the filters", () => {
     });
 });
 
-/** Color by's menu: opened from its button in the bar. */
+/** Color by's submenu: opened from the View menu's Color by row (#62). */
 function openColorBy(): HTMLElement {
-    if (document.querySelector(".cbm") === null) fireEvent.click(screen.getByRole("button", { name: /^Color by/ }));
-    return screen.getByRole("dialog", { name: "Color by" });
+    if (document.querySelector(".cbm") === null) {
+        if (document.querySelector(".vm") === null) fireEvent.click(screen.getByRole("button", { name: "View" }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /^Color by/ }));
+    }
+    // Beside the menu (a group named Color by) or, where the window has no room (jsdom's, since every
+    // element is 1200 wide there), in its place.
+    return document.querySelector<HTMLElement>(".cbm")!;
+}
+
+/** Closes the View menu, its submenu first: Escape steps back once each. */
+async function closeView() {
+    for (const sel of [".cbm", ".vm"]) {
+        const at = document.querySelector<HTMLElement>(sel);
+        if (at === null) continue;
+        act(() => {
+            fireEvent.keyDown(at, { key: "Escape" });
+        });
+        await waitFor(() => expect(document.querySelector(sel)).toBeNull());
+    }
 }
 
 /** The colour Color by gave a card or box, or null with none. */
@@ -979,13 +1025,181 @@ function cardColor(id: string): string | null {
     return el.classList.contains("cb") ? el.style.getPropertyValue("--cb") : null;
 }
 
-describe("Color by (#39)", () => {
-    it("sits beside Filters and lists None and every facet the Filters menu lists", async () => {
-        render(createElement(App, { engine, fetcher: serve(fielded) }));
+describe("the bar and the header (#62)", () => {
+    it("holds View, Filters and ⋯ in that order, no Undo or Redo, and Changes in the header", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const groups = [...bar.querySelectorAll("[role='group']")].map((g) => g.getAttribute("aria-label"));
-        expect(groups.indexOf("Color by")).toBe(groups.indexOf("The filters") + 1);
+        expect(groups).toEqual(["View", "The filters", "Import and copy"]);
+        for (const name of ["Undo", "Redo", "Expand all", "Collapse all", "Open file…", "Paste…"])
+            expect(screen.queryByRole("button", { name })).toBeNull();
+        expect(within(bar).queryByRole("button", { name: /^Changes/ })).toBeNull();
+        const changes = within(document.querySelector<HTMLElement>("header.top")!).getByRole("button", {
+            name: "Changes (0)",
+        });
+        expect(changes.classList.contains("MuiButton-contained")).toBe(true);
+        // The View and Filters buttons carry an icon beside their label.
+        for (const name of ["View", "Filters"])
+            expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
+    });
+
+    it("has View's items each with an icon and its phrase, and opening it changes nothing", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const before = store.getState().expanded;
+        fireEvent.click(screen.getByRole("button", { name: "View" }));
+        const menu = screen.getByRole("dialog", { name: "View" });
+        const items = within(menu).getAllByRole("menuitem");
+        expect(items.map((i) => i.querySelector(".MuiListItemText-primary")?.textContent)).toEqual([
+            "Expand all",
+            "Collapse all",
+            "Reset view",
+            "Color by",
+        ]);
+        for (const item of items) expect(item.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
+        expect(document.activeElement).toBe(items[0]);
+        expect(store.getState().expanded).toBe(before);
+        // Color by says what it's set to.
+        expect(items[3]!.querySelector(".fm-set")?.textContent).toBe("None");
+        await closeView();
+        // An item runs and closes the menu.
+        await viewItem("Expand all");
+        await waitFor(() => card("PLAT-9"));
+        expect(document.querySelector(".vm")).toBeNull();
+    });
+
+    it("opens Color by beside the menu by → and goes back by ←, or in its place on a narrow window", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        // Wide enough for the submenu beside the menu (every element is 1200 wide here).
+        await withWindowWidth(1600, async () => {
+            fireEvent.click(screen.getByRole("button", { name: "View" }));
+            const row = screen.getByRole("menuitem", { name: /^Color by/ });
+            fireEvent.keyDown(row, { key: "ArrowRight" });
+            const sub = screen.getByRole("group", { name: "Color by" });
+            expect(row.getAttribute("aria-expanded")).toBe("true");
+            // The current choice takes the focus; ← goes back to the row.
+            expect(document.activeElement).toBe(within(sub).getByRole("menuitemradio", { name: "None" }));
+            fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+            expect(document.querySelector(".cbm")).toBeNull();
+            expect(document.activeElement).toBe(row);
+            // Escape from the submenu steps back to the rows, then closes the menu, keeping the selection.
+            fireEvent.click(row);
+            await closeView();
+        });
+        await withWindowWidth(500, async () => {
+            fireEvent.click(screen.getByRole("button", { name: "View" }));
+            fireEvent.click(screen.getByRole("menuitem", { name: /^Color by/ }));
+            // In the menu's place: the rows are gone, ‹ goes back to them.
+            expect(screen.queryByRole("menuitem", { name: "Expand all" })).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "Back to the View menu" }));
+            expect(screen.getByRole("menuitem", { name: "Expand all" })).toBeTruthy();
+            await waitFor(() =>
+                expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Color by/ })),
+            );
+        });
+    });
+
+    it("imports from a file through the ⋯ menu", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const input = screen.getByLabelText<HTMLInputElement>("Open an input file");
+        let clicked = 0;
+        input.addEventListener("click", () => void clicked++);
+        fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+        const items = within(screen.getByRole("menu", { name: "Import and copy" })).getAllByRole("menuitem");
+        expect(items.map((i) => i.textContent)).toEqual([
+            "Import from file",
+            "Import from clipboard",
+            "Copy changes to clipboard",
+        ]);
+        for (const item of items) expect(item.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
+        fireEvent.click(items[0]!);
+        expect(clicked).toBe(1);
+        const file = new File([fielded], "fielded.json", { type: "application/json" });
+        fireEvent.change(input, { target: { files: [file] } });
+        expect(await screen.findByText(/fielded\.json/)).toBeTruthy();
+    });
+
+    it("imports from the clipboard at once, or opens the paste dialog where the browser refuses", async () => {
+        // What the clipboard holds, or null where the browser refuses to read it.
+        let held: string | null = other;
+        Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: {
+                readText: async () => {
+                    if (held === null) throw new DOMException("Denied", "NotAllowedError");
+                    return held;
+                },
+            },
+        });
+        try {
+            render(createElement(App, { engine, fetcher: serve("", 404) }));
+            await importClipboard();
+            await waitFor(() => card("PLAT-1"));
+            expect(screen.getByText(/pasted text/)).toBeTruthy();
+            expect(screen.queryByRole("dialog")).toBeNull();
+            // Text that isn't JSON opens the dialog with it, the graph left as it was.
+            held = "see https://example.com";
+            await importClipboard();
+            const shown = await screen.findByRole("dialog", { name: "Paste an input" });
+            expect(within(shown).getByRole("note").textContent).toMatch(/doesn't hold JSON/);
+            expect(within(shown).getByRole<HTMLTextAreaElement>("textbox", { name: "The input's JSON" }).value).toBe(
+                held,
+            );
+            expect(card("PLAT-1")).toBeTruthy();
+            fireEvent.click(within(shown).getByRole("button", { name: "Cancel" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            held = null;
+            await importClipboard();
+            const dialog = await screen.findByRole("dialog", { name: "Paste an input" });
+            expect(within(dialog).getByRole("note").textContent).toMatch(/didn't let the page read the clipboard/);
+        } finally {
+            Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+        }
+    });
+
+    it("has Copy changes off with its reason while nothing's pending, and copies once there is", async () => {
+        let copied = "";
+        Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText: async (t: string) => void (copied = t) },
+        });
+        try {
+            const store = createGraphStore();
+            render(createElement(App, { engine, store, fetcher: serve(other) }));
+            await waitFor(() => card("PLAT-12"));
+            fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+            const copy = screen.getByRole("menuitem", { name: "Copy changes to clipboard" });
+            expect(copy.getAttribute("aria-disabled")).toBe("true");
+            fireEvent.click(copy);
+            expect(copied).toBe("");
+            fireEvent.mouseOver(copy);
+            expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "No pending edits to copy");
+            act(() => {
+                fireEvent.keyDown(screen.getByRole("menu", { name: "Import and copy" }), { key: "Escape" });
+            });
+            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+            act(() => store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Account settings page" }));
+            fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+            const live = screen.getByRole("menuitem", { name: "Copy changes to clipboard" });
+            expect(live.getAttribute("aria-disabled")).toBe("false");
+            fireEvent.click(live);
+            expect(await screen.findByText(/Copied 1 op/)).toBeTruthy();
+            expect(JSON.parse(copied)).toMatchObject({ ops: [{ op: "setTitle", item: "PLAT-3" }] });
+            expect(store.getState().exported?.keys).toHaveLength(1);
+        } finally {
+            Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+        }
+    });
+});
+
+describe("Color by (#39)", () => {
+    it("sits in the View menu and lists None and every facet the Filters menu lists", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
         const menu = openColorBy();
         expect(
             within(menu)
@@ -1001,25 +1215,24 @@ describe("Color by (#39)", () => {
         expect(cardColor("PLAT-12")).toBeNull();
         fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Team" }));
         await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
-        // PLAT-12 has no team: the neutral colour. The menu stays open, with the legend.
+        // PLAT-12 has no team: the neutral colour. The submenu stays open, with the legend.
         expect(cardColor("PLAT-12")).toBe("var(--mut)");
         const legend = [...document.querySelectorAll(".cbm-legend li")].map((li) => [
             li.querySelector(".nm")!.textContent,
             (li.querySelector(".cb-swatch") as HTMLElement).style.background,
         ]);
         expect(legend.map(([name]) => name)).toEqual(["No Team", "Core", "Growth"]);
-        // The menu is modal: the bar under it is hidden from the accessibility tree while it's open.
-        expect(screen.getByRole("button", { name: "Color by: Team", hidden: true })).toBeTruthy();
+        // The row says what it's set to.
+        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("Team");
         cleanup();
 
         // A reload keeps it.
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => expect(cardColor("PLAT-12")).toBe("var(--mut)"));
-        expect(screen.getByRole("button", { name: "Color by: Team" })).toBeTruthy();
         fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "None" }));
         await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
         expect(document.querySelectorAll(".card.cb, .box.cb")).toHaveLength(0);
-        expect(screen.getByRole("button", { name: "Color by", hidden: true })).toBeTruthy();
+        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("None");
     });
 
     it("colours by the palette where the input gives no colour", async () => {
@@ -1036,10 +1249,7 @@ describe("Color by (#39)", () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
-        act(() => {
-            fireEvent.keyDown(screen.getByRole("dialog", { name: "Color by" }), { key: "Escape" });
-        });
-        await waitFor(() => expect(document.querySelector(".cbm")).toBeNull());
+        await closeView();
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
         expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
@@ -1048,16 +1258,13 @@ describe("Color by (#39)", () => {
         expect(document.querySelectorAll(".m-down, .m-faded")).toHaveLength(0);
     });
 
-    it("is cleared by Reset View", async () => {
+    it("is cleared by Reset view", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
         await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
-        act(() => {
-            fireEvent.keyDown(screen.getByRole("dialog", { name: "Color by" }), { key: "Escape" });
-        });
-        await waitFor(() => expect(document.querySelector(".cbm")).toBeNull());
-        fireEvent.click(screen.getByRole("button", { name: "Reset View" }));
+        await closeView();
+        await viewItem("Reset view");
         await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
     });
 });
@@ -1098,7 +1305,7 @@ describe("the address row (#36)", () => {
         expect(search.title).toMatch(/key .*title/);
         const root = search.closest<HTMLElement>(".MuiOutlinedInput-root")!;
         const adornment = root.querySelector<HTMLElement>(".MuiInputAdornment-positionStart")!;
-        expect(adornment.querySelector("svg.addr-glyph")?.getAttribute("aria-hidden")).toBe("true");
+        expect(adornment.querySelector("svg.glyph")?.getAttribute("aria-hidden")).toBe("true");
         // The icon comes before the field.
         expect(adornment.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         // The panel's pickers keep their words and have no icon.
@@ -1231,7 +1438,8 @@ describe("the address row (#36)", () => {
 
     it("has nothing to refresh for a pasted input", async () => {
         render(createElement(App, { engine, fetcher: serve("", 404) }));
-        fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
+        await importClipboard();
+        await screen.findByRole("dialog", { name: "Paste an input" });
         fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
         fireEvent.click(screen.getByRole("button", { name: "Load" }));
         await waitFor(() => card("PLAT-1"));
