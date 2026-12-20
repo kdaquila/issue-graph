@@ -1375,11 +1375,16 @@ describe("an open box takes a dropped link (#68)", () => {
         expect(card("PLAT-12").classList.contains("box")).toBe(true);
         const graph = document.querySelector(".graph")!;
         expect(overBox("PLAT-12").classList.contains("box-main")).toBe(true);
+        const hits = [...document.querySelectorAll(".link-hit")];
+        expect(hits.length).toBeGreaterThan(0);
+        expect(hits.every((h) => getComputedStyle(h).pointerEvents !== "none")).toBe(true);
         fireEvent.click(handle("PLAT-14", "source"));
         await waitFor(() => expect(graph.getAttribute("data-connecting")).toBe("source"));
         expect(overBox("PLAT-12")).toBe(handle("PLAT-12", "target"));
         expect(overCard("PLAT-13")).toBe(handle("PLAT-13", "target"));
         expect(getComputedStyle(handle("PLAT-12", "source")).pointerEvents).toBe("none");
+        // An arrow across the box's inside doesn't stand over its covering handle.
+        expect(hits.every((h) => getComputedStyle(h).pointerEvents === "none")).toBe(true);
     });
 
     it("starts no link from a box: a link starts from a card's dot", async () => {

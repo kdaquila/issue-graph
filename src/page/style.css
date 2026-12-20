@@ -658,6 +658,13 @@ code {
 .graph[data-connecting] .box .react-flow__handle.connectable {
     border-radius: 12px;
 }
+/* Arrows take no pointer while a link is held (#68): an arrow drawn across an open box's inside, or a
+   selected one above a card, would otherwise sit over the covering handle, and a drop on it would
+   find no handle there. */
+.graph[data-connecting] .react-flow__edge,
+.graph[data-connecting] .react-flow__edge * {
+    pointer-events: none;
+}
 /* The other side's handles step aside while a link is held, so a drop on a card's far dot is a drop
    on the card. */
 .graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.source:not(.connectingfrom),
