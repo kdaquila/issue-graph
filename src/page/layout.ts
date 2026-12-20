@@ -5,10 +5,10 @@
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api.js";
 import type { View } from "./view.ts";
 
-/** A card's size, in the graph's units (CSS pixels at zoom 1). */
-export const CARD = { width: 248, height: 92 } as const;
-/** The room a box keeps round what's in it: its header on top. */
-export const BOX_PADDING = { top: 52, left: 20, bottom: 20, right: 20 } as const;
+/** A card's size, in the graph's units (CSS pixels at zoom 1): its two-line header (#64). */
+export const CARD = { width: 248, height: 62 } as const;
+/** The room a box keeps round what's in it: its two-line header (56, #64) and a gap of 8 on top. */
+export const BOX_PADDING = { top: 64, left: 20, bottom: 20, right: 20 } as const;
 
 const SHARED: LayoutOptions = {
     "elk.algorithm": "layered",
