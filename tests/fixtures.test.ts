@@ -2,10 +2,11 @@ import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli/main.ts";
 import { validateChangeset, validateInput } from "../src/core/validate.ts";
+import { generate } from "../fixtures/sample/generate.ts";
 import { here, readJson } from "./helpers.ts";
 
 describe("the fixtures", () => {
-    it.each(["fixtures/ogp/input.json", "fixtures/other/input.json"])("%s validates", (file) => {
+    it.each(["fixtures/sample/input.json", "fixtures/other/input.json"])("%s validates", (file) => {
         const result = validateInput(readJson(file));
         expect(result.ok ? [] : result.problems).toEqual([]);
     });
@@ -13,6 +14,32 @@ describe("the fixtures", () => {
     it("the example changeset validates", () => {
         const result = validateChangeset(readJson("fixtures/changesets/example.json"));
         expect(result.ok ? [] : result.problems).toEqual([]);
+    });
+
+    it("sample is what its generator writes", () => {
+        expect(readJson("fixtures/sample/input.json")).toEqual(generate());
+    });
+
+    it("sample has every status, four levels, links across parents, closed items and all the metadata", () => {
+        const result = validateInput(readJson("fixtures/sample/input.json"));
+        if (!result.ok) throw new Error("sample doesn't validate");
+        const doc = result.doc;
+        const used = new Set(doc.items.map((i) => i.status));
+        expect(doc.meta.statuses.filter((s) => !used.has(s.id))).toEqual([]);
+        const parent = new Map(doc.items.map((i) => [i.id, i.parent]));
+        const depth = (id: string | null): number => (id === null ? 0 : 1 + depth(parent.get(id) ?? null));
+        expect(Math.max(...doc.items.map((i) => depth(i.id)))).toBe(4);
+        expect(doc.items.some((i) => i.blockedBy.some((b) => parent.get(b) !== i.parent))).toBe(true);
+        expect(doc.meta.fields?.map((f) => f.kind).toSorted()).toEqual([
+            "date",
+            "date",
+            "multi",
+            "number",
+            "single",
+            "single",
+        ]);
+        expect([doc.meta.labels?.length, doc.meta.people?.length, doc.meta.milestones?.length]).toEqual([5, 4, 3]);
+        expect(doc.items.length).toBeGreaterThan(300);
     });
 
     it("other has no profile, no fields, no startable marks, and five levels", () => {

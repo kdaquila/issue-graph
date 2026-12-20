@@ -5,8 +5,8 @@
         "response": {
             "data": {
                 "repository": {
-                    "nameWithOwner": "kdaquila/open-grand-piano",
-                    "url": "https://github.com/kdaquila/open-grand-piano",
+                    "nameWithOwner": "example-org/sample-app",
+                    "url": "https://github.com/example-org/sample-app",
                     "planningStatuses": {
                         "nodes": [
                             {
@@ -149,44 +149,44 @@
                                 "options": [
                                     {
                                         "id": "IFSSO_kgDOBV1SyA",
-                                        "name": "Model",
+                                        "name": "Web",
                                         "color": "BLUE",
-                                        "description": "The visual structural model",
+                                        "description": "The web app",
                                         "priority": 1
                                     },
                                     {
                                         "id": "IFSSO_kgDOBV1SyQ",
-                                        "name": "FEM",
+                                        "name": "API",
                                         "color": "ORANGE",
-                                        "description": "Finite element model study",
+                                        "description": "The public API",
                                         "priority": 2
                                     },
                                     {
                                         "id": "IFSSO_kgDOBV1Syg",
-                                        "name": "Engine",
+                                        "name": "Mobile",
                                         "color": "PURPLE",
-                                        "description": "The real-time sound generator",
+                                        "description": "The phone and tablet apps",
                                         "priority": 3
                                     },
                                     {
                                         "id": "IFSSO_kgDOBV1Syw",
-                                        "name": "Cabinet",
+                                        "name": "Database",
                                         "color": "GREEN",
-                                        "description": "Furniture design for digital piano, PC and speakers",
+                                        "description": "Storage and search",
                                         "priority": 4
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWAVNQ",
-                                        "name": "Hearing",
+                                        "name": "Docs",
                                         "color": "PINK",
-                                        "description": "The hearing-test app: a listener's detection thresholds",
+                                        "description": "Help pages and the API reference",
                                         "priority": 5
                                     },
                                     {
                                         "id": "IFSSO_kgDOBV1SzA",
                                         "name": "Repo",
                                         "color": "GRAY",
-                                        "description": "General work not related to the piano",
+                                        "description": "Work on the repository itself",
                                         "priority": 6
                                     }
                                 ]
@@ -200,70 +200,70 @@
                                         "id": "IFSSO_kgDOBWIfZQ",
                                         "name": "Repo",
                                         "color": "GRAY",
-                                        "description": "\tHow the work itself is run",
+                                        "description": "How the work itself is run",
                                         "priority": 1
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhXg",
-                                        "name": "CAD parts",
+                                        "name": "Accounts",
                                         "color": "GREEN",
-                                        "description": "Every part as a CAD solid; the mesh path retired",
+                                        "description": "Sign-up, sign-in and profiles",
                                         "priority": 2
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhXw",
-                                        "name": "Geometry",
+                                        "name": "Recipes",
                                         "color": "GREEN",
-                                        "description": "The whole keyboard, with every dimension checked",
+                                        "description": "Writing, importing and sharing recipes",
                                         "priority": 3
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhYA",
-                                        "name": "Motion",
+                                        "name": "Search",
                                         "color": "GREEN",
-                                        "description": "The piano moving: the key's feel, animation, interaction",
+                                        "description": "Finding a recipe",
                                         "priority": 4
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIfYw",
-                                        "name": "Cabinet look",
+                                        "name": "Sync",
                                         "color": "BLUE",
-                                        "description": "The cabinet rendered convincingly",
+                                        "description": "The same cookbook on every device",
                                         "priority": 5
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhYQ",
-                                        "name": "Cabinet build",
+                                        "name": "Mobile",
                                         "color": "BLUE",
-                                        "description": "The cabinet as a real thing you can make",
+                                        "description": "The phone and tablet apps",
                                         "priority": 6
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIfZA",
-                                        "name": "Hearing",
+                                        "name": "Billing",
                                         "color": "YELLOW",
-                                        "description": "What's audible, and how people hear it",
+                                        "description": "Plans and payments",
                                         "priority": 7
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhYg",
-                                        "name": "String physics",
+                                        "name": "Sharing",
                                         "color": "YELLOW",
-                                        "description": "String physics, from one struck string to the full system",
+                                        "description": "Recipes shared by link",
                                         "priority": 8
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhYw",
-                                        "name": "Engine sound",
+                                        "name": "Offline",
                                         "color": "YELLOW",
-                                        "description": "The real-time engine finished as an instrument",
+                                        "description": "Cooking without a connection",
                                         "priority": 9
                                     },
                                     {
                                         "id": "IFSSO_kgDOBWIhZA",
-                                        "name": "Engine platforms",
+                                        "name": "Platforms",
                                         "color": "YELLOW",
-                                        "description": "Getting the engine onto devices and into other tools",
+                                        "description": "Watches, speakers and extensions",
                                         "priority": 10
                                     }
                                 ]
@@ -316,14 +316,14 @@
                     "assignableUsers": {
                         "pageInfo": {
                             "hasNextPage": false,
-                            "endCursor": "Y3Vyc29yOnYyOpKoa2RhcXVpbGHOAGUdlQ=="
+                            "endCursor": "Y3Vyc29yOnYyOnBhZ2Ux"
                         },
                         "nodes": [
                             {
                                 "id": "MDQ6VXNlcjY2MjY3MDk=",
-                                "login": "kdaquila",
-                                "name": "Kenneth D'Aquila",
-                                "url": "https://github.com/kdaquila"
+                                "login": "avery-q",
+                                "name": "Avery Quinn",
+                                "url": "https://github.com/avery-q"
                             }
                         ]
                     }
@@ -345,19 +345,19 @@
                         "nodes": [
                             {
                                 "number": 1,
-                                "title": "Repo M1: planning on GitHub",
+                                "title": "Beta",
                                 "dueOn": "2026-12-16T00:00:00Z",
                                 "closed": true
                             },
                             {
                                 "number": 2,
-                                "title": "Model M3: into 3D",
+                                "title": "Launch",
                                 "dueOn": null,
                                 "closed": true
                             },
                             {
                                 "number": 3,
-                                "title": "Model M4: fits and finish",
+                                "title": "After launch",
                                 "dueOn": null,
                                 "closed": true
                             }
@@ -383,19 +383,19 @@
                                 "id": "I_kwDOWNyQRM8AAAABok7BKw",
                                 "number": 35,
                                 "repository": {
-                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                    "nameWithOwner": "example-org/sample-app"
                                 },
-                                "title": "Scaffolding: the workflow, skills and checks for planning on GitHub",
-                                "body": "## Goal\r\nEverything a session needs to work from the issues exists and is tested",
-                                "url": "https://github.com/kdaquila/open-grand-piano/issues/35",
+                                "title": "Set up the issue templates and labels",
+                                "body": "## Goal\r\nEvery new issue starts from a template, with its labels set.",
+                                "url": "https://github.com/example-org/sample-app/issues/35",
                                 "state": "CLOSED",
                                 "stateReason": "COMPLETED",
                                 "createdAt": "2026-12-15T04:23:57Z",
                                 "updatedAt": "2026-12-15T07:21:14Z",
                                 "closedAt": "2026-12-15T07:21:14Z",
                                 "author": {
-                                    "login": "kdaquila",
-                                    "url": "https://github.com/kdaquila"
+                                    "login": "avery-q",
+                                    "url": "https://github.com/avery-q"
                                 },
                                 "status": {
                                     "id": "IS_kgAF",
@@ -420,9 +420,9 @@
                                     "totalCount": 1,
                                     "nodes": [
                                         {
-                                            "login": "kdaquila",
-                                            "name": "Kenneth D'Aquila",
-                                            "url": "https://github.com/kdaquila"
+                                            "login": "avery-q",
+                                            "name": "Avery Quinn",
+                                            "url": "https://github.com/avery-q"
                                         }
                                     ]
                                 },
@@ -477,19 +477,19 @@
                                 "id": "I_kwDOWNyQRM8AAAABonrzGA",
                                 "number": 61,
                                 "repository": {
-                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                    "nameWithOwner": "example-org/sample-app"
                                 },
-                                "title": "Step 4.1b: holes and seats for the notched joins, and joins across two planes measured",
-                                "body": "## Goal\nThe 21 notched joins become real fits: their holes, slots, windows and s",
-                                "url": "https://github.com/kdaquila/open-grand-piano/issues/61",
+                                "title": "Import recipes from a spreadsheet",
+                                "body": "## Goal\nA cook can bring a whole cookbook in at once.",
+                                "url": "https://github.com/example-org/sample-app/issues/61",
                                 "state": "CLOSED",
                                 "stateReason": "NOT_PLANNED",
                                 "createdAt": "2026-12-15T07:37:30Z",
                                 "updatedAt": "2026-12-17T12:47:33Z",
                                 "closedAt": "2026-12-17T12:47:33Z",
                                 "author": {
-                                    "login": "kdaquila",
-                                    "url": "https://github.com/kdaquila"
+                                    "login": "avery-q",
+                                    "url": "https://github.com/avery-q"
                                 },
                                 "status": null,
                                 "issueType": {
@@ -544,19 +544,19 @@
                                 "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
                                 "number": 355,
                                 "repository": {
-                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                    "nameWithOwner": "example-org/sample-app"
                                 },
-                                "title": "Issue Graph app and three levels of sub-issues",
-                                "body": "## Goal\n\nBuild the general-purpose Issue Graph app in `issue-graph/`, move this ",
-                                "url": "https://github.com/kdaquila/open-grand-piano/issues/355",
+                                "title": "Recipe sharing and its sub-issues",
+                                "body": "## Goal\n\nA cook can share a recipe with anyone by a link.",
+                                "url": "https://github.com/example-org/sample-app/issues/355",
                                 "state": "OPEN",
                                 "stateReason": null,
                                 "createdAt": "2026-12-19T09:30:03Z",
                                 "updatedAt": "2026-12-19T09:36:03Z",
                                 "closedAt": null,
                                 "author": {
-                                    "login": "kdaquila",
-                                    "url": "https://github.com/kdaquila"
+                                    "login": "avery-q",
+                                    "url": "https://github.com/avery-q"
                                 },
                                 "status": {
                                     "id": "IS_kgAE",
@@ -583,14 +583,14 @@
                                             "id": "I_kwDOWNyQRM8AAAABqFnsiA",
                                             "number": 356,
                                             "repository": {
-                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                                "nameWithOwner": "example-org/sample-app"
                                             }
                                         },
                                         {
                                             "id": "I_kwDOWNyQRM8AAAABqFnz0A",
                                             "number": 358,
                                             "repository": {
-                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                                "nameWithOwner": "example-org/sample-app"
                                             }
                                         }
                                     ]
@@ -645,19 +645,19 @@
                                 "id": "I_kwDOWNyQRM8AAAABqFnsiA",
                                 "number": 356,
                                 "repository": {
-                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                    "nameWithOwner": "example-org/sample-app"
                                 },
-                                "title": "Issue Graph: scaffold the app and its input and changeset schemas",
-                                "body": "## Goal\r\n\r\n`issue-graph/` exists as a self-contained top-level tool, with its ga",
-                                "url": "https://github.com/kdaquila/open-grand-piano/issues/356",
+                                "title": "Recipe sharing: the share link and its page",
+                                "body": "## Goal\r\n\r\nA shared link opens the recipe, read-only.",
+                                "url": "https://github.com/example-org/sample-app/issues/356",
                                 "state": "CLOSED",
                                 "stateReason": "COMPLETED",
                                 "createdAt": "2026-12-19T09:30:08Z",
                                 "updatedAt": "2026-12-19T09:56:18Z",
                                 "closedAt": "2026-12-19T09:56:18Z",
                                 "author": {
-                                    "login": "kdaquila",
-                                    "url": "https://github.com/kdaquila"
+                                    "login": "avery-q",
+                                    "url": "https://github.com/avery-q"
                                 },
                                 "status": {
                                     "id": "IS_kgAF",
@@ -680,7 +680,7 @@
                                     "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
                                     "number": 355,
                                     "repository": {
-                                        "nameWithOwner": "kdaquila/open-grand-piano"
+                                        "nameWithOwner": "example-org/sample-app"
                                     }
                                 },
                                 "subIssues": {
@@ -719,19 +719,19 @@
                                 "id": "I_kwDOWNyQRM8AAAABqFnz0A",
                                 "number": 358,
                                 "repository": {
-                                    "nameWithOwner": "kdaquila/open-grand-piano"
+                                    "nameWithOwner": "example-org/sample-app"
                                 },
-                                "title": "Issue Graph: the GitHub fetch script and the open-the-graph skill",
-                                "body": "## Goal\r\n\r\nA developer can open an AI session in a clone and ask to open the iss",
-                                "url": "https://github.com/kdaquila/open-grand-piano/issues/358",
+                                "title": "Recipe sharing: who can see a shared recipe",
+                                "body": "## Goal\r\n\r\nA cook decides who can open what they share.",
+                                "url": "https://github.com/example-org/sample-app/issues/358",
                                 "state": "OPEN",
                                 "stateReason": null,
                                 "createdAt": "2026-12-19T09:30:19Z",
                                 "updatedAt": "2026-12-19T10:00:07Z",
                                 "closedAt": null,
                                 "author": {
-                                    "login": "kdaquila",
-                                    "url": "https://github.com/kdaquila"
+                                    "login": "avery-q",
+                                    "url": "https://github.com/avery-q"
                                 },
                                 "status": {
                                     "id": "IS_kgAE",
@@ -754,7 +754,7 @@
                                     "id": "I_kwDOWNyQRM8AAAABqFnpwQ",
                                     "number": 355,
                                     "repository": {
-                                        "nameWithOwner": "kdaquila/open-grand-piano"
+                                        "nameWithOwner": "example-org/sample-app"
                                     }
                                 },
                                 "subIssues": {
@@ -768,21 +768,21 @@
                                             "id": "I_kwDOWNyQRM8AAAABqFnsiA",
                                             "number": 356,
                                             "repository": {
-                                                "nameWithOwner": "kdaquila/open-grand-piano"
+                                                "nameWithOwner": "example-org/sample-app"
                                             }
                                         },
                                         {
                                             "id": "I_other7",
                                             "number": 7,
                                             "repository": {
-                                                "nameWithOwner": "kdaquila/other-repo"
+                                                "nameWithOwner": "example-org/other-repo"
                                             }
                                         },
                                         {
                                             "id": "I_hidden9",
                                             "number": 9,
                                             "repository": {
-                                                "nameWithOwner": "kdaquila/private-repo"
+                                                "nameWithOwner": "example-org/private-repo"
                                             }
                                         }
                                     ]
@@ -827,19 +827,19 @@
                         "id": "I_other7",
                         "number": 7,
                         "repository": {
-                            "nameWithOwner": "kdaquila/other-repo"
+                            "nameWithOwner": "example-org/other-repo"
                         },
                         "title": "An issue in another repository",
                         "body": "",
-                        "url": "https://github.com/kdaquila/other-repo/issues/7",
+                        "url": "https://github.com/example-org/other-repo/issues/7",
                         "state": "CLOSED",
                         "stateReason": "COMPLETED",
                         "createdAt": "2026-12-19T09:30:08Z",
                         "updatedAt": "2026-12-19T09:56:18Z",
                         "closedAt": "2026-12-19T09:56:18Z",
                         "author": {
-                            "login": "kdaquila",
-                            "url": "https://github.com/kdaquila"
+                            "login": "avery-q",
+                            "url": "https://github.com/avery-q"
                         },
                         "status": {
                             "id": "IS_kgAF",

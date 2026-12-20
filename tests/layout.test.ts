@@ -1,6 +1,6 @@
 // The layout, headless: ELK itself (elk.bundled, no worker) on the fixtures' views. It checks the
 // layers run left to right along every link, every node sits inside its box, the same view always
-// gives the same picture, and the budget on the ogp fixture fully expanded.
+// gives the same picture, and the budget on the sample fixture fully expanded.
 import ELK from "elkjs/lib/elk.bundled.js";
 import { describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
@@ -18,7 +18,7 @@ function load(path: string): Analysis {
 }
 
 const elk = new ELK();
-const ogp = load("fixtures/ogp/input.json");
+const sample = load("fixtures/sample/input.json");
 const other = load("fixtures/other/input.json");
 
 /** The `other` fixture's PLAT-1 renamed to ELK's own root's id. */
@@ -132,30 +132,31 @@ describe("the layout", () => {
         }
     });
 
-    it("runs every link left to right on the ogp fixture, collapsed and fully expanded", async () => {
-        for (const expanded of [new Set<string>(), openable(ogp.model, false)]) {
-            const view = buildView(ogp, { expanded, showDone: false });
+    it("runs every link left to right on the sample fixture, collapsed and fully expanded", async () => {
+        for (const expanded of [new Set<string>(), openable(sample.model, false)]) {
+            const view = buildView(sample, { expanded, showDone: false });
             const laid = await lay(view);
-            expect(leftToRight(view, laid, ogp)).toEqual([]);
+            expect(leftToRight(view, laid, sample)).toEqual([]);
             for (const e of view.edges) expect(laid.edges.get(e.id)?.length ?? 0).toBeGreaterThanOrEqual(2);
         }
     });
 
     it("wraps an open box's unlinked children into a grid no more than twice as tall as it is wide", async () => {
-        // #322 on the live issues: ten sub-issues with no links among them, one column before #373.
-        const view = buildView(ogp, { expanded: new Set(["322"]), showDone: false });
+        // #22 in the sample: ten sub-issues with no links among them (six open), one column before #373.
+        const view = buildView(sample, { expanded: new Set(["16", "22"]), showDone: false });
         const laid = await lay(view);
-        const box = laid.nodes.get("322");
-        if (box === undefined) throw new Error("322");
+        const box = laid.nodes.get("22");
+        if (box === undefined) throw new Error("22");
         expect(box.height).toBeLessThanOrEqual(2 * box.width);
         expect(misplaced(view, laid)).toEqual([]);
         // In the file's order, row by row.
-        const kids = view.byId.get("322")?.children ?? [];
+        const kids = view.byId.get("22")?.children ?? [];
+        expect(kids.length).toBe(6);
         const place = kids.map((k) => laid.nodes.get(k) ?? { x: NaN, y: NaN });
         const rowMajor = place.toSorted((a, b) => a.y - b.y || a.x - b.x);
         expect(place).toEqual(rowMajor);
 
-        const all = buildView(ogp, { expanded: openable(ogp.model, true), showDone: true });
+        const all = buildView(sample, { expanded: openable(sample.model, true), showDone: true });
         const allLaid = await lay(all);
         expect(misplaced(all, allLaid)).toEqual([]);
         expect(loose(all, allLaid)).toEqual([]);
@@ -219,16 +220,16 @@ describe("the layout", () => {
     });
 
     it("gives the same picture for the same view", async () => {
-        const view = buildView(ogp, { expanded: new Set(), showDone: false });
+        const view = buildView(sample, { expanded: new Set(), showDone: false });
         const a = await lay(view);
-        const b = await lay(buildView(ogp, { expanded: new Set(), showDone: false }));
+        const b = await lay(buildView(sample, { expanded: new Set(), showDone: false }));
         expect([...b.nodes]).toEqual([...a.nodes]);
         expect([...b.edges]).toEqual([...a.edges]);
         expect(a.nodes.get(view.nodes[0]?.id ?? "")?.width).toBe(CARD.width);
     });
 
-    it("lays the ogp fixture out fully expanded, Done included, within its budget", async () => {
-        const view = buildView(ogp, { expanded: openable(ogp.model, true), showDone: true });
+    it("lays the sample fixture out fully expanded, Done included, within its budget", async () => {
+        const view = buildView(sample, { expanded: openable(sample.model, true), showDone: true });
         const graph = toElk(view);
         let best = Infinity;
         for (let i = 0; i < 3; i++) {
@@ -237,7 +238,7 @@ describe("the layout", () => {
             best = Math.min(best, performance.now() - t);
         }
         // Measured about 0.1 s on the owner's machine (.claude/rules/page.md); the budget is 2 s.
-        expect(view.nodes.length).toBe(ogp.model.items.size);
+        expect(view.nodes.length).toBe(sample.model.items.size);
         expect(best).toBeLessThan(2000);
     }, 30000);
 });

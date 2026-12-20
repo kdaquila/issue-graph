@@ -13,25 +13,27 @@ function load(path: string): Input {
     return r.doc;
 }
 
-const ogp = analyse(load("fixtures/ogp/input.json"));
+const sample = analyse(load("fixtures/sample/input.json"));
 const other = analyse(load("fixtures/other/input.json"));
 const none = new Set<string>();
 
 describe("the view", () => {
     it("opens collapsed to the top level: the open top-level items, as cards", () => {
-        const v = buildView(ogp, { expanded: none, showDone: false });
-        const top = ogp.model.roots.filter((id) => shownItems(ogp.model, false).has(id));
+        const v = buildView(sample, { expanded: none, showDone: false });
+        const top = sample.model.roots.filter((id) => shownItems(sample.model, false).has(id));
         expect(v.nodes.map((n) => n.id)).toEqual(top);
         expect(v.nodes.every((n) => n.kind === "card" && n.parent === null)).toBe(true);
         expect(top.length).toBeGreaterThan(50);
     });
 
     it("shows every shown item expanded, and every item with Done on", () => {
-        const open = buildView(ogp, { expanded: openable(ogp.model, false), showDone: false });
-        expect(open.nodes.length).toBe(shownItems(ogp.model, false).size);
-        expect(open.nodes.length).toBe([...ogp.model.items.keys()].filter((id) => !isClosed(ogp.model, id)).length);
-        const all = buildView(ogp, { expanded: openable(ogp.model, true), showDone: true });
-        expect(all.nodes.length).toBe(ogp.model.items.size);
+        const open = buildView(sample, { expanded: openable(sample.model, false), showDone: false });
+        expect(open.nodes.length).toBe(shownItems(sample.model, false).size);
+        expect(open.nodes.length).toBe(
+            [...sample.model.items.keys()].filter((id) => !isClosed(sample.model, id)).length,
+        );
+        const all = buildView(sample, { expanded: openable(sample.model, true), showDone: true });
+        expect(all.nodes.length).toBe(sample.model.items.size);
         // A box comes before what's in it.
         const seen = new Set<string>();
         const early: string[] = [];

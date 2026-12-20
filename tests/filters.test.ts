@@ -32,7 +32,7 @@ function valid(doc: unknown): Input {
     return r.doc;
 }
 
-const ogp = valid(readJson("fixtures/ogp/input.json"));
+const sample = valid(readJson("fixtures/sample/input.json"));
 const other = valid(readJson("fixtures/other/input.json"));
 const fielded = valid(otherWithFields());
 const names = (input: Input) => facets(input).map((f) => f.name);
@@ -43,11 +43,25 @@ const milestone = (input: Input) =>
         ?.options.slice(1);
 
 describe("facets from the metadata", () => {
-    it("ogp: type, status, its single- and multi-select fields in their order; its date fields as ranges", () => {
-        expect(names(ogp)).toEqual(["Type", "Status", "Component", "Priority", "Workstream"]);
-        const priority = facets(ogp).find((f) => f.id === fieldFacet("priority"));
+    it("sample: type, status, its single- and multi-select fields in their order, then milestone, labels, assignees and author; its date and number fields as ranges", () => {
+        expect(names(sample)).toEqual([
+            "Type",
+            "Status",
+            "Component",
+            "Priority",
+            "Workstream",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
+        const priority = facets(sample).find((f) => f.id === fieldFacet("priority"));
         expect(priority?.options.map((o) => o.name)).toEqual(["No Priority", "High", "Medium", "Low"]);
-        expect(rangeFilters(ogp).map((r) => `${r.kind}:${r.name}`)).toEqual(["date:Start date", "date:Target date"]);
+        expect(rangeFilters(sample).map((r) => `${r.kind}:${r.name}`)).toEqual([
+            "date:Start date",
+            "date:Target date",
+            "number:Estimate",
+        ]);
     });
 
     it("other: no fields, so type, status, milestone, labels, assignees and author, and no ranges", () => {
@@ -99,7 +113,7 @@ describe("facets from the metadata", () => {
     });
 
     it("groups statuses by category, open first, closed ones included", () => {
-        const status = facets(ogp).find((f) => f.id === "status");
+        const status = facets(sample).find((f) => f.id === "status");
         expect(status?.options.map((o) => `${o.group}:${o.name}`)).toEqual([
             "Open:Draft",
             "Open:Backlog",
@@ -158,16 +172,16 @@ describe("matching", () => {
         expect(points({ from: "1", to: null })).toEqual(["PLAT-6"]);
         expect(matching(model, list, { under: null, picks: {}, ranges: { x: { from: null, to: null } } })).toBeNull();
 
-        const ogpModel = analyse(ogp).model;
+        const sampleModel = analyse(sample).model;
         const target = (r: Range) =>
             [
-                ...(matching(ogpModel, facets(ogp), {
+                ...(matching(sampleModel, facets(sample), {
                     under: null,
                     picks: {},
                     ranges: { [fieldFacet("target-date")]: r },
                 }) ?? []),
             ].toSorted();
-        const inside = [...ogpModel.items.values()]
+        const inside = [...sampleModel.items.values()]
             .filter((i) => {
                 const d = i.fields?.["target-date"];
                 return typeof d === "string" && d >= "2026-12-15" && d <= "2026-12-16";

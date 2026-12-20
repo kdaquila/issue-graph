@@ -1,7 +1,8 @@
 // The GitHub fetch script (recipes/github/fetch.ts) against a fake `gh` that answers from
-// tests/github/recording.json: real responses for this repository, recorded read-only on
-// 2026-12-19 and trimmed to five issues, then edited for cases the live issues lack (a label, an
-// issue with no status, a blocker in another repository, one gh can't read). Offline.
+// tests/github/recording.json: real responses, recorded read-only on 2026-12-19 and trimmed to five
+// issues, then edited for cases the live issues lack (a label, an issue with no status, a blocker in
+// another repository, one gh can't read), and made up since (#7): the repository, the person, the
+// titles, bodies, milestones and field options are invented, the shapes and ids GitHub's. Offline.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +24,7 @@ const NOW = new Date("2026-12-19T10:00:00.500Z");
 function fakeGh(edit: (op: string, data: Record<string, unknown>) => void = () => {}): Gh & { calls: string[] } {
     const calls: string[] = [];
     const gh = (args: readonly string[], input?: string): string => {
-        if (args[0] === "repo") return "kdaquila/open-grand-piano\n";
+        if (args[0] === "repo") return "example-org/sample-app\n";
         expect(args).toEqual(["api", "graphql", "--input", "-"]);
         const { query, variables } = JSON.parse(input ?? "") as { query: string; variables: Record<string, unknown> };
         expect(query).not.toMatch(/\bmutation\b/);
@@ -58,8 +59,8 @@ describe("fetchInput", () => {
         expect(result.ok ? [] : result.problems).toEqual([]);
         expect(input.source).toEqual({
             kind: "github",
-            name: "kdaquila/open-grand-piano",
-            url: "https://github.com/kdaquila/open-grand-piano",
+            name: "example-org/sample-app",
+            url: "https://github.com/example-org/sample-app",
             asOf: "2026-12-19T10:00:00Z",
             producer: "issue-graph/recipes/github/fetch.ts",
             limits: { maxDepth: 8, maxChildren: 100, maxLinks: 50 },
@@ -97,17 +98,17 @@ describe("fetchInput", () => {
     });
 
     it("reads the issues across pages, with parents, ranks, blockers and field values", () => {
-        expect(input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358", "kdaquila/other-repo#7"]);
+        expect(input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358", "example-org/other-repo#7"]);
         expect(item("358")).toMatchObject({
             key: "#358",
             status: "in-progress",
             type: "task",
             parent: "355",
-            blockedBy: ["356", "kdaquila/other-repo#7"],
+            blockedBy: ["356", "example-org/other-repo#7"],
             fields: { component: ["repo"], "start-date": "2026-12-19" },
         });
         expect([item("356").rank, item("358").rank]).toEqual([0, 1]);
-        expect(item("35")).toMatchObject({ labels: ["documentation"], assignees: ["kdaquila"], milestone: "1" });
+        expect(item("35")).toMatchObject({ labels: ["documentation"], assignees: ["avery-q"], milestone: "1" });
         expect(item("356").ext).toEqual({ github: { nodeId: expect.stringMatching(/^I_/) } });
     });
 
@@ -117,11 +118,11 @@ describe("fetchInput", () => {
     });
 
     it("adds issues in other repositories, without their labels or milestone, and drops unreadable ones", () => {
-        expect(item("kdaquila/other-repo#7")).toMatchObject({
-            key: "kdaquila/other-repo#7",
+        expect(item("example-org/other-repo#7")).toMatchObject({
+            key: "example-org/other-repo#7",
             labels: [],
             milestone: null,
-            ext: { github: { repo: "kdaquila/other-repo" } },
+            ext: { github: { repo: "example-org/other-repo" } },
         });
         expect(counts).toMatchObject({ open: 2, closed: 3, elsewhere: 1, unreadable: 1 });
     });
@@ -134,9 +135,7 @@ describe("fetchInput", () => {
             users.nodes[0]!.name = "";
         });
         const out = fetchInput(gh, { out: "x", notStartable: [] }, NOW);
-        expect(out.input.meta.people).toEqual([
-            { id: "kdaquila", name: "kdaquila", url: "https://github.com/kdaquila" },
-        ]);
+        expect(out.input.meta.people).toEqual([{ id: "avery-q", name: "avery-q", url: "https://github.com/avery-q" }]);
         expect(validateInput(out.input).ok).toBe(true);
     });
 
