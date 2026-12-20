@@ -20,7 +20,7 @@ describe("the fixtures", () => {
         expect(readJson("fixtures/sample/input.json")).toEqual(generate());
     });
 
-    it("sample has every status, four levels, links across parents, closed items and all the metadata", () => {
+    it("sample has every status, four levels (open ones too), links across parents, closed items and all the metadata", () => {
         const result = validateInput(readJson("fixtures/sample/input.json"));
         if (!result.ok) throw new Error("sample doesn't validate");
         const doc = result.doc;
@@ -29,6 +29,8 @@ describe("the fixtures", () => {
         const parent = new Map(doc.items.map((i) => [i.id, i.parent]));
         const depth = (id: string | null): number => (id === null ? 0 : 1 + depth(parent.get(id) ?? null));
         expect(Math.max(...doc.items.map((i) => depth(i.id)))).toBe(4);
+        const closed = new Set(doc.meta.statuses.filter((s) => s.category === "closed").map((s) => s.id));
+        expect(doc.items.some((i) => depth(i.id) === 4 && !closed.has(i.status))).toBe(true);
         expect(doc.items.some((i) => i.blockedBy.some((b) => parent.get(b) !== i.parent))).toBe(true);
         expect(doc.meta.fields?.map((f) => f.kind).toSorted()).toEqual([
             "date",
@@ -42,13 +44,11 @@ describe("the fixtures", () => {
         expect(doc.items.length).toBeGreaterThan(300);
     });
 
-    it("other has no profile, no fields, no startable marks, and five levels", () => {
+    it("other has no fields, and five levels", () => {
         const result = validateInput(readJson("fixtures/other/input.json"));
         if (!result.ok) throw new Error("other doesn't validate");
         const doc = result.doc;
-        expect(doc.profile).toBeUndefined();
         expect(doc.meta.fields).toBeUndefined();
-        expect(doc.meta.statuses.every((s) => s.startable === undefined)).toBe(true);
         const parent = new Map(doc.items.map((i) => [i.id, i.parent]));
         const depth = (id: string | null): number => (id === null ? 0 : 1 + depth(parent.get(id) ?? null));
         expect(Math.max(...doc.items.map((i) => depth(i.id)))).toBe(5);

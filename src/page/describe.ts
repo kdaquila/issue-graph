@@ -1,8 +1,7 @@
 // Words for what the page shows: an item's field values, the data's age, search matches and leaf
-// counts. Pure: no DOM, no React.
-import type { Input, Item } from "../../schema/input.ts";
+// statuses. Pure: no DOM, no React.
+import type { Input, Item, Status } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
-import type { State } from "../core/states.ts";
 
 /** An item's field values as names and words, in the fields' defined order. */
 export function fieldValues(input: Input, item: Item): { name: string; value: string }[] {
@@ -64,17 +63,23 @@ export function search(analysis: Analysis, query: string, limit = 12): string[] 
     return [...exact, ...keyed, ...titled].slice(0, limit);
 }
 
-/** The states of an item's leaves (descendants with no children; itself if it has none), counted. */
-export function leafStates(analysis: Analysis, id: string): Map<State, number> {
-    const counts = new Map<State, number>();
-    const stack = [id];
+/**
+ * The statuses of an item's leaves (descendants with no children; none if it has none), counted, in
+ * the statuses' defined order: the leaves' bar (#8).
+ */
+export function leafStatuses(analysis: Analysis, id: string): { status: Status; n: number }[] {
+    const counts = new Map<string, number>();
+    const stack = [...(analysis.model.children.get(id) ?? [])];
     for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
         const kids = analysis.model.children.get(v) ?? [];
-        if (kids.length === 0) {
-            if (v === id) continue;
-            const s = analysis.states.get(v) ?? "ready";
+        if (kids.length > 0) stack.push(...kids);
+        else {
+            const s = analysis.model.items.get(v)?.status ?? "";
             counts.set(s, (counts.get(s) ?? 0) + 1);
-        } else stack.push(...kids);
+        }
     }
-    return counts;
+    return analysis.model.input.meta.statuses.flatMap((status) => {
+        const n = counts.get(status.id);
+        return n === undefined ? [] : [{ status, n }];
+    });
 }

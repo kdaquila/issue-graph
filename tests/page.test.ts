@@ -119,6 +119,23 @@ describe("the graph", () => {
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull());
     });
 
+    it("shows each card's status as its plain name, coloured by category, and a parent's leaves by status", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(within(card("PLAT-1")).getByText("In Progress").classList.contains("chip")).toBe(true);
+        expect(card("PLAT-1").classList.contains("c-active")).toBe(true);
+        expect(within(card("PLAT-12")).getByText("To Do")).toBeTruthy();
+        expect(card("PLAT-12").classList.contains("c-open")).toBe(true);
+        expect(within(card("PLAT-1")).getByRole("img").getAttribute("aria-label")).toBe(
+            "Leaves: 3 To Do, 1 In Progress, 2 Done, 1 Won't Do",
+        );
+        // The overview counts every item by status; no Ready, In flight or holding-up sections.
+        const panel = screen.getByRole("complementary");
+        expect(within(panel).getByText("To Do 6")).toBeTruthy();
+        expect(within(panel).queryByText("Ready")).toBeNull();
+        expect(within(panel).queryByText("In flight")).toBeNull();
+    });
+
     it("traces a click, shows the item in the panel, and Escape clears it", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));

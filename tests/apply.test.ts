@@ -33,7 +33,7 @@ describe("applyOps", () => {
             ["3", "Three", "1", ["2"], "todo"],
         ]);
         expect(out.input.items[2]?.body).toBe("Body");
-        expect(analyse(out.input).states.get("3")).toBe("waiting");
+        expect(analyse(out.input).model.status.get("3")?.name).toBe("Todo");
     });
 
     it("skips what can't be applied, with why", () => {

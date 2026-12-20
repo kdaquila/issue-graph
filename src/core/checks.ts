@@ -9,7 +9,6 @@ export type CheckKind =
     | "selfLink" // an item blocked by itself
     | "ancestorLink" // a blocked-by link between an item and its own ancestor or descendant
     | "cycle" // items that wait on each other, through links or the hierarchy
-    | "tooDeep" // past the profile's maxDepth
     | "sourceDepth" // past the source's limits.maxDepth
     | "tooManyChildren" // past the source's limits.maxChildren
     | "tooManyLinks" // past the source's limits.maxLinks, either way
@@ -29,7 +28,7 @@ const LEVELS: readonly CheckLevel[] = ["error", "warning", "note"];
 /**
  * Every check, errors first, then warnings, then notes; within each, in the file's order of the
  * item each is reported on. The links checked are the open items' open links: a closed one waits on
- * nothing. Depth past the profile's convention is checked on open items, the source's limits on all.
+ * nothing. The source's limits are checked on every item.
  */
 export function runChecks(model: Model, cycles: readonly (readonly string[])[]): Check[] {
     const found: Check[] = [];
@@ -37,7 +36,6 @@ export function runChecks(model: Model, cycles: readonly (readonly string[])[]):
         found.push({ level, kind, items, message });
     const k = (id: string) => label(model, id);
     const limits = model.input.source.limits;
-    const maxDepth = model.input.profile?.maxDepth;
 
     for (const [id, item] of model.items) {
         const open = !isClosed(model, id);
@@ -47,9 +45,6 @@ export function runChecks(model: Model, cycles: readonly (readonly string[])[]):
                 .toReversed()
                 .map((a) => k(a))
                 .join(" › ");
-        if (open && maxDepth !== undefined && depth > maxDepth) {
-            add("error", "tooDeep", [id], `${k(id)} is at level ${depth}, under ${under()}: past ${maxDepth} levels.`);
-        }
         if (limits?.maxDepth !== undefined && depth > limits.maxDepth) {
             add(
                 "error",

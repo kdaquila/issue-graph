@@ -94,8 +94,8 @@ describe("the trace", () => {
         expect(m.nodes.get("PLAT-1")).toBe("up");
         expect(m.edges.get("PLAT-1->PLAT-12")).toBe("up");
         expect(m.nodes.get("PLAT-14")).toBe("up");
-        const ready = marks(other, v, null, "ready");
-        expect(ready.nodes.get("PLAT-14")).toBe("lit");
-        expect(ready.nodes.get("PLAT-13")).toBe("faded");
+        const chain = marks(other, v, null, "critical");
+        expect(chain.nodes.get("PLAT-13")).toBe("lit"); // on the longest chain
+        expect(chain.nodes.get("PLAT-14")).toBe("faded");
     });
 });

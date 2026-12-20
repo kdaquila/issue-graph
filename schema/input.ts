@@ -1,9 +1,9 @@
-// `issue-graph/input@1`: the issues the app reads, with the metadata that gives them meaning.
+// `issue-graph/input@2`: the issues the app reads, with the metadata that gives them meaning.
 // Source-neutral: ids are strings and every enum is ours (.claude/rules/schema.md).
 import { Type, type Static } from "typebox";
 import { DateOnly, DateTime, Ext, Id, Strict, versionPattern } from "./common.ts";
 
-export const INPUT_MAJOR = 1;
+export const INPUT_MAJOR = 2;
 export const INPUT_MINOR = 0;
 
 export const Limits = Strict(
@@ -27,21 +27,6 @@ export const Source = Strict(
     "Where the items come from, and when they were read.",
 );
 
-export const Profile = Strict(
-    {
-        maxDepth: Type.Optional(
-            Type.Integer({ minimum: 1, description: "A convention: flag anything nested deeper." }),
-        ),
-        sortField: Type.Optional(
-            Type.String({
-                minLength: 1,
-                description: "The id of the single-select field whose option order sorts lists.",
-            }),
-        ),
-    },
-    "This project's optional conventions.",
-);
-
 export const StatusCategory = Type.Union([Type.Literal("open"), Type.Literal("active"), Type.Literal("closed")], {
     description: "open: not started; active: being worked on; closed: done, or won't be.",
 });
@@ -50,7 +35,6 @@ export const Status = Strict({
     id: Id,
     name: Type.String({ minLength: 1 }),
     category: StatusCategory,
-    startable: Type.Optional(Type.Boolean({ description: "false: its items aren't ready to be worked on yet." })),
     color: Type.Optional(Type.String()),
     ext: Type.Optional(Ext),
 });
@@ -157,12 +141,11 @@ export const Input = Strict(
     {
         schema: Type.String({ pattern: versionPattern("input", INPUT_MAJOR) }),
         source: Source,
-        profile: Type.Optional(Profile),
         meta: Meta,
         items: Type.Array(Item),
         ext: Type.Optional(Ext),
     },
-    "issue-graph/input@1: the issues Issue Graph reads, and the metadata that gives them meaning.",
+    "issue-graph/input@2: the issues Issue Graph reads, and the metadata that gives them meaning.",
 );
 
 export type Input = Static<typeof Input>;
