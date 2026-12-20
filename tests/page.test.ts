@@ -949,3 +949,165 @@ describe("Color by (#39)", () => {
         await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
     });
 });
+
+/** The address bar's path, each node's button by its text. */
+const pathNodes = (): (string | undefined)[] =>
+    [...document.querySelectorAll(".addr-path .addr-node")].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
+const nav = (): HTMLElement => screen.getByRole("navigation", { name: "The selection's path" });
+
+async function openSample(store = createGraphStore(), fetcher: typeof fetch = serve(sample)) {
+    render(createElement(App, { engine, store, fetcher }));
+    await waitFor(() => card("332"));
+    return store;
+}
+
+describe("the address row (#36)", () => {
+    it("holds the address bar and Search, under the header, and Search is gone from the bar", async () => {
+        await openSample();
+        const row = document.querySelector<HTMLElement>(".address-row")!;
+        expect(within(row).getByRole("group", { name: "Address" })).toBeTruthy();
+        expect(within(row).getByRole("combobox", { name: /Search/ })).toBeTruthy();
+        expect(
+            within(screen.getByRole("toolbar", { name: "The view" })).queryByRole("combobox", { name: /Search/ }),
+        ).toBeNull();
+        // With nothing selected, the path is the source alone, and Up has nowhere to go.
+        expect(pathNodes()).toEqual(["example-org/sample-app"]);
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Up one level" }).disabled).toBe(true);
+    });
+
+    it("follows the selection, and a node's button selects it", async () => {
+        const store = await openSample();
+        act(() => store.getState().jump("335"));
+        expect(pathNodes()).toEqual([
+            "example-org/sample-app",
+            "#332 Import recipes from other apps",
+            "#333 Import from a file",
+            "#334 Read each file format",
+            "#335 Read the CSV export",
+        ]);
+        expect(within(nav()).getByRole("button", { name: /^#335/ }).getAttribute("aria-current")).toBe("location");
+        fireEvent.click(within(nav()).getByRole("button", { name: /^#333/ }));
+        expect(store.getState().selected).toBe("333");
+        expect(pathNodes()).toHaveLength(3);
+        fireEvent.click(within(nav()).getByRole("button", { name: "example-org/sample-app" }));
+        expect(store.getState().selected).toBeNull();
+    });
+
+    it("lists a node's children after its ›, the next on the path marked; a pick selects and opens", async () => {
+        const store = await openSample();
+        act(() => store.getState().jump("335"));
+        fireEvent.click(screen.getByRole("button", { name: "Items under #334" }));
+        const menu = screen.getByRole("menu", { name: "Under #334" });
+        const items = within(menu).getAllByRole("menuitem");
+        expect(items.map((i) => i.textContent)).toEqual([
+            "#335 Read the CSV export In progress",
+            "#336 Read the JSON export Todo",
+        ]);
+        expect(items[0]!.classList.contains("Mui-selected")).toBe(true);
+        fireEvent.click(items[1]!);
+        expect(store.getState().selected).toBe("336");
+        expect(store.getState().expanded.has("334")).toBe(true);
+        await waitFor(() => expect(card("336").classList.contains("m-selected")).toBe(true));
+        // A leaf has no ›; the source's lists the top-level items.
+        expect(screen.queryByRole("button", { name: "Items under #336" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Items under example-org/sample-app" }));
+        const top = within(screen.getByRole("menu", { name: "Under example-org/sample-app" })).getAllByRole("menuitem");
+        expect(top.length).toBe(store.getState().analysis!.model.roots.length);
+        expect(top.find((i) => i.classList.contains("Mui-selected"))?.textContent).toMatch(/^#332/);
+        // Escape closes the menu and goes no further: the selection stays.
+        fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+        expect(store.getState().selected).toBe("336");
+    });
+
+    it("goes up one level, and from the top level clears the selection", async () => {
+        const store = await openSample();
+        act(() => store.getState().jump("334"));
+        const up = screen.getByRole("button", { name: "Up one level" });
+        fireEvent.click(up);
+        expect(store.getState().selected).toBe("333");
+        fireEvent.click(up);
+        expect(store.getState().selected).toBe("332");
+        fireEvent.click(up);
+        expect(store.getState().selected).toBeNull();
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Up one level" }).disabled).toBe(true);
+    });
+
+    it("refreshes the snapshot in place, keeping the view, the selection and pending edits", async () => {
+        let body = sample;
+        const fetcher = (async () => new Response(body)) as typeof fetch;
+        const store = await openSample(createGraphStore(), fetcher);
+        act(() => store.getState().jump("335"));
+        act(() => store.getState().edit({ kind: "setTitle", item: "336", title: "Read JSON, edited" }));
+        const doc = JSON.parse(sample) as { items: { id: string; title: string }[] };
+        doc.items.find((i) => i.id === "337")!.title = "Renamed upstream";
+        body = JSON.stringify(doc);
+        const { expanded: wasOpen, focus } = store.getState();
+        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        await waitFor(() =>
+            expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream"),
+        );
+        const s = store.getState();
+        expect(s.selected).toBe("335");
+        expect([...s.expanded]).toEqual([...wasOpen]);
+        expect(s.focus).toBe(focus);
+        expect(s.edits).toHaveLength(1);
+        expect(s.input?.items.find((i) => i.id === "336")?.title).toBe("Read JSON, edited");
+        // A refused copy leaves the one on screen, and says so.
+        body = "{";
+        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+        expect(await screen.findByText(/Refresh: the server's copy was refused/)).toBeTruthy();
+        expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream");
+    });
+
+    it("has nothing to refresh for a pasted input", async () => {
+        render(createElement(App, { engine, fetcher: serve("", 404) }));
+        fireEvent.click(await screen.findByRole("button", { name: "Paste…" }));
+        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
+        fireEvent.click(screen.getByRole("button", { name: "Load" }));
+        await waitFor(() => card("PLAT-1"));
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Refresh" }).disabled).toBe(true);
+    });
+
+    it("folds a long path's middle into …, keeping the source, the parent and the selected item", async () => {
+        // jsdom lays nothing out: give each node 200 px, in a bar 500 px wide.
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains("addr-path") ? this.querySelectorAll(".addr-node").length * 200 : 0;
+            },
+        });
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+            configurable: true,
+            get(this: HTMLElement) {
+                return this.classList.contains("addr-path") ? 500 : 0;
+            },
+        });
+        try {
+            const store = await openSample();
+            act(() => store.getState().jump("335"));
+            expect(pathNodes()).toEqual([
+                "example-org/sample-app",
+                "#334 Read each file format",
+                "#335 Read the CSV export",
+            ]);
+            // Still too wide with the middle folded, so the titles go too.
+            expect(document.querySelector(".address")!.classList.contains("compact")).toBe(true);
+            fireEvent.click(screen.getByRole("button", { name: "2 more on the path" }));
+            const more = within(screen.getByRole("menu", { name: "More on the path" })).getAllByRole("menuitem");
+            expect(more.map((i) => i.textContent?.slice(0, 4))).toEqual(["#332", "#333"]);
+            fireEvent.click(more[1]!);
+            expect(store.getState().selected).toBe("333");
+            // A shorter path unfolds again.
+            expect(pathNodes()).toEqual([
+                "example-org/sample-app",
+                "#332 Import recipes from other apps",
+                "#333 Import from a file",
+            ]);
+        } finally {
+            // Back to jsdom's own (on Element), which give 0.
+            delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+            delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+        }
+    });
+});

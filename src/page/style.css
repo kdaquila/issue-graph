@@ -141,6 +141,102 @@ code {
     width: 260px;
 }
 
+/* The address row (#36): the address bar on the left, taking the room left by Search at the right;
+   on a narrow screen Search wraps under it. */
+.address-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px max(2vw, 16px);
+    border-top: 1px solid var(--rule);
+}
+.address-row .search {
+    flex: none;
+    margin-left: auto;
+}
+.address {
+    flex: 1 1 300px;
+    min-width: 0;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 4px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--panel);
+}
+.addr-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 18px;
+}
+.addr-path {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    margin-left: 4px;
+    padding-left: 4px;
+    border-left: 1px solid var(--rule);
+}
+/* A node's title shrinks first, with an ellipsis; cut below 64 px, the path folds (AddressBar.tsx). */
+.addr-node {
+    flex: 0 1 auto;
+    min-width: 0;
+    gap: 6px;
+    padding: 2px 6px;
+    color: var(--ink);
+    font-weight: 400;
+    white-space: nowrap;
+}
+.addr-node[aria-current] {
+    font-weight: 600;
+}
+.addr-key {
+    font-weight: 600;
+    flex: none;
+}
+.addr-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 16em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--mut);
+}
+.addr-node[aria-current] .addr-title,
+.addr-title.addr-root {
+    color: var(--ink);
+}
+/* Folded all the way: the keys alone, but the source's name and the selected item's title. */
+.address.compact .addr-node:not([aria-current]) .addr-title:not(.addr-root) {
+    display: none;
+}
+.addr-chev {
+    flex: none;
+    width: 24px;
+    height: 28px;
+    border-radius: 4px;
+    font-size: 16px;
+    color: var(--mut);
+}
+.addr-menu {
+    max-height: 60vh;
+}
+.addr-menu .MuiMenuItem-root {
+    gap: 8px;
+}
+.addr-menu-title {
+    flex: 1;
+    max-width: 32em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* An item picker's options (the search, the parent and blocker pickers). */
 .pick-opt {
     gap: 8px;
