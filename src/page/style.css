@@ -1149,15 +1149,23 @@ ol.ops li > .MuiButton-root {
 .arrow.m-sel path {
     fill: var(--acc);
 }
+/* A selected arrow's reconnect anchors (#31) take the pointer but draw nothing (#41): grab the line
+   a little inside its end, the cursor the only sign. `pointer-events: all` hit-tests an unpainted
+   circle; anchors exist only on the selected arrow, the only reconnectable one. */
 .react-flow__edge.sel .react-flow__edgeupdater {
-    fill: var(--panel);
-    stroke: var(--acc);
-    stroke-width: 3;
+    fill: transparent;
+    stroke: transparent;
     cursor: grab;
     pointer-events: all;
 }
-.react-flow__edge.sel .react-flow__edgeupdater:hover {
-    fill: var(--acc);
+/* While an end is held (the graph's `data-moving`, from React Flow's reconnect start and end;
+   its own `updating` class on the edge only means the anchor is hovered), grabbing wherever the
+   pointer is: over the pane (its cursor is on `::before`), a card, or a handle. */
+.graph[data-moving],
+.graph[data-moving] *,
+.graph[data-moving] .card .react-flow__handle,
+.graph[data-moving] .react-flow__pane::before {
+    cursor: grabbing;
 }
 .react-flow__edge.sel.updating .link-line {
     opacity: 0.3;
