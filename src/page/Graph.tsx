@@ -69,8 +69,8 @@ type ItemData = {
 type CardNode = Node<ItemData, "card">;
 type BoxNode = Node<ItemData, "box">;
 /**
- * `selected`: the selected arrow (#31); `editable`: it stands for one link, removed on the canvas
- * (#40); `grips`: which of its ends can be dragged, as React Flow's `reconnectable` takes it.
+ * `selected`: the selected arrow (#31); `editable`: it stands for one link, removed with Delete or
+ * the panel's Remove link (#40, #59); `grips`: which of its ends can be dragged, as React Flow's `reconnectable` takes it.
  */
 type LinkData = {
     points: readonly Point[];
@@ -652,10 +652,9 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
 /** A link (or several merged) along ELK's route, dashed where it crosses parents, with its count. */
 function Link({ id, data }: EdgeProps<LinkEdge>) {
     const analysis = useGraph((s) => s.analysis);
-    const unlink = useGraph((s) => s.unlink);
     if (data === undefined || analysis === null) return null;
-    const { points, edge, mark, selected, editable, grips: ends } = data;
-    const d = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
+    const { points, edge, mark, selected, grips: ends } = data;
+    const d = pathOf(points);
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
         .join("\n")
@@ -666,13 +665,16 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     }${edge.removed ? " removed" : ""}${selected ? " sel" : ""}`;
     const first = points[0];
     const last = points.at(-1);
-    const only = editable ? edge.links[0] : undefined;
     return (
         <>
             <g className={cls} data-edge={id}>
                 <title>{tip}</title>
                 <path className="link-hit" d={d} />
-                <path className="link-line" d={d} markerEnd={`url(#ig-arrow-${selected ? "sel" : mark})`} />
+                <path
+                    className="link-line"
+                    d={pathOf(trimEnd(points, LINE_INSET))}
+                    markerEnd={`url(#ig-arrow-${selected ? "sel" : mark})`}
+                />
                 {/* A dot at each end of the selected arrow that has no grip to drag. */}
                 {selected && first !== undefined && ends !== true && ends !== "source" ? (
                     <circle className="link-end" cx={first.x} cy={first.y} r={5} />
@@ -681,7 +683,7 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                     <circle className="link-end" cx={last.x} cy={last.y} r={5} />
                 ) : null}
             </g>
-            {edge.links.length > 1 || edge.added || only !== undefined ? (
+            {edge.links.length > 1 || edge.added ? (
                 <EdgeLabelRenderer>
                     <span
                         className={`link-count m-${mark}${edge.added ? " added" : ""}${selected ? " sel" : ""}`}
@@ -695,25 +697,30 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                     >
                         {edge.added ? "+" : ""}
                         {edge.links.length > 1 ? edge.links.length : ""}
-                        {only !== undefined ? (
-                            <button
-                                type="button"
-                                className="link-remove nodrag nopan"
-                                aria-label={`Remove the link: ${label(analysis.model, only.blocker)} blocks ${label(
-                                    analysis.model,
-                                    only.item,
-                                )}`}
-                                title="Remove this link (Delete)"
-                                onClick={() => unlink(only.blocker, only.item)}
-                            >
-                                ×
-                            </button>
-                        ) : null}
                     </span>
                 </EdgeLabelRenderer>
             ) : null}
         </>
     );
+}
+
+/** An SVG path along a route. */
+function pathOf(points: readonly Point[]): string {
+    return points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
+}
+
+/**
+ * A route with its last segment shortened by `by`, at most to its start, so the drawn line ends
+ * inside its head and a thick stroke doesn't show past the head's narrow tip (#59).
+ */
+export function trimEnd(points: readonly Point[], by: number): Point[] {
+    const last = points.at(-1);
+    const before = points.at(-2);
+    if (last === undefined || before === undefined) return [...points];
+    const len = Math.hypot(last.x - before.x, last.y - before.y);
+    if (len === 0) return [...points];
+    const k = Math.min(by, len) / len;
+    return [...points.slice(0, -1), { x: last.x - (last.x - before.x) * k, y: last.y - (last.y - before.y) * k }];
 }
 
 /** The point halfway along a route. */
@@ -731,6 +738,20 @@ function middle(points: readonly Point[]): Point {
     return points[0] ?? { x: 0, y: 0 };
 }
 
+/**
+ * An arrowhead's size, in the graph's units: the plain arrow's head (7 × its 1.5 stroke). Heads
+ * are sized in user space, not by the stroke, so a thicker line (upstream, added, hovered,
+ * selected) never enlarges its head (#59).
+ */
+export const ARROWHEAD = 10.5;
+
+/**
+ * How far short of its route's end an arrow's line stops: 0.4 of the head, where the head is still
+ * 5.25 wide, wider than the thickest stroke (4, selected). The marker's `refX` of 5 puts the tip
+ * 5.25 past the line's end, so 1.05 past the route's: where it met the card before #59.
+ */
+export const LINE_INSET = ARROWHEAD * 0.4;
+
 /** The arrowheads, one per edge mark, coloured by CSS. */
 function Markers() {
     const ids: (EdgeMark | "sel")[] = ["plain", "up", "sel"];
@@ -743,10 +764,11 @@ function Markers() {
                         id={`ig-arrow-${m}`}
                         className={`arrow m-${m}`}
                         viewBox="0 0 10 10"
-                        refX="9"
+                        refX="5"
                         refY="5"
-                        markerWidth="7"
-                        markerHeight="7"
+                        markerUnits="userSpaceOnUse"
+                        markerWidth={ARROWHEAD}
+                        markerHeight={ARROWHEAD}
                         orient="auto-start-reverse"
                     >
                         <path d="M0,0 L10,5 L0,10 z" />

@@ -13,7 +13,7 @@ import type { StoreApi } from "zustand";
 import { validateChangeset } from "../src/core/validate.ts";
 import { App } from "../src/page/App.tsx";
 import { editsKey } from "../src/page/edit-slice.ts";
-import { dropRefusal, movedLink } from "../src/page/Graph.tsx";
+import { ARROWHEAD, dropRefusal, LINE_INSET, movedLink, trimEnd } from "../src/page/Graph.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { createGraphStore, type GraphState } from "../src/page/store.ts";
 
@@ -563,14 +563,12 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         expect(store.getState().ops).toEqual([]);
     });
 
-    it("removes it with the × on the arrow too, and with Remove link in the panel", async () => {
+    it("draws no × on the selected arrow (#59), and removes it with Remove link in the panel", async () => {
         const store = await open();
         fireEvent.click(arrow("PLAT-1->PLAT-12"));
-        fireEvent.click(await screen.findByRole("button", { name: "Remove the link: PLAT-1 blocks PLAT-12" }));
-        expect(store.getState().ops.map((o) => o.op)).toEqual(["removeBlocker"]);
-        act(() => store.getState().undo());
-        await waitFor(() => arrow("PLAT-1->PLAT-12"));
-        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        expect(screen.queryByRole("button", { name: /Remove the link: PLAT-1 blocks PLAT-12/ })).toBeNull();
+        expect(document.querySelector(".link-count button")).toBeNull();
         fireEvent.click(await within(panel()).findByRole("button", { name: "Remove link" }));
         expect(store.getState().ops.map((o) => o.op)).toEqual(["removeBlocker"]);
     });
@@ -676,7 +674,6 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         expect(within(panel()).getByText(/PLAT-7 is inside PLAT-2, drawn closed/)).toBeTruthy();
         expect(within(panel()).getByText(/PLAT-10 is inside PLAT-3, drawn closed/)).toBeTruthy();
         expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
-        expect(document.querySelector(".link-remove")).toBeNull();
         expect(within(panel()).getByText(/Delete removes nothing here/)).toBeTruthy();
         pressKey("Delete");
         expect(store.getState().ops).toEqual([]);
@@ -690,7 +687,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         expect(store.getState().arrow?.grips).toBe(false);
         expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
         expect(within(panel()).getByText(/Its ends are on open boxes/)).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Remove the link: PLAT-1 blocks PLAT-12" })).toBeTruthy();
+        expect(within(panel()).getByRole("button", { name: "Remove link" })).toBeTruthy();
     });
 
     it("follows its link as boxes open and close round it", async () => {
@@ -758,13 +755,9 @@ describe("arrows to a closed box and merged arrows: edit without opening the box
         await waitFor(() => arrow("PLAT-7->PLAT-3"));
     });
 
-    it("removes it with the × on the arrow, and with Remove link in the panel", async () => {
+    it("draws no × on the arrow (#59), and removes it with Remove link in the panel", async () => {
         const store = await standIn();
-        fireEvent.click(await screen.findByRole("button", { name: "Remove the link: PLAT-7 blocks PLAT-10" }));
-        expect(store.getState().ops).toEqual(removed);
-        act(() => store.getState().undo());
-        await waitFor(() => arrow("PLAT-7->PLAT-3"));
-        fireEvent.click(arrow("PLAT-7->PLAT-3"));
+        expect(screen.queryByRole("button", { name: /Remove the link: PLAT-7 blocks PLAT-10/ })).toBeNull();
         fireEvent.click(await within(panel()).findByRole("button", { name: "Remove link" }));
         expect(store.getState().ops).toEqual(removed);
     });
@@ -1017,5 +1010,44 @@ describe("a drop anywhere on a card (#50)", () => {
         expect(dropRefusal(model, null, { source: "PLAT-13", target: "PLAT-13" })).toMatch(/can't block itself/);
         expect(dropRefusal(model, edge, { source: "PLAT-8", target: "PLAT-7" })).toBeNull();
         expect(dropRefusal(model, edge, { source: "PLAT-8", target: "PLAT-9" })).toBe("");
+    });
+});
+
+describe("arrowheads keep one size (#59)", () => {
+    it("sizes every marker in user space, the same size, not by the line's stroke", async () => {
+        const store = await open();
+        const markers = [...document.querySelectorAll("marker")];
+        expect(markers.map((m) => m.id).toSorted()).toEqual(["ig-arrow-plain", "ig-arrow-sel", "ig-arrow-up"]);
+        for (const m of markers) {
+            expect(m.getAttribute("markerUnits")).toBe("userSpaceOnUse");
+            expect(Number(m.getAttribute("markerWidth"))).toBe(ARROWHEAD);
+            expect(Number(m.getAttribute("markerHeight"))).toBe(ARROWHEAD);
+        }
+        // A selected arrow uses the same head, its line ending inside it.
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
+        const g = document.querySelector('[data-edge="PLAT-1->PLAT-12"]');
+        const line = g?.querySelector(".link-line");
+        expect(line?.getAttribute("marker-end")).toBe("url(#ig-arrow-sel)");
+        const hit = g?.querySelector(".link-hit")?.getAttribute("d");
+        expect(line?.getAttribute("d")).not.toBe(hit);
+    });
+
+    it("trims a route's last segment, never past its start", () => {
+        const route = [
+            { x: 0, y: 0 },
+            { x: 0, y: 20 },
+            { x: 30, y: 20 },
+        ];
+        expect(trimEnd(route, LINE_INSET)).toEqual([
+            { x: 0, y: 0 },
+            { x: 0, y: 20 },
+            { x: 30 - LINE_INSET, y: 20 },
+        ]);
+        expect(trimEnd(route.slice(0, 2), 50)).toEqual([
+            { x: 0, y: 0 },
+            { x: 0, y: 0 },
+        ]);
+        expect(trimEnd([{ x: 1, y: 1 }], 5)).toEqual([{ x: 1, y: 1 }]);
     });
 });
