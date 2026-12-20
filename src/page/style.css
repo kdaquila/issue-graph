@@ -1249,24 +1249,7 @@ ol.ops li > .MuiButton-root {
     border-color: var(--acc);
     color: var(--acc);
     border-width: 2px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
     z-index: 1001;
-}
-.link-remove {
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    line-height: 16px;
-    padding: 0 2px;
-    cursor: pointer;
-}
-.link-remove:hover,
-.link-remove:focus-visible {
-    color: var(--bad);
 }
 .arrow-actions {
     margin: 8px 0 4px;
