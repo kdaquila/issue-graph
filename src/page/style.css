@@ -509,9 +509,22 @@ code {
     height: 44px;
     padding: 4px 8px;
 }
+/* A press on ▸ or ▾ never starts a pan (the buttons are `nopan`, #26), and each takes a little
+   more than it shows: the card's ▸ 4px round, the box's ▾ its header's padding, so it stays a
+   target when zoomed out. */
+.toggle::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+}
 .box-hd .toggle {
-    position: static;
+    position: relative;
+    top: auto;
+    right: auto;
     flex: none;
+}
+.box-hd .toggle::before {
+    inset: -8px;
 }
 .box-main {
     flex-direction: row;

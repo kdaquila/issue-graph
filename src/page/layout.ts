@@ -198,6 +198,31 @@ export function absolute(layout: Layout, view: View, id: string): Box | undefine
     return { x, y, width: own.width, height: own.height };
 }
 
+/** React Flow's viewport: the graph's origin on screen, and the zoom. */
+export interface Viewport {
+    readonly x: number;
+    readonly y: number;
+    readonly zoom: number;
+}
+
+/**
+ * The viewport that leaves `id`'s top left corner (a card's, or an open box's header's) at the same
+ * place on screen in the picture `after` as it had in `before`, at the same zoom (#26): opening or
+ * closing a box moves what's beside it, never the view. Unchanged when the item isn't in both.
+ */
+export function keepInPlace(
+    id: string,
+    before: { readonly layout: Layout; readonly view: View },
+    after: { readonly layout: Layout; readonly view: View },
+    viewport: Viewport,
+): Viewport {
+    const was = absolute(before.layout, before.view, id);
+    const now = absolute(after.layout, after.view, id);
+    if (was === undefined || now === undefined) return viewport;
+    const { zoom } = viewport;
+    return { x: viewport.x + (was.x - now.x) * zoom, y: viewport.y + (was.y - now.y) * zoom, zoom };
+}
+
 /** Anything that lays an ELK graph out: the page's worker, or ELK itself in the tests. */
 export type LayoutEngine = (graph: ElkNode) => Promise<ElkNode>;
 

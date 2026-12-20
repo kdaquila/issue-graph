@@ -51,6 +51,52 @@ afterEach(() => {
     localStorage.clear();
 });
 
+/** React Flow's viewport, read from the transform it writes. */
+function viewport(): { x: number; y: number; zoom: number } {
+    const t = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
+    // jsdom writes translate(0px, 0px) as translate(0px).
+    const m = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)\s*scale\(([-\d.e]+)\)/.exec(t);
+    if (m === null) throw new Error(`no viewport in "${t}"`);
+    return { x: Number(m[1]), y: Number(m[2] ?? 0), zoom: Number(m[3]) };
+}
+
+/** Where a node's top left sits on screen: its place in the graph through the viewport. */
+function onScreen(id: string): { x: number; y: number } {
+    const t = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.style.transform ?? "";
+    const m = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)/.exec(t);
+    if (m === null) throw new Error(`no node ${id}`);
+    const v = viewport();
+    return { x: v.x + Number(m[1]) * v.zoom, y: v.y + Number(m[2] ?? 0) * v.zoom };
+}
+
+/** Lets the view's animations (at most 250 ms) and the frame before them finish. */
+async function settled(): Promise<void> {
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+}
+
+/**
+ * A press, a 3 px move and a release, then the click the browser sends after it: the path a real
+ * mouse takes, through d3-zoom's listeners (its mousedown on the pane, its moves and release on
+ * the window, and the click it swallows after a pan).
+ */
+function wobblyClick(el: Element): void {
+    // d3-zoom listens for the move and release on the press's `view`, which must be jsdom's own
+    // window: Vitest's global `window` stands in for it, and MouseEvent refuses that as a view.
+    const view = (globalThis as unknown as { jsdom: { window: Window & typeof globalThis } }).jsdom.window;
+    const mouse = (target: EventTarget, kind: string, clientX: number, clientY: number) =>
+        target.dispatchEvent(
+            new view.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, clientX, clientY, view }),
+        );
+    act(() => {
+        fireEvent.pointerDown(el, { button: 0 });
+        mouse(el, "mousedown", 100, 100);
+        mouse(view, "mousemove", 103, 102);
+        mouse(view, "mouseup", 103, 102);
+        fireEvent.pointerUp(el, { button: 0 });
+        mouse(el, "click", 103, 102);
+    });
+}
+
 function card(id: string): HTMLElement {
     const el = document.querySelector<HTMLElement>(`[data-item="${id}"]`);
     if (el === null) throw new Error(`no node ${id}`);
@@ -179,6 +225,83 @@ describe("the graph", () => {
         expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
         fireEvent.click(card("PLAT-1"));
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(false));
+    });
+
+    // #26: ▸ and ▾ leave the view still, the toggled item's top left where it was on screen.
+    it("opens and closes a box without moving the view under it", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await waitFor(() => card("PLAT-9"));
+        await settled();
+        const before = viewport();
+        const at = onScreen("PLAT-3");
+
+        fireEvent.click(screen.getByRole("button", { name: "Close PLAT-3" }));
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-10"]')).toBeNull());
+        await settled();
+        expect(viewport().zoom).toBe(before.zoom);
+        // The layout moved it (closed, it's a card, laid out again), the view moved with it.
+        expect(viewport()).not.toEqual(before);
+        expect(onScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
+        expect(onScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
+
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-3 / }));
+        await waitFor(() => card("PLAT-10"));
+        await settled();
+        expect(viewport().zoom).toBe(before.zoom);
+        expect(onScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
+        expect(onScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
+    });
+
+    // #26: a press that moves a pixel or two on its way up was a pan to React Flow (its drag
+    // threshold is 1 px), and d3-zoom swallows the click that follows a pan. ▸ and ▾ are `nopan`.
+    it("closes a box from its ▾ when the press moves a little before it's let go", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => card("PLAT-2"));
+        await settled();
+        const before = viewport();
+        const close = screen.getByRole("button", { name: "Close PLAT-1" });
+        expect(close.classList.contains("nopan")).toBe(true);
+        wobblyClick(close);
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
+        await settled();
+        expect(viewport().zoom).toBe(before.zoom);
+
+        // The pane itself still pans on the same gesture, and takes no click.
+        const pane = document.querySelector<HTMLElement>(".react-flow__pane")!;
+        const was = viewport();
+        wobblyClick(pane);
+        expect(viewport().x).not.toBe(was.x);
+    });
+
+    // #26: a press focuses the button pressed; the pan that brings keyboard focus into view took
+    // it for the keyboard's, and an open box wider than the screen never counts as in view, so
+    // pressing its ▾ moved the view away between the press and the release, and the click was lost.
+    it("doesn't move the view when a press focuses a wide box's ▾", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await waitFor(() => card("PLAT-9"));
+        await settled();
+        const close = screen.getByRole("button", { name: "Close PLAT-1" });
+        // Zoomed in until PLAT-1's box is wider than the pane (1200 in jsdom), as on a real snapshot.
+        act(() => {
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+        });
+        await settled();
+        const box = document.querySelector<HTMLElement>('.react-flow__node[data-id="PLAT-1"]')!;
+        expect(Number.parseFloat(box.style.width) * viewport().zoom).toBeGreaterThan(1200);
+        const before = viewport();
+        fireEvent.pointerDown(close);
+        act(() => close.focus());
+        await settled();
+        fireEvent.pointerUp(close);
+        expect(viewport()).toEqual(before);
     });
 
     it("jumps to a search match, opening its ancestors", async () => {
