@@ -1097,8 +1097,9 @@ dl.fields dd {
 .check.warning .lvl {
     color: var(--mui-palette-warning-main);
 }
+/* The item's link, first in its details (#57), just under the panel's header. */
 .source-link {
-    margin-top: 12px;
+    margin-top: 10px;
 }
 
 /* Editing (#361): pending edits on the graph, the editors, the Changes dialog (#52). */
@@ -1164,11 +1165,10 @@ dl.fields dd {
 .chips li.removable .ichip {
     min-width: 0;
 }
+/* Rendered Markdown grows to its full height: the panel's body is the one thing that scrolls (#57). */
 .md {
     font-size: 14px;
     overflow-wrap: anywhere;
-    max-height: 320px;
-    overflow: auto;
     border-left: 3px solid var(--rule);
     padding-left: 10px;
 }
@@ -1177,6 +1177,10 @@ dl.fields dd {
 }
 .md pre {
     white-space: pre-wrap;
+}
+/* Nothing in it wider than the panel, now that it has no scroll box of its own (#57). */
+.md img {
+    max-width: 100%;
 }
 .md h1,
 .md h2,

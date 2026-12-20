@@ -298,7 +298,7 @@ function moveHint(grips: SelectedArrow["grips"]): string {
     }
 }
 
-/** The selected item: its status, type, fields, where it sits, its links, its waits and its children. */
+/** The selected item: its link at the source, its status, type, fields, where it sits, its links, its waits and its children. */
 export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }) {
     const input = useGraph((s) => s.input);
     const { model } = analysis;
@@ -313,6 +313,14 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
     const outsideParent = external.find((x) => x.rel === "parent");
     return (
         <div className="details">
+            {/* The link first, under the header (#57), not after a body that can run for pages. */}
+            {item.url === undefined ? null : (
+                <Typography className="source-link">
+                    <Link href={item.url} target="_blank" rel="noreferrer">
+                        Open {label(model, id)} at the source ↗
+                    </Link>
+                </Typography>
+            )}
             <TitleEditor key={`title:${id}`} id={id} title={item.title} />
             <p className="state-line">
                 <StatusChip id={id} />
@@ -389,13 +397,6 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                 </Section>
             ) : null}
             <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
-            {item.url === undefined ? null : (
-                <Typography className="source-link">
-                    <Link href={item.url} target="_blank" rel="noreferrer">
-                        Open {label(model, id)} at the source ↗
-                    </Link>
-                </Typography>
-            )}
         </div>
     );
 }
