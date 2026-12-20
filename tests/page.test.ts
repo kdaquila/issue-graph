@@ -212,6 +212,9 @@ describe("the graph", () => {
         expect(
             within(screen.getByRole("complementary")).getByRole("heading", { name: "PLAT-12 Billing" }),
         ).toBeTruthy();
+        // No tab strip (#52, #54): just the header and the item's details.
+        expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
+        expect(within(screen.getByRole("complementary")).queryByRole("tab")).toBeNull();
         // × clears the selection, and the panel goes with it.
         fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Clear the selection" }));
         expect(screen.queryByRole("complementary")).toBeNull();
@@ -224,6 +227,7 @@ describe("the graph", () => {
         expect(within(screen.getByRole("complementary")).getByRole("heading", { level: 2 }).textContent).toBe(
             "PLAT-1 blocks PLAT-12",
         );
+        expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
         // The old key is left alone: nothing reads it.
         expect(localStorage.getItem("issue-graph:panel:1")).not.toBeNull();
     });
