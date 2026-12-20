@@ -260,7 +260,7 @@ describe("undo, redo and the Changes dialog", () => {
                 .getAllByRole("listitem")
                 .filter((li) => li.hasAttribute("data-op"));
         expect(ops()).toHaveLength(2);
-        fireEvent.click(within(ops()[1]!).getByRole("button", { name: "Undo this" }));
+        fireEvent.click(within(ops()[1]!).getByRole("button", { name: "Undo this edit" }));
         expect(screen.getByRole("dialog", { name: /^Changes \(1\)/ })).toBeTruthy();
         expect(ops()).toHaveLength(1);
         fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
@@ -282,7 +282,7 @@ describe("undo, redo and the Changes dialog", () => {
         expect(store.getState().selected).toBe("PLAT-3");
     });
 
-    it("undoes and redoes with the keyboard and the dialog's buttons, and takes back one op", async () => {
+    it("undoes and redoes with the keyboard, also with the dialog open, and takes back one op", async () => {
         const store = await open("PLAT-3");
         const s = () => store.getState();
         act(() => {
@@ -303,7 +303,9 @@ describe("undo, redo and the Changes dialog", () => {
         expect(s().ops[0]).toMatchObject({ title: "Two" });
 
         fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Redo" }));
+        // No Undo or Redo in the dialog (#70): the keys do it.
+        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
+        ctrlZ(true);
         expect(s().ops).toHaveLength(2);
         const items = within(dialog())
             .getAllByRole("listitem")
@@ -312,8 +314,61 @@ describe("undo, redo and the Changes dialog", () => {
             expect.stringMatching(/title “Account settings” → “Two”/),
             expect.stringMatching(/now blocked by PLAT-14/),
         ]);
-        fireEvent.click(within(items[0]!).getByRole("button", { name: "Undo this" }));
+        fireEvent.click(within(items[0]!).getByRole("button", { name: "Undo this edit" }));
         expect(s().ops.map((o) => o.op)).toEqual(["addBlocker"]);
+    });
+
+    it("has a subtitle and no subheadings, names each edit's item once with a trash button, and a row of three (#70)", async () => {
+        const store = await open();
+        act(() => {
+            store.getState().edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
+            store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
+        });
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
+        // The subtitle, which describes the dialog; no subheadings, no Undo or Redo.
+        const sub = within(dialog()).getByText("Give these changes to your AI session to execute");
+        expect(dialog().getAttribute("aria-describedby")).toBe(sub.id);
+        expect(
+            within(dialog())
+                .getAllByRole("heading")
+                .map((h) => h.textContent),
+        ).toEqual(["Changes (2)×"]);
+        expect(within(dialog()).queryByText(/Pending edits|Export the changeset/)).toBeNull();
+        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
+        // The panel's background, not MUI's raised paper.
+        expect(dialog().classList.contains("changes-paper")).toBe(true);
+
+        // Each edit: its item's chip, then the words without its number, and a trash button.
+        const ops = () =>
+            within(dialog())
+                .getAllByRole("listitem")
+                .filter((li) => li.hasAttribute("data-op"));
+        expect(ops().map((li) => li.querySelector(".op-text")?.textContent)).toEqual([
+            "now blocked by PLAT-14",
+            "title “Account settings” → “Settings”",
+        ]);
+        expect(ops()[0]!.textContent!.match(/PLAT-13/g)).toHaveLength(1);
+        const trash = within(ops()[0]!).getByRole("button", { name: "Undo this edit" });
+        expect(trash.getAttribute("title")).toBe("Undo this edit");
+        expect(trash.querySelector("svg.glyph")).not.toBeNull();
+        fireEvent.click(trash);
+        expect(store.getState().ops.map((o) => o.op)).toEqual(["setTitle"]);
+        expect(ops()).toHaveLength(1);
+
+        // The row: Copy changeset (contained), Download (outlined), Discard all… (outlined, the error colour) last.
+        const row = dialog().querySelector<HTMLElement>(".export-row")!;
+        const buttons = within(row).getAllByRole("button");
+        expect(buttons.map((b) => b.textContent)).toEqual(["Copy changeset", "Download", "Discard all…"]);
+        expect(
+            buttons.map((b) =>
+                [...b.classList].filter((c) => /^MuiButton-(contained|outlined|color[A-Z][a-z]+)$/.test(c)),
+            ),
+        ).toEqual([
+            ["MuiButton-contained", "MuiButton-colorPrimary"],
+            ["MuiButton-outlined", "MuiButton-colorInherit"],
+            ["MuiButton-outlined", "MuiButton-colorError"],
+        ]);
+        for (const b of buttons) expect(b.querySelector(".MuiButton-startIcon svg.glyph")).not.toBeNull();
     });
 
     it("blocks export on an error the edits make, and lets it go once fixed", async () => {
@@ -365,7 +420,7 @@ describe("undo, redo and the Changes dialog", () => {
         fireEvent.click(within(dialog()).getByRole("button", { name: "Discard all…" }));
         fireEvent.click(within(dialog()).getByRole("button", { name: "Discard" }));
         expect(store.getState().ops).toEqual([]);
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Undo" }));
+        ctrlZ();
         expect(store.getState().ops).toHaveLength(1);
     });
 });
