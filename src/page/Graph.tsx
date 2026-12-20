@@ -21,7 +21,7 @@ import {
     type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
@@ -120,6 +120,16 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         [analysis],
     );
     const connect = useCallback((c: Connection) => setNotice(link(c.source, c.target)), [link]);
+    // React Flow gives a node that's neither draggable nor selectable an inline `pointer-events:
+    // none` unless the flow has a node mouse handler, and the cards' buttons inherit it (#19). The
+    // buttons handle their own clicks (with selecting off, React Flow's click only calls this);
+    // what's left is an open box's empty inside, which clears the selection as the pane does.
+    const nodeClick = useCallback(
+        (e: MouseEvent, node: CardNode | BoxNode) => {
+            if (node.type === "box" && !(e.target as Element).closest(".box-hd")) select(null);
+        },
+        [select],
+    );
     useEffect(() => {
         if (notice === null) return;
         const t = setTimeout(() => setNotice(null), 6000);
@@ -144,6 +154,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 nodesFocusable={false}
                 edgesFocusable={false}
                 elementsSelectable={false}
+                onNodeClick={nodeClick}
                 onPaneClick={() => select(null)}
                 proOptions={{ hideAttribution: true }}
                 aria-label="The issues' graph"
