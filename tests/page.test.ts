@@ -131,10 +131,14 @@ function wobblyClick(el: Element): void {
     });
 }
 
-/** The dock's saved state (#55), its splitter, and the panel, docked or floating. */
+/** The dock's saved state (#55), its splitter, and the panel (docked, or below the graph under 900px). */
 const savedDock = (): unknown => JSON.parse(localStorage.getItem(DOCK_KEY) ?? "null") as unknown;
 const splitter = (): HTMLElement | null => screen.queryByRole("separator", { name: "Resize the details panel" });
 const sidePanel = (): HTMLElement => screen.getByRole("complementary");
+/** With nothing selected the docked panel (#73: always, on a wide window) shows only its placeholder. */
+const placeholderOnly = (): boolean =>
+    within(sidePanel()).queryByText("Select a card or an arrow to see its details") !== null &&
+    within(sidePanel()).queryByRole("button", { name: "Clear the selection" }) === null;
 
 function card(id: string): HTMLElement {
     const el = document.querySelector<HTMLElement>(`[data-item="${id}"]`);
@@ -216,9 +220,9 @@ describe("the graph", () => {
         const bar = screen.getByRole("toolbar", { name: "The view" });
         expect(within(bar).queryByLabelText(/Highlight/)).toBeNull();
         expect(within(bar).queryByRole("combobox")).toBeNull();
-        // Nothing is marked until something is selected, and there's no panel (#54).
+        // Nothing is marked until something is selected, and the panel shows its placeholder (#54, #73).
         expect(document.querySelector(":is(.card, .box, .link):is(.m-selected, .m-up, .m-lit)")).toBeNull();
-        expect(screen.queryByRole("complementary")).toBeNull();
+        expect(placeholderOnly()).toBe(true);
     });
 
     it("shows each card's status as its plain name, coloured by category, and a parent's leaves by status", async () => {
@@ -238,13 +242,13 @@ describe("the graph", () => {
         expect(within(panel).queryByText("In flight")).toBeNull();
     });
 
-    it("shows no panel with nothing selected, one for a card or an arrow, and ignores an old fold state (#54)", async () => {
+    it("shows the placeholder with nothing selected, a card or an arrow's details, and ignores an old fold state (#54)", async () => {
         // The overview's folds (#32) were saved under this key: a page with one loads as any other.
         localStorage.setItem("issue-graph:panel:1", JSON.stringify({ folded: ["cycles", "checks"] }));
         const store = createGraphStore(localStorage);
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        expect(screen.queryByRole("complementary")).toBeNull();
+        expect(placeholderOnly()).toBe(true);
         expect(screen.queryByText(/Status counts|Longest chain/)).toBeNull();
 
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
@@ -254,9 +258,9 @@ describe("the graph", () => {
         // No tab strip (#52, #54): just the header and the item's details.
         expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
         expect(within(screen.getByRole("complementary")).queryByRole("tab")).toBeNull();
-        // × clears the selection, and the panel goes with it.
+        // × clears the selection, leaving the placeholder (#73; under 900px the panel goes with it).
         fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Clear the selection" }));
-        expect(screen.queryByRole("complementary")).toBeNull();
+        expect(placeholderOnly()).toBe(true);
 
         // An arrow's details show in the panel too.
         const edge = document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit');
@@ -272,35 +276,25 @@ describe("the graph", () => {
     });
 
     describe("the dock (#55)", () => {
-        it("floats by default, only with a selection, and docks and floats by its buttons, remembered over a reload", async () => {
+        it("is always docked: no float button, the placeholder with nothing selected, and an old floating save loads docked", async () => {
+            // Saved by #55 while floating: the old `docked` value is ignored.
+            localStorage.setItem(DOCK_KEY, JSON.stringify({ docked: false, width: 520, collapsed: false }));
             render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
             await waitFor(() => card("PLAT-12"));
-            // Floating, the default: no splitter, and no panel with nothing selected.
-            expect(splitter()).toBeNull();
-            expect(screen.queryByRole("complementary")).toBeNull();
-            fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-            expect(sidePanel().classList.contains("panel")).toBe(true);
-
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Dock the panel on the right" }));
-            // Docked: the same details beside a splitter, the graph's card where it was.
-            expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
-            expect(sidePanel().classList.contains("dock-panel")).toBe(true);
+            // Docked at once, with nothing selected: the splitter, and the placeholder saying how to fill it.
             expect(splitter()?.getAttribute("tabindex")).toBe("0");
-            expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
-            expect(savedDock()).toEqual({ docked: true, width: DOCK_WIDTH, collapsed: false });
-
-            // Reloaded: still docked, and with nothing selected it says how to fill it.
-            cleanup();
-            render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
-            await waitFor(() => card("PLAT-12"));
-            expect(splitter()).not.toBeNull();
+            expect(sidePanel().classList.contains("dock-panel")).toBe(true);
+            expect(document.querySelector(".panel")).toBeNull();
             expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
             expect(within(sidePanel()).getByText("Select a card or an arrow to see its details")).toBeTruthy();
             expect(within(sidePanel()).queryByRole("button", { name: "Clear the selection" })).toBeNull();
+            expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
 
-            // A selection fills it, and Escape empties it again, the panel staying.
+            // A selection fills it, the graph's card marked, and Escape empties it again, the panel staying.
             fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
             expect(within(sidePanel()).getByRole("heading", { name: "PLAT-12 Billing" })).toBeTruthy();
+            expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
+            expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
             act(() => {
                 fireEvent.keyDown(window, { key: "Escape" });
             });
@@ -314,20 +308,16 @@ describe("the graph", () => {
                 ),
             );
 
-            // Float: the splitter goes, and the floating panel shows the arrow.
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Float the panel over the graph" }));
-            expect(splitter()).toBeNull();
-            expect(sidePanel().classList.contains("panel")).toBe(true);
-            expect(savedDock()).toEqual({ docked: false, width: DOCK_WIDTH, collapsed: false });
-            cleanup();
-            render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
-            await waitFor(() => card("PLAT-12"));
-            expect(splitter()).toBeNull();
-            expect(screen.queryByRole("complementary")).toBeNull();
+            // The width is kept; the old value goes with the next save.
+            expect(createGraphStore(localStorage).getState().dockWidth).toBe(520);
+            act(() => {
+                fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+            });
+            expect(savedDock()).toEqual({ width: 520, collapsed: true });
         });
 
         it("collapses and expands, keeping its width and whether it's collapsed over a reload", async () => {
-            localStorage.setItem(DOCK_KEY, JSON.stringify({ docked: true, width: 520, collapsed: false }));
+            localStorage.setItem(DOCK_KEY, JSON.stringify({ width: 520, collapsed: false }));
             const store = createGraphStore(localStorage);
             expect(store.getState().dockWidth).toBe(520);
             render(createElement(App, { engine, store, fetcher: serve(other) }));
@@ -335,26 +325,41 @@ describe("the graph", () => {
             const collapse = within(sidePanel()).getByRole("button", { name: "Collapse the details panel" });
             expect(collapse.getAttribute("aria-expanded")).toBe("true");
             fireEvent.click(collapse);
-            // Collapsed: a strip with the button that expands it, and nothing else.
+            // Collapsed (#73): the strip is one button reading "Details", and nothing else.
             expect(within(sidePanel()).queryByRole("heading")).toBeNull();
-            expect(within(sidePanel()).getByRole("button", { name: "Expand the details panel" })).toBeTruthy();
-            expect(savedDock()).toEqual({ docked: true, width: 520, collapsed: true });
+            const strip = within(sidePanel()).getByRole("button", { name: "Expand the details panel" });
+            expect(strip.getAttribute("aria-expanded")).toBe("false");
+            expect(within(strip).getByText("Details").className).toBe("dock-strip-word");
+            expect(strip.querySelector(".dock-strip-dot")).toBeNull();
+            expect(savedDock()).toEqual({ width: 520, collapsed: true });
+
+            // A selection leaves it collapsed, marking the strip with a dot and naming what's selected.
+            fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+            expect(within(sidePanel()).queryByRole("heading")).toBeNull();
+            const marked = within(sidePanel()).getByRole("button", {
+                name: "Expand the details panel: PLAT-12 Billing",
+            });
+            expect(marked.querySelector(".dock-strip-dot")).not.toBeNull();
+            act(() => {
+                fireEvent.keyDown(window, { key: "Escape" });
+            });
 
             cleanup();
             render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
             await waitFor(() => card("PLAT-12"));
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Expand the details panel" }));
+            // A click anywhere on the strip (here its word) expands it.
+            fireEvent.click(within(sidePanel()).getByText("Details"));
             expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
-            expect(savedDock()).toEqual({ docked: true, width: 520, collapsed: false });
+            expect(savedDock()).toEqual({ width: 520, collapsed: false });
         });
 
         it("keeps a dragged width, never one under the least, and falls back on a malformed save", () => {
             const store = createGraphStore(localStorage);
             store.getState().setDockSize(612.4, false);
-            expect(savedDock()).toEqual({ docked: false, width: 612, collapsed: false });
+            expect(savedDock()).toEqual({ width: 612, collapsed: false });
             // Dragged shut: collapsed, with the width it had kept for expanding.
             store.getState().setDockSize(DOCK_COLLAPSED, true);
-            expect(savedDock()).toEqual({ docked: false, width: 612, collapsed: true });
+            expect(savedDock()).toEqual({ width: 612, collapsed: true });
             store.getState().setDockSize(100, false);
             expect(store.getState().dockWidth).toBe(612);
             expect(createGraphStore(localStorage).getState().dockWidth).toBe(612);
@@ -362,12 +367,12 @@ describe("the graph", () => {
             for (const bad of ["not json", "null", '{"docked":"yes","width":-5,"collapsed":1}', '{"width":"wide"}']) {
                 localStorage.setItem(DOCK_KEY, bad);
                 const s = createGraphStore(localStorage).getState();
-                expect([s.docked, s.dockWidth, s.dockCollapsed]).toEqual([false, DOCK_WIDTH, false]);
+                expect([s.dockWidth, s.dockCollapsed]).toEqual([DOCK_WIDTH, false]);
             }
         });
 
-        it("under 900px shows the panel below the graph, docked or not, with no dock button", async () => {
-            localStorage.setItem(DOCK_KEY, JSON.stringify({ docked: true, width: 520, collapsed: false }));
+        it("under 900px shows the panel below the graph only with a selection, with no splitter", async () => {
+            localStorage.setItem(DOCK_KEY, JSON.stringify({ width: 520, collapsed: false }));
             const was = window.matchMedia;
             window.matchMedia = ((query: string) => ({
                 matches: query.includes("max-width: 899.98px"),
@@ -386,9 +391,9 @@ describe("the graph", () => {
                 expect(screen.queryByRole("complementary")).toBeNull();
                 fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
                 expect(sidePanel().classList.contains("panel")).toBe(true);
-                expect(within(sidePanel()).queryByRole("button", { name: "Dock the panel on the right" })).toBeNull();
-                // The choice is kept for a wider window.
-                expect(savedDock()).toEqual({ docked: true, width: 520, collapsed: false });
+                expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
+                // The width is kept for a wider window.
+                expect(savedDock()).toEqual({ width: 520, collapsed: false });
             } finally {
                 window.matchMedia = was;
             }
@@ -409,8 +414,8 @@ describe("the graph", () => {
             fireEvent.keyDown(window, { key: "Escape" });
         });
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(false));
-        // With nothing selected there's no panel (#54).
-        expect(screen.queryByRole("complementary")).toBeNull();
+        // With nothing selected, the placeholder (#54, #73).
+        expect(placeholderOnly()).toBe(true);
     });
 
     it("shows links outside the graph as text, never as cards (#24)", async () => {
