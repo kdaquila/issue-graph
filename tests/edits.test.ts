@@ -14,6 +14,7 @@ import {
     fold,
     judge,
     linkRefusal,
+    mayBringError,
     newErrors,
     opKey,
     toChangeset,
@@ -270,6 +271,44 @@ describe("drag to link (#376)", () => {
         expect(linkRefusal(model, "PLAT-1", "PLAT-12")).toMatch(/PLAT-1 already blocks PLAT-12/);
         expect(linkRefusal(model, "PLAT-14", "PLAT-13")).toBeNull();
         expect(linkRefusal(model, "PLAT-99", "PLAT-13")).not.toBeNull();
+    });
+
+    it("flags, cheaply, every link that could bring in an error, and passes the rest (#2)", () => {
+        const a = analyse(base);
+        // PLAT-12 waits on PLAT-1, so anything under PLAT-12 blocking PLAT-1, or what's under it, loops.
+        expect(mayBringError(a, "PLAT-13", "PLAT-1")).toBe(true);
+        expect(mayBringError(a, "PLAT-13", "PLAT-4")).toBe(true);
+        expect(mayBringError(a, "PLAT-12", "PLAT-1")).toBe(true);
+        // Ancestors and descendants.
+        expect(mayBringError(a, "PLAT-2", "PLAT-7")).toBe(true);
+        expect(mayBringError(a, "PLAT-7", "PLAT-2")).toBe(true);
+        // No loop, either way round the existing link.
+        expect(mayBringError(a, "PLAT-14", "PLAT-13")).toBe(false);
+        expect(mayBringError(a, "PLAT-1", "PLAT-13")).toBe(false);
+        // A link that would take an item past the source's limit on links; not one that stays under it.
+        const limit = (maxLinks: number) => analyse({ ...base, source: { ...base.source, limits: { maxLinks } } });
+        expect(mayBringError(limit(50), "PLAT-14", "PLAT-13")).toBe(false);
+        expect(mayBringError(limit(1), "PLAT-1", "PLAT-13")).toBe(true); // PLAT-1 already blocks PLAT-12
+        expect(mayBringError(limit(1), "PLAT-6", "PLAT-3")).toBe(true); // PLAT-3 is already blocked by PLAT-2
+    });
+
+    it("never passes a link the verdict refuses, on every pair in the fixture, with a tight limit on links too (#2)", () => {
+        for (const input of [base, { ...base, source: { ...base.source, limits: { maxLinks: 1 } } }]) {
+            const a = analyse(input);
+            const clean = judge(input, [], applyOps(input, []), a, a);
+            for (const blocker of a.model.items.keys()) {
+                for (const item of a.model.items.keys()) {
+                    if (linkRefusal(a.model, blocker, item) !== null || mayBringError(a, blocker, item)) continue;
+                    const edits = fold(input, [], { kind: "addBlocker", item, blocker });
+                    const applied = applyOps(
+                        input,
+                        edits.map((e) => e.op),
+                    );
+                    const after = judge(input, edits, applied, a, analyse(applied.input));
+                    expect(newErrors(clean, after), `${blocker} → ${item}`).toEqual([]);
+                }
+            }
+        }
     });
 
     it("finds the errors a link brings in, not those already there", () => {

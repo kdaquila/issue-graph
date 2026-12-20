@@ -6,7 +6,7 @@ import { CHANGESET_MAJOR, CHANGESET_MINOR, type Changeset, type Op } from "../..
 import type { Input, Item } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import type { Check } from "../core/checks.ts";
-import { label, type Model } from "../core/model.ts";
+import { isAncestor, label, type Model } from "../core/model.ts";
 import { jsonPath, type Problem } from "../core/problems.ts";
 import { validateChangeset } from "../core/validate.ts";
 import type { Applied } from "../core/apply.ts";
@@ -281,6 +281,36 @@ export function linkRefusal(model: Model, blocker: string, item: string): string
         return `${label(model, blocker)} already blocks ${label(model, item)}.`;
     }
     return null;
+}
+
+/**
+ * Whether a link from `blocker` to `item` could bring in an error, judged cheaply on the analysis on
+ * screen: either is the other's ancestor; `blocker` already waits, through the item graph, on `item`
+ * or anything under it (the link reaches them all, as an ancestor's blocker does), so it would close
+ * a loop; or the link would take either item past the source's limit on links. Errs towards yes. The blocker picker asks it of each option it
+ * shows and judges only those it flags in full, as a drop is judged (the slice's `linkRefused`), so
+ * a keystroke doesn't analyse the input a dozen times (#2).
+ */
+export function mayBringError(analysis: Analysis, blocker: string, item: string): boolean {
+    const { model, graph } = analysis;
+    const max = model.input.source.limits?.maxLinks;
+    const links = (model.items.get(item)?.blockedBy.length ?? 0) + 1;
+    if (max !== undefined && (links > max || (model.blocks.get(blocker)?.length ?? 0) + 1 > max)) return true;
+    if (isAncestor(model, blocker, item) || isAncestor(model, item, blocker)) return true;
+    // The item and everything under it, then what waits on any of them.
+    const stack = [item];
+    for (let i = 0; i < stack.length; i++) stack.push(...(model.children.get(stack[i] ?? "") ?? []));
+    const seen = new Set(stack);
+    for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+        if (id === blocker) return true;
+        for (const next of graph.succ.get(id) ?? []) {
+            if (!seen.has(next)) {
+                seen.add(next);
+                stack.push(next);
+            }
+        }
+    }
+    return false;
 }
 
 /**

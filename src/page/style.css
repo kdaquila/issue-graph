@@ -157,6 +157,24 @@ code {
 /* An item picker's options (the search, the parent and blocker pickers). */
 .pick-opt {
     gap: 8px;
+    flex-wrap: wrap;
+}
+/* A refused match (#2): MUI's faded disabled option, but its reason kept readable. */
+.pick-opt[aria-disabled="true"] {
+    opacity: 1;
+}
+.pick-opt[aria-disabled="true"] > :not(.why) {
+    opacity: 0.5;
+}
+.pick-opt .why {
+    flex-basis: 100%;
+    font-size: 12px;
+    color: var(--bad);
+}
+.pick-refused {
+    margin-top: 4px;
+    font-size: 13px;
+    color: var(--bad);
 }
 .pick-opt .ti {
     flex: 1;
