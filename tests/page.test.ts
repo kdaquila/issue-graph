@@ -47,7 +47,7 @@ beforeAll(() => {
     globalThis.DOMMatrixReadOnly ??= class {
         m22 = 1;
     } as unknown as typeof DOMMatrixReadOnly;
-    // jsdom lays nothing out; give the graph's pane a size, so the minimap has one to scale by.
+    // jsdom lays nothing out; give the graph's pane a size, so React Flow has one to lay the view out in.
     for (const [name, value] of [
         ["offsetWidth", 1200],
         ["offsetHeight", 800],
@@ -190,6 +190,9 @@ describe("the graph", () => {
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull();
+        // No minimap (#78); the zoom controls stay.
+        expect(document.querySelector(".react-flow__minimap")).toBeNull();
+        expect(document.querySelector(".react-flow__controls-zoomin")).not.toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => card("PLAT-2"));
@@ -1203,6 +1206,19 @@ describe("the bar and the header (#62)", () => {
         // The View and Filters buttons carry an icon beside their label.
         for (const name of ["View", "Filters"])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
+    });
+
+    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const brand = document.querySelector<HTMLElement>("header.top .brand")!;
+        const mark = within(brand).getByRole("img", { name: "Issue Graph" });
+        // The build serves logo.svg or inlines it as a data URL, by its size.
+        expect(mark.getAttribute("src")).toMatch(/logo\.svg|^data:image\/svg\+xml,/);
+        expect(within(brand).getByRole("heading", { level: 1, name: "Issue Graph" })).toBeTruthy();
+        const html = readFileSync(resolve(import.meta.dirname, "../src/page/index.html"), "utf8");
+        expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\.\/logo\.svg" \/>/);
+        expect(readFileSync(resolve(import.meta.dirname, "../src/page/logo.svg"), "utf8")).toMatch(/^<svg /);
     });
 
     it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {

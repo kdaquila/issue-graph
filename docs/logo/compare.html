@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- The logo candidates (#81) at 16, 32 and 128 px on the page's light and dark backgrounds, with
+     the 16 px raster magnified 6x. compare.png is a screenshot of this page at 1x:
+     chrome --headless --force-device-scale-factor=1 --hide-scrollbars --window-size=900,530 --screenshot=compare.png compare.html -->
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Issue Graph: logo candidates</title>
+        <style>
+            body {
+                margin: 0;
+                font:
+                    13px system-ui,
+                    sans-serif;
+                color: #1b1a17;
+                background: #f7f5f0;
+            }
+            .row {
+                display: grid;
+                grid-template-columns: 120px 1fr 1fr;
+            }
+            .name {
+                padding: 12px;
+                font-weight: 600;
+            }
+            .cell {
+                display: flex;
+                align-items: center;
+                gap: 20px;
+                padding: 16px 20px;
+            }
+            .light {
+                background: #e8e5de;
+            }
+            .dark {
+                background: #151412;
+            }
+            canvas {
+                width: 96px;
+                height: 96px;
+                image-rendering: pixelated;
+            }
+            .head {
+                font-weight: 600;
+                padding: 8px 20px;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="row"><span></span><span class="head">Light</span><span class="head">Dark</span></div>
+        <div id="rows"></div>
+        <script>
+            const names = {
+                "a-card.svg": "A · card",
+                "b-card-arrow.svg": "B · card and arrow",
+                "c-box.svg": "C · box",
+            };
+            for (const [file, label] of Object.entries(names)) {
+                const row = document.createElement("div");
+                row.className = "row";
+                row.innerHTML = `<span class="name">${label}</span>`;
+                for (const bg of ["light", "dark"]) {
+                    const cell = document.createElement("div");
+                    cell.className = `cell ${bg}`;
+                    for (const px of [16, 32, 128]) {
+                        const img = new Image(px, px);
+                        img.src = file;
+                        cell.append(img);
+                    }
+                    const canvas = document.createElement("canvas");
+                    canvas.width = canvas.height = 16;
+                    const img = new Image(16, 16);
+                    img.onload = () => {
+                        const g = canvas.getContext("2d");
+                        g.fillStyle = bg === "light" ? "#e8e5de" : "#151412";
+                        g.fillRect(0, 0, 16, 16);
+                        g.drawImage(img, 0, 0, 16, 16);
+                    };
+                    img.src = file;
+                    cell.append(canvas);
+                    row.append(cell);
+                }
+                document.getElementById("rows").append(row);
+            }
+        </script>
+    </body>
+</html>

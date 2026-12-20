@@ -1,4 +1,4 @@
-# Issue Graph
+# <img src="src/page/logo.svg" alt="" width="36" height="36" align="absmiddle"> Issue Graph
 
 A local web app that shows a project's issues as a dependency graph: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. Edits made on the page (titles, bodies, parents, blockers) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
 
