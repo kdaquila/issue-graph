@@ -47,7 +47,7 @@ beforeAll(() => {
     globalThis.DOMMatrixReadOnly ??= class {
         m22 = 1;
     } as unknown as typeof DOMMatrixReadOnly;
-    // jsdom lays nothing out; give the graph's pane a size, so the minimap has one to scale by.
+    // jsdom lays nothing out; give the graph's pane a size, so React Flow has one to lay the view out in.
     for (const [name, value] of [
         ["offsetWidth", 1200],
         ["offsetHeight", 800],
@@ -190,6 +190,9 @@ describe("the graph", () => {
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull();
+        // No minimap (#78); the zoom controls stay.
+        expect(document.querySelector(".react-flow__minimap")).toBeNull();
+        expect(document.querySelector(".react-flow__controls-zoomin")).not.toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => card("PLAT-2"));

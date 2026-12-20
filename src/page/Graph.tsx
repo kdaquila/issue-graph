@@ -9,7 +9,6 @@ import {
     EdgeLabelRenderer,
     getBezierPath,
     Handle,
-    MiniMap,
     Position,
     ReactFlow,
     ReactFlowProvider,
@@ -38,7 +37,6 @@ import {
     useRef,
     useState,
 } from "react";
-import type { Analysis } from "../core/analyse.ts";
 import { label, type Model } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
 import { editsInside, linkRefusal, type Edit } from "./edits.ts";
@@ -489,7 +487,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
             >
                 <Background gap={24} size={1} />
                 <Controls showInteractive={false} position="top-left" />
-                <MiniMap pannable zoomable position="bottom-left" nodeClassName={(n) => miniClass(analysis, n)} />
                 <Markers />
                 <ZoomVariable />
                 <FocusOnRequest laid={pending ? null : laid} />
@@ -518,11 +515,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
             ) : null}
         </div>
     );
-}
-
-function miniClass(analysis: Analysis, n: Node): string {
-    if (n.type === "ghost") return "mini-ghost";
-    return n.type === "box" ? "mini-box" : `mini ${itemClass(analysis, n.id)}`;
 }
 
 /** The ghost node at a dangling arrow's loose end (#63), centred where it was let go. */
