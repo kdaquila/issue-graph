@@ -8,6 +8,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { App } from "../src/page/App.tsx";
+import { sideFor } from "../src/page/Filters.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
 import { createGraphStore } from "../src/page/store.ts";
@@ -365,6 +366,26 @@ describe("the graph", () => {
     });
 });
 
+/**
+ * Runs `test` with the window `width` wide, putting it back after. Every element is 1200 wide in
+ * these tests (the setup above, for React Flow), the Filters menu too, so whether a filter opens
+ * beside the menu or in its place is the window's width.
+ */
+async function withWindowWidth(width: number, test: () => Promise<void>): Promise<void> {
+    const was = window.innerWidth;
+    window.innerWidth = width;
+    try {
+        await test();
+    } finally {
+        window.innerWidth = was;
+    }
+}
+
+/** A Filters menu's box, 320 wide, `left` from the window's left edge. */
+function menuAt(left: number): { left: number; right: number } {
+    return { left, right: left + 320 };
+}
+
 /** Opens the Filters menu, at its rows (stepping back from a filter if one is open). */
 function openFilters(): void {
     if (document.querySelector(".fm") === null) fireEvent.click(screen.getByRole("button", { name: /^Filters/ }));
@@ -479,6 +500,87 @@ describe("the filters", () => {
         expect(screen.getByRole("button", { name: "Filters, 1 set" }).getAttribute("aria-expanded")).toBe("false");
         expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
         expect(summary("status")).toBe("To Do, In Progress");
+    });
+
+    it("open a filter in a submenu beside the menu, the rows kept open (#30)", () =>
+        withWindowWidth(2000, async () => {
+            render(createElement(App, { engine, fetcher: serve(other) }));
+            await waitFor(() => card("PLAT-12"));
+            openFilter("status");
+            const rowsMenu = screen.getByRole("menu", { name: "Filters" });
+            const status = rowsMenu.querySelector<HTMLElement>('[data-facet="status"]')!;
+            // The rows stay; the options are in a submenu of their own, its row marked open.
+            const sub = screen.getByRole("group", { name: "Status" });
+            expect(sub.classList.contains("fm-sub")).toBe(true);
+            expect(sub.getAttribute("data-side")).toBe("right");
+            expect(rowsMenu.contains(sub)).toBe(false);
+            expect(within(sub).getByRole("menu", { name: "Status" })).toBeTruthy();
+            expect(status.getAttribute("aria-expanded")).toBe("true");
+            expect(within(sub).queryByRole("button", { name: "Back to the filters" })).toBeNull();
+            expect(document.activeElement).toBe(within(sub).getByRole("textbox", { name: "Search Status" }));
+
+            // → on its row, the submenu already open, goes back into it.
+            act(() => status.focus());
+            fireEvent.keyDown(status, { key: "ArrowRight" });
+            expect(document.activeElement).toBe(within(sub).getByRole("textbox", { name: "Search Status" }));
+
+            // A pick keeps it open; another row swaps it; one submenu at a time.
+            fireEvent.click(within(sub).getByRole("menuitemcheckbox", { name: /To Do/ }));
+            expect(screen.getByRole("group", { name: "Status" })).toBeTruthy();
+            fireEvent.click(rowsMenu.querySelector<HTMLElement>('[data-facet="type"]')!);
+            expect(screen.queryByRole("group", { name: "Status" })).toBeNull();
+            expect(screen.getByRole("group", { name: "Type" })).toBeTruthy();
+            expect(document.querySelectorAll(".fm-sub")).toHaveLength(1);
+            expect(status.getAttribute("aria-expanded")).toBe("false");
+
+            // ← from an option, or from the search's start, goes back to the row; → opens it again.
+            const typeRow = rowsMenu.querySelector<HTMLElement>('[data-facet="type"]')!;
+            const option = within(screen.getByRole("group", { name: "Type" })).getAllByRole("menuitemcheckbox")[0]!;
+            act(() => option.focus());
+            fireEvent.keyDown(option, { key: "ArrowLeft" });
+            expect(screen.queryByRole("group", { name: "Type" })).toBeNull();
+            expect(document.activeElement).toBe(typeRow);
+            fireEvent.keyDown(typeRow, { key: "ArrowRight" });
+            const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search Type" });
+            expect(document.activeElement).toBe(search);
+            fireEvent.change(search, { target: { value: "ta" } });
+            search.setSelectionRange(2, 2);
+            fireEvent.keyDown(search, { key: "ArrowLeft" });
+            expect(screen.getByRole("group", { name: "Type" })).toBeTruthy();
+            search.setSelectionRange(0, 0);
+            fireEvent.keyDown(search, { key: "ArrowLeft" });
+            expect(screen.queryByRole("group", { name: "Type" })).toBeNull();
+            expect(document.activeElement).toBe(typeRow);
+
+            // Enter opens it too; Escape closes the submenu, then the menu.
+            fireEvent.keyDown(typeRow, { key: "Enter" });
+            expect(screen.getByRole("group", { name: "Type" })).toBeTruthy();
+            fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+            expect(screen.queryByRole("group", { name: "Type" })).toBeNull();
+            expect(screen.getByRole("menu", { name: "Filters" })).toBeTruthy();
+            expect(document.activeElement).toBe(typeRow);
+            fireEvent.keyDown(typeRow, { key: "Escape" });
+            await waitFor(() => expect(document.querySelector(".fm")).toBeNull());
+            expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+        }));
+
+    it("open a filter in the menu's place where the window has no room beside it (#30)", async () => {
+        await withWindowWidth(500, async () => {
+            render(createElement(App, { engine, fetcher: serve(other) }));
+            await waitFor(() => card("PLAT-12"));
+            openFilter("status");
+            expect(document.querySelector(".fm-sub")).toBeNull();
+            expect(screen.queryByRole("menu", { name: "Filters" })).toBeNull();
+            expect(screen.getByRole("menu", { name: "Status" })).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: "Back to the filters" }));
+            expect(screen.getByRole("menu", { name: "Filters" })).toBeTruthy();
+        });
+        // Beside the menu on the right if the submenu fits there, else on the left, else in its place.
+        expect(sideFor(menuAt(100), 1400)).toBe("right");
+        expect(sideFor(menuAt(1000), 1400)).toBe("left");
+        expect(sideFor(menuAt(250), 820)).toBe("place");
+        expect(sideFor(menuAt(0), 599)).toBe("place");
+        expect(sideFor({ left: Number.NaN, right: Number.NaN }, 1024)).toBe("right");
     });
 
     it("are built from each input's metadata", async () => {
