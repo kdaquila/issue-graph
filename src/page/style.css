@@ -672,7 +672,7 @@ code {
 }
 /* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
    on hover; every card's left one shows while a link is held, in the accent colour, larger, where the drop would be taken. */
-.card .react-flow__handle.connectable {
+:is(.card, .box) .react-flow__handle.connectable {
     width: 12px;
     height: 12px;
     border-radius: 50%;
@@ -693,9 +693,11 @@ code {
    (#50): React Flow takes the handle under the pointer at the drop before the nearest one within
    `connectionRadius`, so a drop anywhere on a card counts. React Flow measured the handle as the
    12 px dot before the drag, so the line still snaps to the card's side. The dot is drawn by
-   `::after` at the side it sat on; the card's outline says whether a drop there is taken. */
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable,
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable {
+   `::after` at the side it sat on; the card's outline says whether a drop there is taken. An open
+   box's handle does the same over the whole box (#68): its header and its empty inside take a drop
+   for the box's own item, while the cards inside it, nodes drawn above it, keep their own. */
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable,
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable {
     top: -1px;
     right: -1px;
     bottom: -1px;
@@ -710,8 +712,8 @@ code {
     z-index: 2;
     pointer-events: all;
 }
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after,
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after,
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -724,29 +726,39 @@ code {
     opacity: 0.6;
     transform: translate(-50%, -50%);
 }
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after {
     left: 0;
 }
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
     left: 100%;
+}
+.graph[data-connecting] .box .react-flow__handle.connectable {
+    border-radius: 12px;
+}
+/* Arrows take no pointer while a link is held (#68): an arrow drawn across an open box's inside, or a
+   selected one above a card, would otherwise sit over the covering handle, and a drop on it would
+   find no handle there. */
+.graph[data-connecting] .react-flow__edge,
+.graph[data-connecting] .react-flow__edge * {
+    pointer-events: none;
 }
 /* The other side's handles step aside while a link is held, so a drop on a card's far dot is a drop
    on the card. */
-.graph[data-connecting="source"] .card .react-flow__handle.source:not(.connectingfrom),
-.graph[data-connecting="target"] .card .react-flow__handle.target:not(.connectingfrom) {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.source:not(.connectingfrom),
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.target:not(.connectingfrom) {
     pointer-events: none;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto {
     outline: 3px solid var(--bad);
     outline-offset: 2px;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto::after {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto::after {
     opacity: 1;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto.valid {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid {
     outline-color: var(--acc);
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto.valid::after {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid::after {
     background: var(--acc);
     transform: translate(-50%, -50%) scale(1.4);
 }
@@ -1430,7 +1442,7 @@ ol.ops .op-undo {
    pointer is: over the pane (its cursor is on `::before`), a card, or a handle. */
 .graph[data-moving],
 .graph[data-moving] *,
-.graph[data-moving] .card .react-flow__handle,
+.graph[data-moving] :is(.card, .box) .react-flow__handle,
 .graph[data-moving] .react-flow__pane::before {
     cursor: grabbing;
 }
