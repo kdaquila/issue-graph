@@ -380,6 +380,31 @@ describe("the graph", () => {
         expect(viewport()).toEqual(before);
     });
 
+    it("brings a wide box's ▾, at its header's right end, into view on keyboard focus (#64)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await waitFor(() => card("PLAT-9"));
+        await settled();
+        act(() => {
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+            fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+        });
+        await settled();
+        const node = document.querySelector<HTMLElement>('.react-flow__node[data-id="PLAT-1"]')!;
+        const right = () => onScreen("PLAT-1").x + Number.parseFloat(node.style.width) * viewport().zoom;
+        expect(right()).toBeGreaterThan(1200);
+        fireEvent.keyDown(document.body, { key: "Tab" });
+        act(() => screen.getByRole("button", { name: "Close PLAT-1" }).focus());
+        await settled();
+        // The header's last 380 is on screen: its right end, where ▾ sits, inside the pane.
+        expect(right()).toBeLessThanOrEqual(1200);
+        expect(right()).toBeGreaterThan(0);
+    });
+
     it("jumps to a search match, opening its ancestors", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
@@ -918,6 +943,26 @@ describe("cards and boxes (#64)", () => {
         expect(css.boxShadow).not.toMatch(/\dpx/);
         expect(css.outlineStyle === "" || css.outlineStyle === "none").toBe(true);
         expect(css.getPropertyValue("--bw").trim()).toBe("3px");
+    });
+
+    it("draws the clicked box's one border in the ink with Color by on too", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        act(() => {
+            fireEvent.keyDown(screen.getByRole("dialog", { name: "Color by" }), { key: "Escape" });
+        });
+        await waitFor(() => expect(document.querySelector(".cbm")).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
+        fireEvent.click(within(card("PLAT-1")).getByRole("button", { name: /^PLAT-1 Self-service/ }));
+        await waitFor(() => expect(card("PLAT-1").classList.contains("m-selected")).toBe(true));
+        expect(card("PLAT-1").classList.contains("cb")).toBe(true);
+        const ink = document.createElement("span");
+        ink.style.color = "var(--ink)";
+        card("PLAT-1").append(ink);
+        expect(getComputedStyle(card("PLAT-1")).borderTopColor).toBe(getComputedStyle(ink).color);
+        ink.remove();
     });
 });
 

@@ -813,6 +813,9 @@ code {
     background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
     border-color: var(--kb);
 }
+.box.cb {
+    border-color: var(--kb);
+}
 .card:is(.m-selected, .m-up),
 .box:is(.m-selected, .m-up) {
     --bw: 3px;
@@ -824,9 +827,6 @@ code {
 .card.m-selected,
 .box.m-selected {
     border-color: var(--ink);
-}
-.box.cb {
-    border-color: var(--kb);
 }
 .box.cb > .box-hd {
     background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
