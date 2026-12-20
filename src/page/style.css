@@ -124,9 +124,6 @@ code {
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
-.toolbar .check {
-    margin: 0;
-}
 .toolbar .hl {
     min-width: 168px;
 }
