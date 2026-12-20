@@ -21,6 +21,7 @@ import { planInfo } from "../plan/plan.ts";
 import { AddressRow } from "./AddressBar.tsx";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
+import { ColorBy } from "./ColorBy.tsx";
 import { EditControls } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
 import { Graph } from "./Graph.tsx";
@@ -479,6 +480,7 @@ function Body({ loaded, engine, onRefresh, refreshing }: BodyProps) {
                     <Toolbar>
                         <EditControls />
                         <Filters />
+                        <ColorBy />
                     </Toolbar>
                     <main className="main">
                         <Graph engine={engine} />

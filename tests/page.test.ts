@@ -852,6 +852,104 @@ describe("the filters", () => {
     });
 });
 
+/** Color by's menu: opened from its button in the bar. */
+function openColorBy(): HTMLElement {
+    if (document.querySelector(".cbm") === null) fireEvent.click(screen.getByRole("button", { name: /^Color by/ }));
+    return screen.getByRole("dialog", { name: "Color by" });
+}
+
+/** The colour Color by gave a card or box, or null with none. */
+function cardColor(id: string): string | null {
+    const el = card(id);
+    return el.classList.contains("cb") ? el.style.getPropertyValue("--cb") : null;
+}
+
+describe("Color by (#39)", () => {
+    it("sits beside Filters and lists None and every facet the Filters menu lists", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        const groups = [...bar.querySelectorAll("[role='group']")].map((g) => g.getAttribute("aria-label"));
+        expect(groups.indexOf("Color by")).toBe(groups.indexOf("The filters") + 1);
+        const menu = openColorBy();
+        expect(
+            within(menu)
+                .getAllByRole("menuitemradio")
+                .map((r) => r.textContent),
+        ).toEqual(["None", "Type", "Status", "Team", "Platforms", "Milestone", "Labels", "Assignees", "Author"]);
+        expect(within(menu).getByRole("menuitemradio", { name: "None" }).getAttribute("aria-checked")).toBe("true");
+    });
+
+    it("colours the cards by the field picked, shows its legend, None restores them, and the choice is saved", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(cardColor("PLAT-12")).toBeNull();
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Team" }));
+        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
+        // PLAT-12 has no team: the neutral colour. The menu stays open, with the legend.
+        expect(cardColor("PLAT-12")).toBe("var(--mut)");
+        const legend = [...document.querySelectorAll(".cbm-legend li")].map((li) => [
+            li.querySelector(".nm")!.textContent,
+            (li.querySelector(".cb-swatch") as HTMLElement).style.background,
+        ]);
+        expect(legend.map(([name]) => name)).toEqual(["No Team", "Core", "Growth"]);
+        // The menu is modal: the bar under it is hidden from the accessibility tree while it's open.
+        expect(screen.getByRole("button", { name: "Color by: Team", hidden: true })).toBeTruthy();
+        cleanup();
+
+        // A reload keeps it.
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => expect(cardColor("PLAT-12")).toBe("var(--mut)"));
+        expect(screen.getByRole("button", { name: "Color by: Team" })).toBeTruthy();
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "None" }));
+        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
+        expect(document.querySelectorAll(".card.cb, .box.cb")).toHaveLength(0);
+        expect(screen.getByRole("button", { name: "Color by", hidden: true })).toBeTruthy();
+    });
+
+    it("colours by the palette where the input gives no colour", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Status" }));
+        await waitFor(() => expect(cardColor("PLAT-1")).not.toBeNull());
+        // The fixture's statuses have no colour: To Do takes the palette's first, In Progress its second.
+        expect(cardColor("PLAT-12")).toBe("#4e79a7");
+        expect(cardColor("PLAT-1")).toBe("#f28e2b");
+        // The overview's Status counts take the same colours.
+        const swatch = document.querySelector<HTMLElement>('.status-counts li[data-status="10001"] .swatch');
+        expect(swatch?.style.background).toBe("rgb(242, 142, 43)");
+    });
+
+    it("keeps the selected and unselected states with Color by on", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        act(() => {
+            fireEvent.keyDown(screen.getByRole("dialog", { name: "Color by" }), { key: "Escape" });
+        });
+        await waitFor(() => expect(document.querySelector(".cbm")).toBeNull());
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
+        expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
+        expect(card("PLAT-1").classList.contains("cb")).toBe(true);
+        // Everything else, what waits on PLAT-12 included, is plain: nothing faded.
+        expect(document.querySelectorAll(".m-down, .m-faded")).toHaveLength(0);
+    });
+
+    it("is cleared by Reset View", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
+        act(() => {
+            fireEvent.keyDown(screen.getByRole("dialog", { name: "Color by" }), { key: "Escape" });
+        });
+        await waitFor(() => expect(document.querySelector(".cbm")).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Reset View" }));
+        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
+    });
+});
+
 /** The address bar's path, each node's button by its text. */
 const pathNodes = (): (string | undefined)[] =>
     [...document.querySelectorAll(".addr-path .addr-node")].map((b) => b.textContent?.replace(/\s+/g, " ").trim());
