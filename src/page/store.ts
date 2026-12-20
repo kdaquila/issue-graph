@@ -9,7 +9,15 @@ import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
 import { createPanelSlice, type PanelState } from "./panel-slice.ts";
-import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterState } from "./filter-store.ts";
+import { coloring, type Coloring } from "./color-by.ts";
+import {
+    facetsOf,
+    filterView,
+    NO_FILTER_STATE,
+    restoreFilters,
+    saveFilters,
+    type FilterState,
+} from "./filter-store.ts";
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import type { Highlight } from "./trace.ts";
@@ -59,6 +67,8 @@ export interface GraphState extends FilterState, EditState, PanelState {
     /** The selected arrow, if any: an item and an arrow are never selected together (#31). */
     readonly arrow: SelectedArrow | null;
     readonly highlight: Highlight;
+    /** The facet the cards are coloured by (#39), by its id, or null for none; saved with the view. */
+    readonly colorBy: string | null;
     readonly focus: Focus;
     /** Whether the panel is open (it collapses to its title bar). */
     readonly panelOpen: boolean;
@@ -86,6 +96,8 @@ export interface GraphState extends FilterState, EditState, PanelState {
     /** Opens the item's ancestors, selects it and brings it into view. */
     jump(id: string): void;
     setHighlight(h: Highlight): void;
+    /** Colours the cards by a facet (its id), or with null by nothing. */
+    setColorBy(id: string | null): void;
     setPanelOpen(open: boolean): void;
 }
 
@@ -93,6 +105,8 @@ export interface GraphState extends FilterState, EditState, PanelState {
 interface Saved {
     expanded: string[];
     showDone: boolean;
+    /** Color by's facet (#39); a view saved before it has none. */
+    colorBy?: string | null;
 }
 
 const VIEW_KEY = "issue-graph:view:1:";
@@ -110,6 +124,7 @@ function readSaved(storage: Storage | undefined, input: Input): Saved | null {
         return {
             expanded: Array.isArray(v.expanded) ? v.expanded.filter((x) => typeof x === "string") : [],
             showDone: v.showDone === true,
+            colorBy: typeof v.colorBy === "string" ? v.colorBy : null,
         };
     } catch {
         return null;
@@ -137,8 +152,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         let seq = 0;
         const focus = (id: string | null, mode: Focus["mode"] = "centre"): Focus => ({ id, seq: ++seq, mode });
         const save = () => {
-            const { input, expanded, showDone } = get();
-            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone });
+            const { input, expanded, showDone, colorBy } = get();
+            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], showDone, colorBy });
         };
         const saveF = () => {
             const { input, filters } = get();
@@ -156,6 +171,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             selected: null,
             arrow: null,
             highlight: "none",
+            colorBy: null,
             focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
             ...NO_FILTER_STATE,
@@ -187,6 +203,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     expanded:
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
                     showDone: saved?.showDone ?? plan,
+                    // A saved facet the input no longer offers is dropped.
+                    colorBy: knownFacet(analysis.model.input, saved?.colorBy ?? null),
                     selected: null,
                     arrow: null,
                     focus: focus(null, "fit"),
@@ -239,6 +257,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     selected: null,
                     arrow: null,
                     highlight: "none",
+                    colorBy: null,
                     focus: focus(null, "fit"),
                     ...NO_FILTER_STATE,
                 });
@@ -289,6 +308,11 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             setHighlight(highlight) {
                 set({ highlight });
             },
+            setColorBy(id) {
+                const { input } = get();
+                set({ colorBy: input === null ? null : knownFacet(input, id) });
+                save();
+            },
             setPanelOpen(panelOpen) {
                 set({ panelOpen });
             },
@@ -331,6 +355,27 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             },
         };
     });
+}
+
+/** The facet id if the input offers it, else null. */
+function knownFacet(input: Input, id: string | null): string | null {
+    return id !== null && facetsOf(input).some((f) => f.id === id) ? id : null;
+}
+
+const coloringMemo = new WeakMap<Analysis, { id: string | null; coloring: Coloring | null }>();
+
+/** Color by's colouring of the input on screen (#39), memoised on the analysis and the facet. */
+export function coloringOf(s: {
+    readonly analysis: Analysis | null;
+    readonly colorBy: string | null;
+}): Coloring | null {
+    const { analysis, colorBy } = s;
+    if (analysis === null || colorBy === null) return null;
+    const last = coloringMemo.get(analysis);
+    if (last !== undefined && last.id === colorBy) return last.coloring;
+    const c = coloring(analysis.model, facetsOf(analysis.model.input), colorBy);
+    coloringMemo.set(analysis, { id: colorBy, coloring: c });
+    return c;
 }
 
 export const GraphStoreContext = createContext<StoreApi<GraphState> | null>(null);

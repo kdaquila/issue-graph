@@ -87,15 +87,30 @@ describe("the trace", () => {
         expect([...t.down].toSorted()).toEqual(["PLAT-1", "PLAT-12", "PLAT-13", "PLAT-3"]);
     });
 
-    it("marks the selection, what it waits on and what waits on it, and fades the rest", () => {
+    it("puts the selection and what it waits on in the selected state, and the rest, downstream included, in the unselected one (#39)", () => {
         const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
         const m = marks(other, v, "PLAT-13", "none");
         expect(m.nodes.get("PLAT-13")).toBe("selected");
         expect(m.nodes.get("PLAT-1")).toBe("up");
         expect(m.edges.get("PLAT-1->PLAT-12")).toBe("up");
         expect(m.nodes.get("PLAT-14")).toBe("up");
+        // Nothing is faded or marked downstream: every other node is plain.
+        const t = trace(other, "PLAT-13");
+        for (const n of v.nodes) expect(["selected", "up", "plain"]).toContain(m.nodes.get(n.id));
+        const downOnly = v.nodes.filter((n) => t.down.has(n.id) && !t.up.has(n.id));
+        expect(downOnly.length).toBeGreaterThan(0);
+        expect(downOnly.map((n) => m.nodes.get(n.id))).toEqual(downOnly.map(() => "plain"));
+        expect([...m.edges.values()].every((e) => e === "up" || e === "plain")).toBe(true);
         const chain = marks(other, v, null, "critical");
         expect(chain.nodes.get("PLAT-13")).toBe("lit"); // on the longest chain
-        expect(chain.nodes.get("PLAT-14")).toBe("faded");
+        expect(chain.nodes.get("PLAT-14")).toBe("plain");
+    });
+
+    it("gives a selected parent's open descendants the selected state", () => {
+        const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
+        const parent = v.nodes.find((n) => n.kind === "box")!;
+        const m = marks(other, v, parent.id, "none");
+        expect(m.nodes.get(parent.id)).toBe("selected");
+        for (const c of parent.children) expect(["selected", "up"]).toContain(m.nodes.get(c));
     });
 });
