@@ -2,7 +2,7 @@
 // A session plan on the page (#1): opened by `?plan=`, shown with its title and links, followed live
 // as the file changes without losing the view (what's open, the selection, the zoom), a refused copy
 // leaving the last good one up, and the store's refresh on its own. Layout runs on ELK, no worker.
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -97,7 +97,7 @@ describe("a session plan on the page", () => {
         const { fetcher } = server(JSON.stringify(samplePlan()));
         render(createElement(App, { engine, fetcher, pollMs: 60_000, now: () => T0.getTime() + 60_000 }));
         await waitFor(() => card("api-db"));
-        expect(screen.getByText("Sample work")).toBeTruthy();
+        expect(within(document.querySelector<HTMLElement>("header.top")!).getByText("Sample work")).toBeTruthy();
         expect(screen.getByRole("link", { name: "#1" }).getAttribute("href")).toBe("https://x/issues/1");
         expect(screen.getByRole("link", { name: "PR #2" }).getAttribute("href")).toBe("https://x/pull/2");
         expect(document.querySelector(".page.plan")).not.toBeNull();
