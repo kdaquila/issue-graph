@@ -383,14 +383,17 @@ code {
 .card .react-flow__handle.connectingfrom {
     opacity: 1;
 }
-.graph[data-connecting] .card .react-flow__handle.target.connectable {
+/* Held from a card's right handle, the left ones take the drop; an arrow's start moved (#31) is held
+   from its target's left handle, so the right ones do. */
+.graph[data-connecting="source"] .card .react-flow__handle.target.connectable,
+.graph[data-connecting="target"] .card .react-flow__handle.source.connectable {
     opacity: 0.6;
     pointer-events: all;
 }
-.graph[data-connecting] .card .react-flow__handle.target.connectingto {
+.graph[data-connecting] .card .react-flow__handle.connectingto {
     opacity: 1;
 }
-.graph[data-connecting] .card .react-flow__handle.target.connectingto.valid {
+.graph[data-connecting] .card .react-flow__handle.connectingto.valid {
     background: var(--acc);
     transform: translate(-50%, -50%) scale(1.4);
 }
@@ -592,10 +595,13 @@ code {
     stroke: var(--mut);
     stroke-width: 1.5;
 }
+/* The hit area: 14 px on screen at any zoom (`--zoom`, set by the graph), so a thin arrow is a
+   target zoomed out (#31). */
 .link .link-hit {
     fill: none;
     stroke: transparent;
-    stroke-width: 12;
+    stroke-width: calc(14px / var(--zoom, 1));
+    cursor: pointer;
 }
 .link.crossing .link-line {
     stroke-dasharray: 6 4;
@@ -911,4 +917,68 @@ ol.ops li > .MuiButton-root {
     transform: translateX(-50%);
     max-width: min(640px, 90%);
     z-index: 5;
+}
+
+/* The selected arrow (#31), after the links' other rules so it wins over them: thicker, in the
+   accent, on top, its ends marked and its cards outlined; the rest of the graph stays as it is. Its
+   grips, where it's one link between two cards, are React Flow's reconnect anchors, shown. */
+.link.sel .link-line,
+.link.sel:hover .link-line,
+.link.sel.added .link-line,
+.link.sel.removed .link-line {
+    stroke: var(--acc);
+    stroke-width: 4;
+    opacity: 1;
+}
+.link.sel .link-end {
+    fill: var(--acc);
+    stroke: var(--panel);
+    stroke-width: 2;
+}
+.arrow.m-sel path {
+    fill: var(--acc);
+}
+.react-flow__edge.sel .react-flow__edgeupdater {
+    fill: var(--panel);
+    stroke: var(--acc);
+    stroke-width: 3;
+    cursor: grab;
+    pointer-events: all;
+}
+.react-flow__edge.sel .react-flow__edgeupdater:hover {
+    fill: var(--acc);
+}
+.react-flow__edge.sel.updating .link-line {
+    opacity: 0.3;
+}
+.card.arrow-end,
+.box.arrow-end {
+    outline: 3px solid var(--acc);
+    outline-offset: 3px;
+}
+.link-count.sel {
+    border-color: var(--acc);
+    color: var(--acc);
+    border-width: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    z-index: 1001;
+}
+.link-remove {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 14px;
+    line-height: 16px;
+    padding: 0 2px;
+    cursor: pointer;
+}
+.link-remove:hover,
+.link-remove:focus-visible {
+    color: var(--bad);
+}
+.arrow-actions {
+    margin: 8px 0 4px;
 }

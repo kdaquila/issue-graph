@@ -6,7 +6,8 @@ import Button from "@mui/material/Button";
 import { useEffect } from "react";
 import { useGraph } from "./store.ts";
 
-function typing(target: EventTarget | null): boolean {
+/** Whether a key goes to a text field, which keeps it. */
+export function typing(target: EventTarget | null): boolean {
     return (
         target instanceof HTMLElement &&
         (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))

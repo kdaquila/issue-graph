@@ -464,3 +464,249 @@ describe("drag to link and edits inside closed boxes (#376)", () => {
         await waitFor(() => expect(within(card("PLAT-1")).getByText("1 edited")).toBeTruthy());
     });
 });
+
+/** An arrow's hit area on the graph, by its edge id (`source->target`). */
+function arrow(id: string): Element {
+    const el = document.querySelector(`[data-edge="${id}"] .link-hit`);
+    if (el === null) throw new Error(`no arrow ${id}`);
+    return el;
+}
+
+/**
+ * Drags an end of the selected arrow to another card's handle, through React Flow's reconnection:
+ * a press on the end's grip, a move past the drag threshold and a release over the handle (jsdom
+ * has no layout, so the pointer is over the handle it's dropped on).
+ */
+function moveEnd(end: "source" | "target", to: string, side: "source" | "target") {
+    const grip = document.querySelector(`.react-flow__edgeupdater-${end}`);
+    if (grip === null) throw new Error(`no ${end} grip`);
+    const drop = handle(to, side);
+    document.elementFromPoint = () => drop;
+    fireEvent.mouseDown(grip, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.mouseMove(document, { clientX: 40, clientY: 40 });
+    fireEvent.mouseUp(document, { clientX: 40, clientY: 40 });
+}
+
+function pressKey(key: string, target: Element = document.body) {
+    fireEvent.keyDown(target, { key });
+}
+
+describe("arrows: select, follow and edit on the canvas (#31)", () => {
+    it("selects an arrow on a click, shows its link in the panel, and clears it with Escape", async () => {
+        const store = await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12"].sel')).not.toBeNull());
+        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-1 blocks PLAT-12");
+        expect(card("PLAT-1").classList.contains("arrow-end")).toBe(true);
+        expect(card("PLAT-12").classList.contains("arrow-end")).toBe(true);
+        // Nothing else changes: no card is faded as a trace would.
+        expect(document.querySelectorAll(".card.m-faded, .link.m-faded")).toHaveLength(0);
+        expect(store.getState().selected).toBeNull();
+
+        pressKey("Escape");
+        await waitFor(() => expect(document.querySelector(".link.sel")).toBeNull());
+        expect(store.getState().arrow).toBeNull();
+        expect(card("PLAT-1").classList.contains("arrow-end")).toBe(false);
+    });
+
+    it("trades places with a card's selection, and a second click clears it", async () => {
+        const store = await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
+        fireEvent.click(within(card("PLAT-1")).getByRole("button", { name: /^PLAT-1 / }));
+        expect(store.getState().arrow).toBeNull();
+        expect(store.getState().selected).toBe("PLAT-1");
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
+        expect(store.getState().selected).toBeNull();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        expect(store.getState().arrow).toBeNull();
+    });
+
+    it("brings either end into view from the panel's chips, keeping the arrow selected", async () => {
+        const store = await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() =>
+            expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-1 blocks PLAT-12"),
+        );
+        const seq = store.getState().focus.seq;
+        fireEvent.click(within(panel()).getByRole("button", { name: "PLAT-12" }));
+        expect(store.getState().focus).toMatchObject({ id: "PLAT-12", mode: "centre", seq: seq + 1 });
+        expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12");
+        expect(store.getState().selected).toBeNull();
+    });
+
+    it("removes a selected single link with Delete, as the panel's × does, but not while typing", async () => {
+        const store = await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        const field = screen.getByRole("combobox", { name: /Search/ });
+        pressKey("Delete", field);
+        pressKey("Backspace", field);
+        expect(store.getState().ops).toEqual([]);
+
+        pressKey("Delete");
+        expect(store.getState().ops).toEqual([
+            {
+                op: "removeBlocker",
+                item: "PLAT-12",
+                blocker: "PLAT-1",
+                base: { blockedBy: ["PLAT-1"] },
+                updatedAt: null,
+            },
+        ]);
+        // Drawn faded as a removed link, and the selection goes with the link.
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12:removed"]')).not.toBeNull());
+        await waitFor(() => expect(store.getState().arrow).toBeNull());
+        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("removes it with the × on the arrow too, and with Remove link in the panel", async () => {
+        const store = await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        fireEvent.click(await screen.findByRole("button", { name: "Remove the link: PLAT-1 blocks PLAT-12" }));
+        expect(store.getState().ops.map((o) => o.op)).toEqual(["removeBlocker"]);
+        act(() => store.getState().undo());
+        await waitFor(() => arrow("PLAT-1->PLAT-12"));
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        fireEvent.click(await within(panel()).findByRole("button", { name: "Remove link" }));
+        expect(store.getState().ops.map((o) => o.op)).toEqual(["removeBlocker"]);
+    });
+
+    it("moves an end dragged to another card: one undo step of a remove and an add, exported as both", async () => {
+        const store = await open();
+        // PLAT-8 → PLAT-9, siblings under PLAT-6, drawn as their own cards.
+        await both(store, "PLAT-8", "PLAT-9", "PLAT-7", "PLAT-5");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        moveEnd("target", "PLAT-7", "target");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops).toEqual([
+            {
+                op: "removeBlocker",
+                item: "PLAT-9",
+                blocker: "PLAT-8",
+                base: { blockedBy: ["PLAT-8"] },
+                updatedAt: null,
+            },
+            {
+                op: "addBlocker",
+                item: "PLAT-7",
+                blocker: "PLAT-8",
+                base: { blockedBy: ["PLAT-6"] },
+                updatedAt: null,
+            },
+        ]);
+        expect(store.getState().past).toHaveLength(1);
+        // The arrow stays selected, on its new ends.
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-8->PLAT-7"].sel')).not.toBeNull());
+        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-8 blocks PLAT-7");
+
+        // The start moves the same way, to another card's right handle; the pending add is replaced.
+        moveEnd("source", "PLAT-5", "source");
+        await waitFor(() =>
+            expect(store.getState().ops.slice(1)).toEqual([
+                {
+                    op: "addBlocker",
+                    item: "PLAT-7",
+                    blocker: "PLAT-5",
+                    base: { blockedBy: ["PLAT-6"] },
+                    updatedAt: null,
+                },
+            ]),
+        );
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-5->PLAT-7"].sel')).not.toBeNull());
+
+        // Exported, the changeset carries the remove and the add.
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
+        let text = "";
+        Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: { writeText: async (t: string) => void (text = t) },
+        });
+        fireEvent.click(within(panel()).getByRole("button", { name: "Copy changeset" }));
+        await within(panel()).findByText(/Copied 2 ops/);
+        expect(validateChangeset(JSON.parse(text)).ok).toBe(true);
+        const changeset = JSON.parse(text) as { ops: { op: string; item: string; blocker: string }[] };
+        expect(changeset.ops.map((o) => [o.op, o.blocker, o.item])).toEqual([
+            ["removeBlocker", "PLAT-8", "PLAT-9"],
+            ["addBlocker", "PLAT-5", "PLAT-7"],
+        ]);
+
+        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        expect(store.getState().ops.map((o) => [o.op, "blocker" in o ? o.blocker : null, o.item])).toEqual([
+            ["removeBlocker", "PLAT-8", "PLAT-9"],
+            ["addBlocker", "PLAT-8", "PLAT-7"],
+        ]);
+    });
+
+    it("refuses a move that closes a loop, with drag to link's reason, and changes nothing", async () => {
+        const store = await open();
+        // PLAT-6 → PLAT-7 under PLAT-4; PLAT-3 (closed) holds PLAT-10, which waits on PLAT-7.
+        await both(store, "PLAT-6", "PLAT-7");
+        await waitFor(() => arrow("PLAT-6->PLAT-7"));
+        fireEvent.click(arrow("PLAT-6->PLAT-7"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        moveEnd("source", "PLAT-3", "source");
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Not linked: .*wait on each other/));
+        expect(store.getState().ops).toEqual([]);
+        expect(store.getState().past).toEqual([]);
+        expect(store.getState().arrow?.id).toBe("PLAT-6->PLAT-7");
+        // The same judgement as a drop: a self-link, or a link already there.
+        expect(
+            store.getState().relink({ blocker: "PLAT-6", item: "PLAT-7" }, { blocker: "PLAT-7", item: "PLAT-7" }),
+        ).toMatch(/can't block itself/);
+        expect(
+            store.getState().relink({ blocker: "PLAT-6", item: "PLAT-7" }, { blocker: "PLAT-2", item: "PLAT-3" }),
+        ).toMatch(/already blocks/);
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("selects merged and stand-in arrows, listing their links, but edits them only in the panel", async () => {
+        const store = await open();
+        act(() => store.getState().toggle("PLAT-1"));
+        // PLAT-7 → PLAT-10 is drawn from PLAT-2 (closed) to PLAT-3 (closed), merged with PLAT-2 → PLAT-3.
+        await waitFor(() => arrow("PLAT-2->PLAT-3"));
+        fireEvent.click(arrow("PLAT-2->PLAT-3"));
+        await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(2));
+        expect(store.getState().arrow?.editable).toBe(false);
+        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("2 links");
+        expect(within(panel()).getByText(/PLAT-7 is inside PLAT-2, drawn closed/)).toBeTruthy();
+        expect(within(panel()).getByText(/PLAT-10 is inside PLAT-3, drawn closed/)).toBeTruthy();
+        expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Remove the link/ })).toBeNull();
+        pressKey("Delete");
+        expect(store.getState().ops).toEqual([]);
+
+        // A link into an open box is drawn to the box: selected, not edited on the canvas.
+        act(() => store.getState().toggle("PLAT-12"));
+        await waitFor(() => arrow("PLAT-1->PLAT-12"));
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
+        expect(store.getState().arrow?.editable).toBe(false);
+        expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
+    });
+
+    it("follows its link as boxes open and close round it", async () => {
+        const store = await open();
+        act(() => store.getState().toggle("PLAT-1"));
+        await waitFor(() => arrow("PLAT-2->PLAT-3"));
+        fireEvent.click(arrow("PLAT-2->PLAT-3"));
+        await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(2));
+        // With PLAT-2 open, PLAT-7's link is drawn from PLAT-4 apart: the selection keeps the first link.
+        act(() => store.getState().toggle("PLAT-2"));
+        await waitFor(() => expect(store.getState().arrow?.links).toEqual([{ blocker: "PLAT-2", item: "PLAT-3" }]));
+        expect(store.getState().arrow?.id).toBe("PLAT-2->PLAT-3");
+        // Now drawn from PLAT-2's open box: still selected, edited in the panel.
+        expect(store.getState().arrow?.editable).toBe(false);
+        // Followed, it leaves the panel's tab alone.
+        act(() => store.getState().setPanelTab("changes"));
+        act(() => store.getState().toggle("PLAT-2"));
+        await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(2));
+        expect(store.getState().panelTab).toBe("changes");
+        // Closing PLAT-1 hides both ends inside one box: the arrow goes, and so does the selection.
+        act(() => store.getState().toggle("PLAT-1"));
+        await waitFor(() => expect(store.getState().arrow).toBeNull());
+    });
+});
