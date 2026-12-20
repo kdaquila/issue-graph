@@ -1,8 +1,8 @@
 // The GitHub fetch script (recipes/github/fetch.ts) against a fake `gh` that answers from
 // tests/github/recording.json: real responses, recorded read-only on 2026-12-19 and trimmed to five
-// issues, then edited for cases the live issues lack (a label, an issue with no status, a blocker in
-// another repository, one gh can't read), and made up since (#7): the repository, the person, the
-// titles, bodies, milestones and field options are invented, the shapes and ids GitHub's. Offline.
+// issues, then edited for cases the live issues lack (a label, an issue with no status, blockers in
+// other repositories, kept as text since #24), and made up since (#7): the repository, the person,
+// the titles, bodies, milestones and field options are invented, the shapes and ids GitHub's. Offline.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,20 +30,22 @@ function fakeGh(edit: (op: string, data: Record<string, unknown>) => void = () =
         expect(query).not.toMatch(/\bmutation\b/);
         const op = /query (\w+)/.exec(query)?.[1] ?? "";
         calls.push(op);
-        let data: Record<string, unknown>;
-        if (op === "Nodes") {
-            const known = (RECORDING.find((r) => r.op === "Nodes")?.response.data["nodes"] ?? []) as { id: string }[];
-            data = { nodes: (variables["ids"] as string[]).map((id) => known.find((n) => n?.id === id) ?? null) };
-        } else {
-            const hit = RECORDING.find((r) => r.op === op && r.after === (variables["after"] ?? null));
-            if (hit === undefined) throw new Error(`The recording has no ${op} after ${String(variables["after"])}.`);
-            data = structuredClone(hit.response.data);
-        }
+        const hit = RECORDING.find((r) => r.op === op && r.after === (variables["after"] ?? null));
+        if (hit === undefined) throw new Error(`The recording has no ${op} after ${String(variables["after"])}.`);
+        const data = structuredClone(hit.response.data);
         edit(op, data);
         return JSON.stringify({ data });
     };
     return Object.assign(gh, { calls });
 }
+
+/** A reference to an issue in another repository. */
+const elsewhere = (n: number) => ({
+    id: `I_far${n}`,
+    number: n,
+    url: `https://github.com/example-org/far/issues/${n}`,
+    repository: { nameWithOwner: "example-org/far" },
+});
 
 /** A gh whose every answer is GitHub refusing. */
 const failingGh: Gh = () => JSON.stringify({ errors: [{ message: "Could not resolve to a Repository" }] });
@@ -65,6 +67,7 @@ describe("fetchInput", () => {
             producer: "issue-graph/recipes/github/fetch.ts",
             limits: { maxDepth: 8, maxChildren: 100, maxLinks: 50 },
         });
+        expect(input.schema).toBe("issue-graph/input@2.1");
     });
 
     it("maps the native statuses to categories, and nothing more", () => {
@@ -98,13 +101,13 @@ describe("fetchInput", () => {
     });
 
     it("reads the issues across pages, with parents, ranks, blockers and field values", () => {
-        expect(input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358", "example-org/other-repo#7"]);
+        expect(input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358"]);
         expect(item("358")).toMatchObject({
             key: "#358",
             status: "in-progress",
             type: "task",
             parent: "355",
-            blockedBy: ["356", "example-org/other-repo#7"],
+            blockedBy: ["356"],
             fields: { component: ["repo"], "start-date": "2026-12-19" },
         });
         expect([item("356").rank, item("358").rank]).toEqual([0, 1]);
@@ -117,14 +120,48 @@ describe("fetchInput", () => {
         expect(counts.inferredStatus).toBe(1);
     });
 
-    it("adds issues in other repositories, without their labels or milestone, and drops unreadable ones", () => {
-        expect(item("example-org/other-repo#7")).toMatchObject({
-            key: "example-org/other-repo#7",
-            labels: [],
-            milestone: null,
-            ext: { github: { repo: "example-org/other-repo" } },
+    it("fetches no issue from another repository, and keeps the links to them as text (#24)", () => {
+        expect(input.items.every((i) => i.key === `#${i.id}`)).toBe(true);
+        expect(input.items.flatMap((i) => [i.parent, ...i.blockedBy]).filter((x) => x !== null)).toEqual(
+            expect.arrayContaining(["355", "356"]),
+        );
+        expect(item("358").external).toEqual([
+            {
+                rel: "blockedBy",
+                key: "example-org/other-repo#7",
+                url: "https://github.com/example-org/other-repo/issues/7",
+            },
+            { rel: "blockedBy", key: "example-org/private-repo#9" },
+        ]);
+        expect(input.items.filter((i) => i.external !== undefined).map((i) => i.id)).toEqual(["358"]);
+        expect(counts).toMatchObject({ open: 2, closed: 3, external: 2 });
+    });
+
+    it("keeps a parent and sub-issues in another repository as text, the item at the top level", () => {
+        const gh = fakeGh((op, data) => {
+            if (op !== "Issues") return;
+            const issues = (data["repository"] as { issues: { nodes: Record<string, unknown>[] } }).issues;
+            for (const issue of issues.nodes) {
+                if (issue["number"] === 355) issue["parent"] = elsewhere(1);
+                if (issue["number"] === 355) {
+                    const subs = issue["subIssues"] as { totalCount: number; nodes: unknown[] };
+                    subs.nodes.unshift(elsewhere(2));
+                    subs.totalCount++;
+                }
+            }
         });
-        expect(counts).toMatchObject({ open: 2, closed: 3, elsewhere: 1, unreadable: 1 });
+        const out = fetchInput(gh, { out: "x" }, NOW);
+        expect(validateInput(out.input).ok).toBe(true);
+        const parent = out.input.items.find((i) => i.id === "355")!;
+        expect(parent.parent).toBeNull();
+        expect(parent.external?.map((x) => [x.rel, x.key])).toEqual([
+            ["parent", "example-org/far#1"],
+            ["child", "example-org/far#2"],
+        ]);
+        // The sub-issues' ranks count only the repository's own.
+        const rank = (id: string) => out.input.items.find((i) => i.id === id)!.rank;
+        expect([rank("356"), rank("358")]).toEqual([0, 1]);
+        expect(out.input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358"]);
     });
 
     it("names a user with an empty name by their login", () => {
@@ -145,7 +182,7 @@ describe("fetchInput", () => {
         });
         const out = fetchInput(gh, { out: "x" }, NOW);
         expect(out.input.meta.statuses.map((s) => s.id)).toEqual(["open", "closed"]);
-        expect(out.input.items.map((i) => i.status)).toEqual(["closed", "closed", "open", "closed", "open", "closed"]);
+        expect(out.input.items.map((i) => i.status)).toEqual(["closed", "closed", "open", "closed", "open"]);
         expect(validateInput(out.input).ok).toBe(true);
     });
 
@@ -194,10 +231,11 @@ describe("the command line", () => {
         const written = JSON.parse(readFileSync(out, "utf8")) as unknown;
         expect(validateInput(written).ok).toBe(true);
         const text = printed.join("\n");
-        expect(text).toMatch(/5 issues \(2 open, 3 closed\), plus 1 from other repositories/);
+        expect(text).toMatch(/5 issues \(2 open, 3 closed\);/);
+        expect(text).not.toMatch(/from other repositories/);
         expect(text).toMatch(/1 person, /);
         expect(text).toMatch(/1 issue had no status/);
-        expect(text).toMatch(/1 linked issue gh can't read/);
+        expect(text).toMatch(/2 links to issues in other repositories kept as text/);
         for (const i of (written as { items: { title: string }[] }).items) expect(text).not.toContain(i.title);
     });
 

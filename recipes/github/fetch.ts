@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
+import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
 import { writeAtomic } from "../../src/plan/cli.ts";
@@ -17,7 +17,6 @@ import {
     ISSUES_QUERY,
     LABELS_QUERY,
     MILESTONES_QUERY,
-    NODES_QUERY,
     REPO_QUERY,
     USERS_QUERY,
     type Connection,
@@ -45,10 +44,10 @@ export interface Options {
 export interface Counts {
     open: number;
     closed: number;
-    elsewhere: number;
+    /** Links to issues in other repositories, kept on their items as text (#24). */
+    external: number;
     inferredStatus: number;
     droppedValues: number;
-    unreadable: number;
 }
 
 const PRODUCER = "issue-graph/recipes/github/fetch.ts";
@@ -152,22 +151,27 @@ function same(a: string, b: string): boolean {
     return a.toLowerCase() === b.toLowerCase();
 }
 
-/** An issue's id: its number in the repository fetched, `owner/name#n` elsewhere. */
-function itemId(repo: string, ref: IssueRef): string {
-    return same(ref.repository.nameWithOwner, repo)
-        ? String(ref.number)
-        : `${ref.repository.nameWithOwner}#${ref.number}`;
+/** An issue's id: its number in the repository fetched, the only one an input holds. */
+function itemId(ref: IssueRef): string {
+    return String(ref.number);
+}
+
+/** A link to an issue the input doesn't hold (another repository's): text, never an item (#24). */
+function externalLink(rel: ExternalLink["rel"], ref: IssueRef): ExternalLink {
+    return {
+        rel,
+        key: `${ref.repository.nameWithOwner}#${ref.number}`,
+        ...(ref.url === undefined || ref.url === "" ? {} : { url: ref.url }),
+    };
 }
 
 function color(c: string | null | undefined): { color?: string } {
     return c === null || c === undefined || c === "" ? {} : { color: c.toLowerCase() };
 }
 
-/** The repository's issues by number, then the others by id. */
+/** The issues by number. */
 function byId(a: Item, b: Item): number {
-    const [x, y] = [/^\d+$/.test(a.id), /^\d+$/.test(b.id)];
-    if (x !== y) return x ? -1 : 1;
-    return x ? Number(a.id) - Number(b.id) : a.id.localeCompare(b.id);
+    return Number(a.id) - Number(b.id);
 }
 
 function checkComplete(issue: IssueNode, what: string, c: Connection<unknown>): void {
@@ -197,7 +201,7 @@ export function fetchInput(
     const repo = repoData.repository;
     if (repo === null) throw new Failed(`No repository ${repoName}, or gh can't see it.`);
     const full = repo.nameWithOwner;
-    const counts: Counts = { open: 0, closed: 0, elsewhere: 0, inferredStatus: 0, droppedValues: 0, unreadable: 0 };
+    const counts: Counts = { open: 0, closed: 0, external: 0, inferredStatus: 0, droppedValues: 0 };
 
     // Statuses: GitHub's native ones with their categories, or open and closed without them.
     const statusId = slugger();
@@ -277,37 +281,14 @@ export function fetchInput(
         closed: m.closed,
     }));
 
-    // The issues, then any issue they point at that lives in another repository.
+    // The repository's issues, and nothing else: one repository at a time (#24). An issue it points
+    // at that isn't one of them (another repository's) stays a link, kept on the item as text.
     const issues = paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, (n) => progress(`Read ${n} issues…`));
-    const seen = new Set(issues.map((i) => i.id));
-    const unreadable = new Set<string>();
-    for (;;) {
-        const missing = new Set<string>();
-        for (const issue of issues) {
-            for (const ref of [issue.parent, ...issue.blockedBy.nodes, ...issue.subIssues.nodes]) {
-                if (ref !== null && !seen.has(ref.id) && !unreadable.has(ref.id)) missing.add(ref.id);
-            }
-        }
-        if (missing.size === 0) break;
-        const ids = [...missing];
-        for (let k = 0; k < ids.length; k += 50) {
-            const batch = ids.slice(k, k + 50);
-            const data: { nodes: (IssueNode | null)[] } = graphql(gh, NODES_QUERY, { ids: batch });
-            batch.forEach((id, j) => {
-                const node = data.nodes[j];
-                if (node === null || node === undefined) unreadable.add(id);
-                else {
-                    issues.push(node);
-                    seen.add(node.id);
-                }
-            });
-        }
-    }
-    counts.unreadable = unreadable.size;
+    const own = new Set(issues.map((i) => i.id));
+    const ours = (ref: IssueRef) => own.has(ref.id);
 
     const rank = new Map<string, number>();
-    for (const issue of issues) issue.subIssues.nodes.forEach((s, k) => rank.set(s.id, k));
-    const readable = (ref: IssueRef) => !unreadable.has(ref.id);
+    for (const issue of issues) issue.subIssues.nodes.filter(ours).forEach((s, k) => rank.set(s.id, k));
 
     const items: Item[] = issues.map((issue) => {
         for (const [what, c] of [
@@ -319,9 +300,7 @@ export function fetchInput(
         ] as const) {
             checkComplete(issue, what, c);
         }
-        const home = same(issue.repository.nameWithOwner, full);
-        if (!home) counts.elsewhere++;
-        else if (issue.state === "OPEN") counts.open++;
+        if (issue.state === "OPEN") counts.open++;
         else counts.closed++;
 
         // Its status: by GitHub's id, else by name, else inferred from its open or closed state.
@@ -362,28 +341,36 @@ export function fetchInput(
         }
 
         const github: Record<string, unknown> = { nodeId: issue.id };
-        if (!home) github["repo"] = issue.repository.nameWithOwner;
         if (inferred) github["statusInferred"] = true;
         const item: Item = {
-            id: itemId(full, issue),
-            key: home ? `#${issue.number}` : `${issue.repository.nameWithOwner}#${issue.number}`,
+            id: itemId(issue),
+            key: `#${issue.number}`,
             title: issue.title,
             body: issue.body,
             url: issue.url,
             status: status.id,
             type: issue.issueType === null ? null : (typeByGithub.get(issue.issueType.id) ?? null),
-            parent: issue.parent === null || !readable(issue.parent) ? null : itemId(full, issue.parent),
-            blockedBy: issue.blockedBy.nodes.filter(readable).map((b) => itemId(full, b)),
+            parent: issue.parent === null || !ours(issue.parent) ? null : itemId(issue.parent),
+            blockedBy: issue.blockedBy.nodes.filter(ours).map(itemId),
             fields: values,
-            labels: home ? issue.labels.nodes.map((l) => l.name) : [],
+            labels: issue.labels.nodes.map((l) => l.name),
             assignees: issue.assignees.nodes.map(person),
-            milestone: home && issue.milestone !== null ? String(issue.milestone.number) : null,
+            milestone: issue.milestone === null ? null : String(issue.milestone.number),
             author: issue.author === null ? null : person(issue.author),
             createdAt: issue.createdAt,
             updatedAt: issue.updatedAt,
             closedAt: issue.closedAt,
             ext: { github },
         };
+        const external = [
+            ...(issue.parent === null || ours(issue.parent) ? [] : [externalLink("parent", issue.parent)]),
+            ...issue.subIssues.nodes.filter((c) => !ours(c)).map((c) => externalLink("child", c)),
+            ...issue.blockedBy.nodes.filter((b) => !ours(b)).map((b) => externalLink("blockedBy", b)),
+        ];
+        if (external.length > 0) {
+            item.external = external;
+            counts.external += external.length;
+        }
         const r = rank.get(issue.id);
         if (r !== undefined) item.rank = r;
         return item;
@@ -391,7 +378,7 @@ export function fetchInput(
     items.sort(byId);
 
     const input: Input = {
-        schema: "issue-graph/input@2.0",
+        schema: "issue-graph/input@2.1",
         source: { kind: "github", name: full, url: repo.url, asOf, producer: PRODUCER, limits: LIMITS },
         meta: {
             statuses: statuses.map(({ github, ...s }) => ({
@@ -442,7 +429,7 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
     const m = input.meta;
     const lines = [
         `Fetched ${input.source.name} as of ${input.source.asOf}: ${counts.open + counts.closed} issues ` +
-            `(${counts.open} open, ${counts.closed} closed), plus ${counts.elsewhere} from other repositories; ` +
+            `(${counts.open} open, ${counts.closed} closed); ` +
             `${m.statuses.length} statuses, ${m.types?.length ?? 0} types, ${m.fields?.length ?? 0} fields, ` +
             `${m.labels?.length ?? 0} labels, ${plural(m.people?.length ?? 0, "person", "people")}, ${m.milestones?.length ?? 0} milestones.`,
         `Wrote ${out} (${(bytes / 1e6).toFixed(1)} MB), a valid ${input.schema}.`,
@@ -454,8 +441,11 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
     }
     if (counts.droppedValues > 0)
         lines.push(`${plural(counts.droppedValues, "field value", "field values")} of unknown fields left out.`);
-    if (counts.unreadable > 0)
-        lines.push(`${plural(counts.unreadable, "linked issue", "linked issues")} gh can't read left out.`);
+    if (counts.external > 0) {
+        lines.push(
+            `${plural(counts.external, "link", "links")} to issues in other repositories kept as text, not fetched.`,
+        );
+    }
     return lines;
 }
 

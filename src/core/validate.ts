@@ -158,6 +158,15 @@ export function inputProblems(input: Input): Problem[] {
         }
         if (item.type != null) ref(["type"], item.type, types, "type", "one of meta.types");
         if (item.parent !== null) ref(["parent"], item.parent, items, "parent", "an item in the file");
+        if (item.parent !== null) {
+            const k = item.external?.findIndex((x) => x.rel === "parent") ?? -1;
+            if (k >= 0) {
+                problems.push({
+                    path: jsonPath([...at, "external", k]),
+                    message: `${who} has two parents: ${JSON.stringify(item.parent)} in the file, and ${JSON.stringify(item.external?.[k]?.key)} outside it. An item has one parent.`,
+                });
+            }
+        }
         item.blockedBy.forEach((b, k) => ref(["blockedBy", k], b, items, "blocker", "an item in the file"));
         item.labels?.forEach((l, k) => ref(["labels", k], l, labels, "label", "one of meta.labels"));
         item.assignees?.forEach((p, k) => ref(["assignees", k], p, people, "assignee", "one of meta.people"));

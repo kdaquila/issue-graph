@@ -395,6 +395,46 @@
             },
             "uniqueItems": true
           },
+          "external": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "rel",
+                "key"
+              ],
+              "properties": {
+                "rel": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "parent"
+                    },
+                    {
+                      "type": "string",
+                      "const": "child"
+                    },
+                    {
+                      "type": "string",
+                      "const": "blockedBy"
+                    }
+                  ],
+                  "description": "How the item relates to it: its parent, one of its children, or one of its blockers."
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "How people refer to it, such as `owner/repo#12`."
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false,
+              "description": "A link to something outside the input, such as an issue in another repository: shown as text, never drawn."
+            },
+            "description": "Links to things outside the input (since input@2.1). They aren't items: no card, no arrow, no reference to resolve."
+          },
           "fields": {
             "type": "object",
             "patternProperties": {

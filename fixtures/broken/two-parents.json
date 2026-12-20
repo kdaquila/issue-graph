@@ -1,0 +1,42 @@
+{
+    "schema": "issue-graph/input@2.1",
+    "source": {
+        "asOf": "2026-12-01T12:00:00Z"
+    },
+    "meta": {
+        "statuses": [
+            {
+                "id": "todo",
+                "name": "To do",
+                "category": "open"
+            }
+        ]
+    },
+    "items": [
+        {
+            "id": "A",
+            "title": "Item A",
+            "status": "todo",
+            "parent": null,
+            "blockedBy": []
+        },
+        {
+            "id": "B",
+            "title": "Item B",
+            "status": "todo",
+            "parent": "A",
+            "blockedBy": [],
+            "external": [
+                {
+                    "rel": "blockedBy",
+                    "key": "other/repo#3"
+                },
+                {
+                    "rel": "parent",
+                    "key": "other/repo#1",
+                    "url": "https://example.com/other/repo/issues/1"
+                }
+            ]
+        }
+    ]
+}
