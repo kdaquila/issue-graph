@@ -128,9 +128,39 @@ code {
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
-/* The ⋯ menu at the bar's right end (#62), what a copy did beside it, and its items. */
+/*
+ * The bar's buttons, in File Explorer's command-bar pattern (#72): borderless, one height, a quiet
+ * background on hover (MUI's) and while the menu is open, a ring on keyboard focus; ⋯ a square.
+ */
+.bar-btn {
+    height: 32px;
+    padding: 0 8px;
+    border-radius: 8px;
+    gap: 0;
+}
+.bar-btn.open {
+    background: var(--mui-palette-action-selected);
+}
+.bar-btn.Mui-focusVisible {
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
+}
+.bar-btn .MuiButton-startIcon {
+    margin: 0 6px 0 0;
+}
+.bar-btn .MuiButton-endIcon {
+    margin: 0 0 0 4px;
+}
+.bar-chev {
+    opacity: 0.75;
+}
+.bar-icon {
+    width: 32px;
+    padding: 0;
+    color: inherit;
+}
+/* The ⋯ menu, right after Filters (#72), what a copy did after it, and its items. */
 .more {
-    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -357,10 +387,8 @@ code {
     align-items: center;
     gap: 14px 12px;
 }
-.filters-btn {
-    gap: 6px;
-}
 .filters-n {
+    margin-left: 6px;
     min-width: 20px;
     padding: 0 6px;
     border-radius: 999px;

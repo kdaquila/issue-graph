@@ -28,6 +28,8 @@ export function Glyph({
     );
 }
 
+/** The bar's ⌄ (#72), after the label of a button that opens a menu: drawn 12 px, centred in its box. */
+export const DROPDOWN = "M4 6 8 10 12 6";
 /** Up one level (#36). */
 export const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
 /** A ›: turned a quarter down while its menu is open. */
