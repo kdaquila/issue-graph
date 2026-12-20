@@ -1,24 +1,22 @@
 ---
 name: issue-graph
-description: "Open the Issue Graph, a project's issues as a dependency graph in a local web app, and carry out a changeset exported from it. Fetches the issues read-only (GitHub through the user's gh, or any tracker through a producer), serves the app on localhost and gives the link. Also answers in text from the same fetch. Use when asked to 'open the issue graph', 'show the issues as a graph', 'show the workstreams' or 'the roadmap', refresh it, 'apply this changeset', or 'what's the dependency order', 'what's the critical path', 'are there any cycles'."
-argument-hint: "[open | apply <changeset>]"
+description: "Open the Issue Graph, a project's issues as a dependency graph in a local web app, whose edits are exported as a changeset. Fetches the issues read-only (GitHub through the user's gh, or any tracker through a producer), serves the app on localhost and gives the link. Also answers in text from the same fetch. Use when asked to 'open the issue graph', 'show the issues as a graph', 'show the workstreams' or 'the roadmap', refresh it, or 'what's the dependency order', 'what's the critical path', 'are there any cycles'."
+argument-hint: "[open]"
 ---
 
 # The Issue Graph
 
-A local web app that reads a project's issues from a file and shows their graph; edits made in it come back as a changeset for you to carry out. The app knows no tracker: a producer writes its input. For GitHub, the plugin ships one (`recipes/github/`), which reads the issues with the user's own `gh` login, read-only.
+A local web app that reads a project's issues from a file and shows their graph; edits made in it are exported as a changeset, which the user hands to an agent like any other request about issues. The app knows no tracker: a producer writes its input. For GitHub, the plugin ships one (`recipes/github/`), which reads the issues with the user's own `gh` login, read-only.
 
 **Where things are.** The app is this plugin's own copy, at `${CLAUDE_PLUGIN_ROOT}`; `$IG` below stands for that path (write it out in full in each command: shell variables don't carry between commands). Run every command from the **project's root**, so `gh` sees the project's repository. **Nothing goes into the project:** its snapshot lives in the plugin's own data folder, `${CLAUDE_PLUGIN_DATA}`, in a folder of the project's own that `where` prints (step 2); `$P` below stands for that folder (write it out in full too). Worktrees of one repository share it, and so one snapshot.
-
-**The project's own conventions come first.** If the project has a note at `.claude/issue-graph/project.md`, read it before anything else: it gives the project's fetch options, the body a new item starts from, and how a changeset's ops are carried out there (its own tools, in place of the raw `gh` commands below). Where it says something, it wins over this page.
 
 ## Open the graph
 
 1. **Install, once per plugin version** (if `$IG/node_modules` is missing): `npm ci --prefix "$IG"`. It needs Node 24.15 or later, and runs no install scripts.
 2. **Find the project's folder:** `node "$IG/src/cli/main.ts" where "${CLAUDE_PLUGIN_DATA}"` prints it, `…/github/<owner>/<name>` for the repository `gh` sees from here. That's `$P`.
-3. **Fetch** the issues into `$P/input.json`, with the project note's options (none, if it gives none):
+3. **Fetch** the issues into `$P/input.json`:
     ```
-    node "$IG/recipes/github/fetch.ts" --out "$P/input.json" [the note's options]
+    node "$IG/recipes/github/fetch.ts" --out "$P/input.json"
     ```
     About 15 s for 300 issues; progress goes to stderr. It prints counts only (issues open and closed, statuses, fields, people), never titles or bodies, and writes the file only if it's valid. Quote its summary. A failure is one line (`gh` not signed in, a status or field that doesn't exist); say it and stop. The options are in [producing-input.md](../../docs/producing-input.md). Another tracker: write the input with a producer of its own, following the same page, then go on from step 4.
 4. **Validate:** `node "$IG/src/cli/main.ts" validate "$P/input.json"` prints one line, the items and statuses counted.
@@ -48,15 +46,9 @@ To refresh, fetch again (step 3) and reload the page.
 
 ## Edit and export
 
-- **Select a card** and edit in the panel: the title (Edit, then Enter), the body (Markdown, with a Preview), the parent (Change parent, or Move to the top level) and the blockers (× to remove, the picker to add). Or **drag a link** on the graph: from the small dot on a card's right edge (it shows on hover) to the card it blocks; a link to itself, one already there or one that would make a cycle is refused, saying why. **New item…** in the bar makes a new item (`new:1`, …) under the selection, its body the input's `profile.newItemBody`. Status and fields aren't editable.
-- **Edits are pending, not written:** the graph and the analysis show them at once ("Edited" and "New" chips, added links dotted blue with a +, removed ones faint; a closed box says "n edited"). Undo and Redo (Ctrl+Z) step back; **Changes (n)** lists each, with its own undo, the errors that block export and the warnings that don't. They're kept in the browser per source and survive a reload.
-- **Export:** Copy changeset (or Download) in the Changes tab, then paste it into a session and ask to apply it (below). Once it's applied and the graph refetched, **Clear exported edits**; **Discard all…** drops everything.
-
-## Apply a changeset
-
-Follow [applying-changesets.md](../../docs/applying-changesets.md): validate it (`node "$IG/src/cli/main.ts" validate <file>`), check its `source` names this project, fetch each touched issue and flag what changed since, show the plan and diffs, and **write nothing before the user's go-ahead**; then apply in its order, stop at the first failure, and refetch. Carry each op out with the project note's commands where it gives them (a project's own helper keeps its own guards, such as a shallower nesting than the tracker's). Otherwise, on GitHub, with that page's mutations through `gh api graphql` (`createIssue`, `updateIssue`, `addSubIssue` with `replaceParent`, `removeSubIssue`, `addBlockedBy`, `removeBlockedBy`); `gh issue edit <n> --title T` and `--body-file F` do the titles and bodies too.
-
-A `new:n` names the issue its `create` made. After the last op, fetch again.
+- **Select a card** and edit in the panel: the title (Edit, then Enter), the body (Markdown, with a Preview), the parent (Change parent, or Move to the top level) and the blockers (× to remove, the picker to add). Or **drag a link** on the graph: from the small dot on a card's right edge (it shows on hover) to the card it blocks; a link to itself, one already there or one that would make a cycle is refused, saying why. Status and fields aren't editable, and the app makes no new items: write a new issue in a session instead.
+- **Edits are pending, not written:** the graph and the analysis show them at once ("Edited" chips, added links dotted blue with a +, removed ones faint; a closed box says "n edited"). Undo and Redo (Ctrl+Z) step back; **Changes (n)** lists each, with its own undo, the errors that block export and the warnings that don't. They're kept in the browser per source and survive a reload.
+- **Export:** Copy changeset (or Download) in the Changes tab. Once its edits are made in the tracker and the graph refetched, **Clear exported edits**; **Discard all…** drops everything.
 
 ## Answer a question in text
 

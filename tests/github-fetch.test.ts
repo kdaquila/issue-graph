@@ -94,7 +94,7 @@ describe("fetchInput", () => {
             ["medium", "yellow"],
             ["low", "green"],
         ]);
-        expect(input.profile).toBeUndefined();
+        expect("profile" in input).toBe(false);
     });
 
     it("reads the issues across pages, with parents, ranks, blockers and field values", () => {
@@ -171,15 +171,15 @@ describe("the command line", () => {
     });
 
     it("parses its options", () => {
-        expect(parseArgs(["--repo", "o/n", "--out", "x.json"], () => "")).toMatchObject({ repo: "o/n" });
-        expect(parseArgs(["--new-item-body", "f"], () => "## Goal\n")).toMatchObject({ newItemBody: "## Goal\n" });
-        expect(parseArgs(["--help"], () => "")).toBe("help");
-        expect(() => parseArgs(["--repo"], () => "")).toThrow(/needs a value/);
-        expect(() => parseArgs(["--colour", "red"], () => "")).toThrow(/Unknown option/);
+        expect(parseArgs(["--repo", "o/n", "--out", "x.json"])).toMatchObject({ repo: "o/n" });
+        expect(() => parseArgs(["--new-item-body", "f"])).toThrow(/Unknown option/);
+        expect(parseArgs(["--help"])).toBe("help");
+        expect(() => parseArgs(["--repo"])).toThrow(/needs a value/);
+        expect(() => parseArgs(["--colour", "red"])).toThrow(/Unknown option/);
     });
 
     it.each(["--not-startable", "--sort-field", "--max-depth"])("refuses the retired %s", (flag) => {
-        expect(() => parseArgs([flag, "x"], () => "")).toThrow(/Unknown option/);
+        expect(() => parseArgs([flag, "x"])).toThrow(/Unknown option/);
     });
 
     it("writes a valid file and prints counts only, never titles or bodies", () => {

@@ -22,7 +22,7 @@ const input = (over: object = {}) => ({
     ...over,
 });
 const changeset = (ops: object[]) => ({
-    schema: "issue-graph/changeset@1.0",
+    schema: "issue-graph/changeset@2.0",
     id: "c",
     source: {},
     base: { asOf: "2026-12-01T12:00:00Z" },
@@ -100,15 +100,15 @@ describe("the input's semantic checks", () => {
         ]);
     });
 
-    it("refuses the retired profile keys and `startable` (#8)", () => {
+    it("refuses the retired `profile` and `startable` (#8, #9)", () => {
         const retired = [
             input({ profile: { sortField: "t" } }),
             input({ profile: { maxDepth: 3 } }),
             input({ meta: { statuses: [{ id: "todo", name: "Todo", category: "open", startable: false }] } }),
         ];
         expect(retired.map((doc) => problems(validateInput(doc)).map((p) => p.split(":")[0]))).toEqual([
-            ["$.profile.sortField"],
-            ["$.profile.maxDepth"],
+            ["$.profile"],
+            ["$.profile"],
             ["$.meta.statuses[0].startable"],
         ]);
     });
@@ -187,17 +187,14 @@ describe("the input's semantic checks", () => {
 
 describe("the changeset's checks", () => {
     const base = { updatedAt: null };
-    it("refuses a create made twice, and a title set on a new item", () => {
-        const result = validateChangeset(
-            changeset([
-                { op: "create", ref: "new:1", title: "X", body: "" },
-                { op: "create", ref: "new:1", title: "Y", body: "" },
-                { op: "setTitle", item: "new:1", title: "Z", base: { title: "X" }, ...base },
-            ]),
-        );
+    it("refuses a create op and a changeset@1: the app makes no new items", () => {
+        const result = validateChangeset(changeset([{ op: "create", ref: "new:1", title: "X", body: "" }]));
         expect(problems(result)).toEqual([
-            "$.ops[1].ref: new:1 is created twice: $.ops[0].ref creates it too.",
-            "$.ops[2].item: new:1 is a new item: its title goes in its create op.",
+            '$.ops[0].op: Unknown op "create": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker.',
+        ]);
+        const v1 = { ...changeset([]), schema: "issue-graph/changeset@1.0" };
+        expect(problems(validateChangeset(v1))).toEqual([
+            "$.schema: This is issue-graph/changeset@1.0; this version of Issue Graph reads issue-graph/changeset major version 2 only.",
         ]);
     });
 
@@ -215,10 +212,5 @@ describe("the changeset's checks", () => {
             "$.ops[1]: $.ops[0] changes the same thing: a changeset holds one net change for each.",
             "$.ops[3]: $.ops[2] changes the same thing: a changeset holds one net change for each.",
         ]);
-    });
-
-    it("checks a new ref's form", () => {
-        const result = validateChangeset(changeset([{ op: "create", ref: "new:0", title: "X", body: "" }]));
-        expect(problems(result)).toEqual(["$.ops[0].ref: Should be a new item's ref, such as new:1."]);
     });
 });

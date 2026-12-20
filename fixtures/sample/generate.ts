@@ -527,9 +527,6 @@ function generate(seed = 7): Input {
             producer: "fixtures/sample/generate.ts",
             limits: { maxDepth: 8, maxChildren: 100, maxLinks: 50 },
         },
-        profile: {
-            newItemBody: "## Goal\n\n## Approach\n\n## Acceptance checks\n\n## Open questions\n\n## Out of scope\n\n",
-        },
         meta: {
             statuses: STATUSES.map((s) => ({ ...s })),
             types: [

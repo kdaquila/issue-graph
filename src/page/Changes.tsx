@@ -96,7 +96,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
             </Box>
             {edits.length === 0 ? (
                 <Typography className="none">
-                    No pending edits. Select an item to edit its title, body, parent or blockers, or make a New item.
+                    No pending edits. Select an item to edit its title, body, parent or blockers.
                 </Typography>
             ) : (
                 <>
@@ -113,7 +113,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                         <ol className="ops">
                             {edits.map((e, i) => {
                                 const path = `$.ops[${i}]`;
-                                const id = e.op.op === "create" ? e.op.ref : e.op.item;
+                                const id = e.op.item;
                                 const flags = [
                                     failedPaths.has(path) ? "can't apply" : null,
                                     stalePaths.has(path) ? "changed since" : null,
@@ -140,14 +140,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                                                 label={f}
                                             />
                                         ))}
-                                        <Button
-                                            onClick={() => withdrawEdit(i)}
-                                            title={
-                                                e.op.op === "create"
-                                                    ? `Takes back ${e.op.ref} and every edit that names it`
-                                                    : "Takes back this edit"
-                                            }
-                                        >
+                                        <Button onClick={() => withdrawEdit(i)} title="Takes back this edit">
                                             Undo this
                                         </Button>
                                     </li>

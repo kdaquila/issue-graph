@@ -27,13 +27,6 @@ export const Source = Strict(
     "Where the items come from, and when they were read.",
 );
 
-export const Profile = Strict(
-    {
-        newItemBody: Type.Optional(Type.String({ description: "The body a new item starts from." })),
-    },
-    "This project's optional conventions.",
-);
-
 export const StatusCategory = Type.Union([Type.Literal("open"), Type.Literal("active"), Type.Literal("closed")], {
     description: "open: not started; active: being worked on; closed: done, or won't be.",
 });
@@ -148,7 +141,6 @@ export const Input = Strict(
     {
         schema: Type.String({ pattern: versionPattern("input", INPUT_MAJOR) }),
         source: Source,
-        profile: Type.Optional(Profile),
         meta: Meta,
         items: Type.Array(Item),
         ext: Type.Optional(Ext),

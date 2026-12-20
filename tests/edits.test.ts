@@ -14,8 +14,8 @@ import {
     fold,
     judge,
     linkRefusal,
+    mayBringError,
     newErrors,
-    nextRef,
     opKey,
     toChangeset,
     withdraw,
@@ -40,7 +40,7 @@ const schema = readJson("schema/changeset.schema.json") as Record<string, unknow
 
 function run(...changes: Change[]): Edit[] {
     let edits: Edit[] = [];
-    for (const c of changes) edits = fold(base, edits, c).edits;
+    for (const c of changes) edits = fold(base, edits, c);
     return edits;
 }
 
@@ -68,14 +68,14 @@ describe("folding changes into net ops", () => {
             },
         ]);
         expect(twice[0]?.asOf).toBe(base.source.asOf);
-        const back = fold(base, twice, { kind: "setTitle", item: "PLAT-3", title: "Account settings" }).edits;
+        const back = fold(base, twice, { kind: "setTitle", item: "PLAT-3", title: "Account settings" });
         expect(back).toEqual([]);
     });
 
     it("records a body's base as null where the snapshot has none, and drops an edit back to it", () => {
         const edits = run({ kind: "setBody", item: "PLAT-3", body: "Where people change their details.\n" });
         expect(edits[0]?.op).toMatchObject({ op: "setBody", base: { body: null } });
-        expect(fold(base, edits, { kind: "setBody", item: "PLAT-3", body: "" }).edits).toEqual([]);
+        expect(fold(base, edits, { kind: "setBody", item: "PLAT-3", body: "" })).toEqual([]);
     });
 
     it("nets out a link added then removed, and a link removed then added back", () => {
@@ -112,28 +112,12 @@ describe("folding changes into net ops", () => {
         expect(moved.map((e) => e.op)).toEqual([
             { op: "setParent", item: "PLAT-11", parent: "PLAT-12", base: { parent: "PLAT-3" }, updatedAt: null },
         ]);
-        expect(fold(base, moved, { kind: "setParent", item: "PLAT-11", parent: "PLAT-3" }).edits).toEqual([]);
+        expect(fold(base, moved, { kind: "setParent", item: "PLAT-11", parent: "PLAT-3" })).toEqual([]);
     });
 
-    it("creates new:n items; their title and body edits go into the create", () => {
-        const made = fold(base, [], { kind: "create", title: "Card details", body: "" });
-        expect(made.ref).toBe("new:1");
-        const edits = [
-            ...fold(base, made.edits, { kind: "setTitle", item: "new:1", title: "Card details form" }).edits,
-        ];
-        const more = fold(base, edits, { kind: "setBody", item: "new:1", body: "Collect the card.\n" }).edits;
-        expect(more.map((e) => e.op)).toEqual([
-            { op: "create", ref: "new:1", title: "Card details form", body: "Collect the card.\n" },
-        ]);
-        expect(nextRef(more)).toBe("new:2");
-        const placed = fold(base, more, { kind: "setParent", item: "new:1", parent: "PLAT-12" }).edits;
-        expect(placed[1]?.op).toEqual({
-            op: "setParent",
-            item: "new:1",
-            parent: "PLAT-12",
-            base: { parent: null },
-            updatedAt: null,
-        });
+    it("makes no new items: a change to an item the snapshot hasn't got changes nothing", () => {
+        expect(fold(base, [], { kind: "setTitle", item: "new:1", title: "Card details" })).toEqual([]);
+        expect(fold(base, [], { kind: "setBody", item: "new:1", body: "Collect the card.\n" })).toEqual([]);
     });
 
     it("keeps an op's first base and asOf when it's edited again on a newer snapshot", () => {
@@ -143,47 +127,44 @@ describe("folding changes into net ops", () => {
             source: { ...base.source, asOf: "2026-12-05T12:00:00Z" },
             items: base.items.map((i) => (i.id === "PLAT-3" ? { ...i, title: "Account page" } : i)),
         };
-        const again = fold(newer, old, { kind: "setTitle", item: "PLAT-3", title: "Settings page" }).edits;
+        const again = fold(newer, old, { kind: "setTitle", item: "PLAT-3", title: "Settings page" });
         expect(again[0]).toMatchObject({ asOf: base.source.asOf, op: { base: { title: "Account settings" } } });
     });
 });
 
 describe("taking edits back", () => {
     const edits = run(
-        { kind: "create", title: "Card details", body: "" },
-        { kind: "setParent", item: "new:1", parent: "PLAT-12" },
-        { kind: "addBlocker", item: "PLAT-13", blocker: "new:1" },
+        { kind: "setParent", item: "PLAT-11", parent: "PLAT-12" },
+        { kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" },
         { kind: "setTitle", item: "PLAT-3", title: "Account settings page" },
     );
 
-    it("withdraws one op, or a create with every op naming its ref", () => {
-        expect(withdraw(edits, 3).map((e) => e.op.op)).toEqual(["create", "setParent", "addBlocker"]);
-        expect(withdraw(edits, 0).map((e) => e.op.op)).toEqual(["setTitle"]);
+    it("withdraws one op", () => {
+        expect(withdraw(edits, 2).map((e) => e.op.op)).toEqual(["setParent", "addBlocker"]);
+        expect(withdraw(edits, 0).map((e) => e.op.op)).toEqual(["addBlocker", "setTitle"]);
     });
 
-    it("clears exported ops, and any op left naming a new item no longer created", () => {
-        const exported = new Set([opKey(edits[0]?.op ?? edits[3]!.op), opKey(edits[3]!.op)]);
-        const kept = clearEdits(edits, (e) => exported.has(opKey(e.op)));
-        expect(kept).toEqual([]);
-        const later = fold(base, edits, { kind: "setBody", item: "PLAT-13", body: "New." }).edits;
-        expect(clearEdits(later, (e) => exported.has(opKey(e.op))).map((e) => e.op.op)).toEqual(["setBody"]);
+    it("clears exported ops, keeping the rest", () => {
+        const exported = new Set([opKey(edits[0]!.op), opKey(edits[2]!.op)]);
+        expect(clearEdits(edits, (e) => exported.has(opKey(e.op))).map((e) => e.op.op)).toEqual(["addBlocker"]);
+        const later = fold(base, edits, { kind: "setBody", item: "PLAT-13", body: "New." });
+        expect(clearEdits(later, (e) => exported.has(opKey(e.op))).map((e) => e.op.op)).toEqual([
+            "addBlocker",
+            "setBody",
+        ]);
     });
 
-    it("marks new and edited items, added and removed links", () => {
-        const m = changeMarks(fold(base, edits, { kind: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" }).edits);
-        expect(m.items.get("new:1")).toBe("new");
-        expect(m.items.get("PLAT-13")).toBe("edited");
-        expect(m.items.get("PLAT-12")).toBe("edited");
-        expect([...m.added]).toEqual(["new:1>PLAT-13"]);
+    it("marks edited items, added and removed links", () => {
+        const m = changeMarks(fold(base, edits, { kind: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" }));
+        expect([...m.items]).toEqual(["PLAT-11", "PLAT-13", "PLAT-3", "PLAT-12"]);
+        expect([...m.added]).toEqual(["PLAT-14>PLAT-13"]);
         expect(m.removed).toEqual([{ blocker: "PLAT-1", item: "PLAT-12" }]);
     });
 });
 
 describe("the changeset", () => {
     const edits = run(
-        { kind: "create", title: "Card details", body: "Collect and store the card.\n" },
-        { kind: "setParent", item: "new:1", parent: "PLAT-12" },
-        { kind: "addBlocker", item: "PLAT-13", blocker: "new:1" },
+        { kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" },
         { kind: "setTitle", item: "PLAT-3", title: "Account settings page" },
         { kind: "setBody", item: "PLAT-3", body: "Where people change their details.\n" },
         { kind: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" },
@@ -197,7 +178,7 @@ describe("the changeset", () => {
         expect(checked.ok).toBe(true);
         expect(doc.source).toEqual({ kind: "synthetic", name: "PLAT" });
         expect(doc.base.asOf).toBe(base.source.asOf);
-        expect(doc.ops).toHaveLength(7);
+        expect(doc.ops).toHaveLength(5);
         const older = [{ ...edits[0]!, asOf: "2026-11-30T00:00:00Z" }, ...edits.slice(1)];
         expect(toChangeset(base, older, "x", "2026-12-02T10:00:00Z").base.asOf).toBe("2026-11-30T00:00:00Z");
     });
@@ -207,8 +188,8 @@ describe("the changeset", () => {
         const { input, problems } = applyOps(base, doc.ops);
         expect(problems).toEqual([]);
         const byId = new Map(input.items.map((i) => [i.id, i]));
-        expect(byId.get("new:1")).toMatchObject({ title: "Card details", parent: "PLAT-12" });
-        expect(byId.get("PLAT-13")?.blockedBy).toEqual(["new:1"]);
+        expect(byId.get("PLAT-3")).toMatchObject({ title: "Account settings page" });
+        expect(byId.get("PLAT-13")?.blockedBy).toEqual(["PLAT-14"]);
         expect(byId.get("PLAT-12")?.blockedBy).toEqual([]);
         expect(byId.get("PLAT-11")?.parent).toBeNull();
     });
@@ -234,12 +215,18 @@ describe("the verdict that gates export", () => {
     });
 
     it("blocks an empty title and a dangling ref", () => {
-        expect(verdict(run({ kind: "create", title: "  ", body: "" })).errors.map((e) => e.path)).toContain(
+        expect(verdict(run({ kind: "setTitle", item: "PLAT-3", title: "  " })).errors.map((e) => e.path)).toContain(
             "$.ops[0].title",
         );
         const dangling: Edit[] = [
             {
-                op: { op: "setParent", item: "PLAT-13", parent: "new:4", base: { parent: "PLAT-12" }, updatedAt: null },
+                op: {
+                    op: "setParent",
+                    item: "PLAT-13",
+                    parent: "PLAT-99",
+                    base: { parent: "PLAT-12" },
+                    updatedAt: null,
+                },
                 asOf: base.source.asOf,
             },
         ];
@@ -249,7 +236,7 @@ describe("the verdict that gates export", () => {
     it("blocks depth past the source's maxDepth", () => {
         const deep: Input = { ...base, source: { ...base.source, limits: { maxDepth: 4 } } };
         // PLAT-14 is at level 2; under PLAT-9 (level 5) it would be at 6.
-        const edits = fold(deep, [], { kind: "setParent", item: "PLAT-14", parent: "PLAT-9" }).edits;
+        const edits = fold(deep, [], { kind: "setParent", item: "PLAT-14", parent: "PLAT-9" });
         const applied = applyOps(
             deep,
             edits.map((e) => e.op),
@@ -284,6 +271,44 @@ describe("drag to link (#376)", () => {
         expect(linkRefusal(model, "PLAT-1", "PLAT-12")).toMatch(/PLAT-1 already blocks PLAT-12/);
         expect(linkRefusal(model, "PLAT-14", "PLAT-13")).toBeNull();
         expect(linkRefusal(model, "PLAT-99", "PLAT-13")).not.toBeNull();
+    });
+
+    it("flags, cheaply, every link that could bring in an error, and passes the rest (#2)", () => {
+        const a = analyse(base);
+        // PLAT-12 waits on PLAT-1, so anything under PLAT-12 blocking PLAT-1, or what's under it, loops.
+        expect(mayBringError(a, "PLAT-13", "PLAT-1")).toBe(true);
+        expect(mayBringError(a, "PLAT-13", "PLAT-4")).toBe(true);
+        expect(mayBringError(a, "PLAT-12", "PLAT-1")).toBe(true);
+        // Ancestors and descendants.
+        expect(mayBringError(a, "PLAT-2", "PLAT-7")).toBe(true);
+        expect(mayBringError(a, "PLAT-7", "PLAT-2")).toBe(true);
+        // No loop, either way round the existing link.
+        expect(mayBringError(a, "PLAT-14", "PLAT-13")).toBe(false);
+        expect(mayBringError(a, "PLAT-1", "PLAT-13")).toBe(false);
+        // A link that would take an item past the source's limit on links; not one that stays under it.
+        const limit = (maxLinks: number) => analyse({ ...base, source: { ...base.source, limits: { maxLinks } } });
+        expect(mayBringError(limit(50), "PLAT-14", "PLAT-13")).toBe(false);
+        expect(mayBringError(limit(1), "PLAT-1", "PLAT-13")).toBe(true); // PLAT-1 already blocks PLAT-12
+        expect(mayBringError(limit(1), "PLAT-6", "PLAT-3")).toBe(true); // PLAT-3 is already blocked by PLAT-2
+    });
+
+    it("never passes a link the verdict refuses, on every pair in the fixture, with a tight limit on links too (#2)", () => {
+        for (const input of [base, { ...base, source: { ...base.source, limits: { maxLinks: 1 } } }]) {
+            const a = analyse(input);
+            const clean = judge(input, [], applyOps(input, []), a, a);
+            for (const blocker of a.model.items.keys()) {
+                for (const item of a.model.items.keys()) {
+                    if (linkRefusal(a.model, blocker, item) !== null || mayBringError(a, blocker, item)) continue;
+                    const edits = fold(input, [], { kind: "addBlocker", item, blocker });
+                    const applied = applyOps(
+                        input,
+                        edits.map((e) => e.op),
+                    );
+                    const after = judge(input, edits, applied, a, analyse(applied.input));
+                    expect(newErrors(clean, after), `${blocker} → ${item}`).toEqual([]);
+                }
+            }
+        }
     });
 
     it("finds the errors a link brings in, not those already there", () => {

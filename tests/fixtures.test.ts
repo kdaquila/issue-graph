@@ -44,11 +44,10 @@ describe("the fixtures", () => {
         expect(doc.items.length).toBeGreaterThan(300);
     });
 
-    it("other has no profile, no fields, and five levels", () => {
+    it("other has no fields, and five levels", () => {
         const result = validateInput(readJson("fixtures/other/input.json"));
         if (!result.ok) throw new Error("other doesn't validate");
         const doc = result.doc;
-        expect(doc.profile).toBeUndefined();
         expect(doc.meta.fields).toBeUndefined();
         const parent = new Map(doc.items.map((i) => [i.id, i.parent]));
         const depth = (id: string | null): number => (id === null ? 0 : 1 + depth(parent.get(id) ?? null));

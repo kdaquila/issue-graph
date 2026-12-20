@@ -1,12 +1,12 @@
 // Fetches a GitHub repository's issues, read-only, through the user's own `gh` login, and writes
 // them as an issue-graph/input@2 document. Prints a summary only, never the data.
 //
-//   node recipes/github/fetch.ts [--repo owner/name] [--out file] [--new-item-body <file>]
+//   node recipes/github/fetch.ts [--repo owner/name] [--out file]
 //
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
@@ -39,7 +39,6 @@ export class Failed extends Error {}
 export interface Options {
     repo?: string;
     out: string;
-    newItemBody?: string;
 }
 
 /** What the run found, for the summary. */
@@ -73,8 +72,7 @@ const KINDS: Record<string, Field["kind"]> = {
 const DEFAULT_OUT = fileURLToPath(new URL("../../.data/input.json", import.meta.url));
 const USAGE = `Usage: node recipes/github/fetch.ts [options]
   --repo owner/name        the repository (default: the one gh sees from here)
-  --out <file>             where to write (default: .data/input.json beside the app)
-  --new-item-body <file>   the body a new issue starts from`;
+  --out <file>             where to write (default: .data/input.json beside the app)`;
 
 // --- gh -------------------------------------------------------------------------------------------
 
@@ -258,9 +256,6 @@ export function fetchInput(
         fieldByGithub.set(node.id, field);
     }
 
-    const profile: NonNullable<Input["profile"]> = {};
-    if (options.newItemBody !== undefined) profile.newItemBody = options.newItemBody;
-
     progress("Reading labels, people and milestones…");
     const labels = paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name).map((l) => ({
         id: l.name,
@@ -398,7 +393,6 @@ export function fetchInput(
     const input: Input = {
         schema: "issue-graph/input@2.0",
         source: { kind: "github", name: full, url: repo.url, asOf, producer: PRODUCER, limits: LIMITS },
-        ...(Object.keys(profile).length > 0 ? { profile } : {}),
         meta: {
             statuses: statuses.map(({ github, ...s }) => ({
                 ...s,
@@ -418,7 +412,7 @@ export function fetchInput(
 // --- The command line -----------------------------------------------------------------------------
 
 /** The options from a command line (without `node` and the script); throws Failed on a bad one. */
-export function parseArgs(argv: readonly string[], readFile: (path: string) => string): Options | "help" {
+export function parseArgs(argv: readonly string[]): Options | "help" {
     const options: Options = { out: DEFAULT_OUT };
     for (let k = 0; k < argv.length; k++) {
         const flag = argv[k]!;
@@ -431,13 +425,6 @@ export function parseArgs(argv: readonly string[], readFile: (path: string) => s
                 break;
             case "--out":
                 options.out = resolve(value);
-                break;
-            case "--new-item-body":
-                try {
-                    options.newItemBody = readFile(value);
-                } catch (e) {
-                    throw new Failed(`--new-item-body: ${value} can't be read (${(e as Error).message}).`);
-                }
                 break;
             default:
                 throw new Failed(`Unknown option ${flag}.\n${USAGE}`);
@@ -475,7 +462,7 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
 /** Runs the command line; returns the exit code. */
 export function main(argv: readonly string[], gh: Gh = realGh, now = new Date()): number {
     try {
-        const options = parseArgs(argv, (p) => readFileSync(p, "utf8"));
+        const options = parseArgs(argv);
         if (options === "help") {
             console.log(USAGE);
             return 0;

@@ -147,6 +147,51 @@ describe("the editors", () => {
         await waitFor(() => expect(document.querySelector(".link.removed")).not.toBeNull());
     });
 
+    it("shows a blocker that would close a loop disabled, with the drag's reason, and adds nothing (#2)", async () => {
+        const store = await open("PLAT-1");
+        const box = within(panel()).getByRole("combobox", { name: "Add a blocker" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        const list = await screen.findByRole("listbox", { name: "Add a blocker: matches" });
+        const option = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-13");
+        expect(option?.getAttribute("aria-disabled")).toBe("true");
+        // The same words a drop of PLAT-13 on PLAT-1 gets.
+        const why = store.getState().link("PLAT-13", "PLAT-1");
+        expect(why).toMatch(/Not linked: .*wait on each other/);
+        expect(option?.querySelector(".why")?.textContent).toBe(why);
+        fireEvent.keyDown(box, { key: "Enter" });
+        if (option !== undefined) fireEvent.click(option);
+        expect(store.getState().ops).toEqual([]);
+        expect(store.getState().past).toEqual([]);
+    });
+
+    it("offers the item itself disabled, saying it can't block itself (#2)", async () => {
+        await open("PLAT-13");
+        const box = within(panel()).getByRole("combobox", { name: "Add a blocker" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        const list = await screen.findByRole("listbox", { name: "Add a blocker: matches" });
+        const self = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-13");
+        expect(self?.getAttribute("aria-disabled")).toBe("true");
+        expect(self?.querySelector(".why")?.textContent).toMatch(/can't block itself/);
+    });
+
+    it("says why, under the picker, when a pick is refused all the same (#2)", async () => {
+        const store = await open("PLAT-13");
+        // Were an option to slip through as allowed, the pick still goes through link, as a drop does.
+        act(() => store.setState({ linkRefused: () => null }));
+        pick("Add a blocker", "PLAT-13");
+        await waitFor(() => expect(within(panel()).getByRole("status").textContent).toMatch(/can't block itself/));
+        expect(store.getState().ops).toEqual([]);
+        pick("Add a blocker", "Welcome");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(within(panel()).queryByRole("status")).toBeNull();
+    });
+
     it("changes the parent through the picker, and moves an item to the top level", async () => {
         const store = await open("PLAT-14");
         fireEvent.click(within(panel()).getByRole("button", { name: "Change parent" }));
@@ -158,34 +203,14 @@ describe("the editors", () => {
         await waitFor(() => expect(card("PLAT-14").parentElement?.closest("[data-item]")).toBeNull());
     });
 
-    it("creates a new item under the selection, as one step to undo", async () => {
-        const store = await open("PLAT-12");
-        fireEvent.click(screen.getByRole("button", { name: "New item…" }));
-        const dialog = screen.getByRole("dialog", { name: "New item" });
-        expect(within(dialog).getByRole("button", { name: "Create" }).hasAttribute("disabled")).toBe(true);
-        fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Card details" } });
-        fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
-        await waitFor(() => card("new:1"));
-        expect(within(card("new:1")).getByText("New")).toBeTruthy();
-        expect(store.getState().selected).toBe("new:1");
-        expect(store.getState().ops).toEqual([
-            { op: "create", ref: "new:1", title: "Card details", body: "" },
-            { op: "setParent", item: "new:1", parent: "PLAT-12", base: { parent: null }, updatedAt: null },
-        ]);
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
-        expect(store.getState().ops).toEqual([]);
-        expect(store.getState().selected).toBeNull();
-    });
-
-    it("starts a new item's body from the profile's", async () => {
-        const doc = JSON.parse(other) as Record<string, unknown>;
-        doc["profile"] = { newItemBody: "## Goal\n" };
-        const store = await open(undefined, JSON.stringify(doc));
-        fireEvent.click(screen.getByRole("button", { name: "New item…" }));
-        const dialog = screen.getByRole("dialog", { name: "New item" });
-        fireEvent.change(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Top" } });
-        fireEvent.submit(within(dialog).getByRole("textbox", { name: "Title" }));
-        expect(store.getState().ops).toEqual([{ op: "create", ref: "new:1", title: "Top", body: "## Goal\n" }]);
+    it("has no New item… control: the app makes no new items", async () => {
+        await open("PLAT-12");
+        expect(screen.queryByRole("button", { name: /New item/ })).toBeNull();
+        expect(
+            within(screen.getByRole("group", { name: "Edits" }))
+                .getAllByRole("button")
+                .map((b) => b.textContent),
+        ).toEqual(["Undo", "Redo", "Changes (0)"]);
     });
 });
 
@@ -248,17 +273,19 @@ describe("undo, redo and the Changes tab", () => {
         const store = await open();
         act(() => {
             const s = store.getState();
-            const ref = s.createItem("Card details", "", "PLAT-12");
-            s.edit({ kind: "addBlocker", item: "PLAT-13", blocker: ref ?? "" });
             s.edit({ kind: "setTitle", item: "PLAT-3", title: "Account settings page" });
+            s.edit({ kind: "setParent", item: "PLAT-11", parent: "PLAT-12" });
+            s.edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(4\)/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(3\)/ }));
         fireEvent.click(within(panel()).getByRole("button", { name: "Copy changeset" }));
-        await within(panel()).findByText(/Copied 4 ops/);
-        const doc = JSON.parse(copied) as unknown;
+        await within(panel()).findByText(/Copied 3 ops/);
+        const doc = JSON.parse(copied) as { schema: string; ops: { op: string }[] };
         expect(Value.Check(schema, doc)).toBe(true);
         expect(validateChangeset(doc).ok).toBe(true);
-        expect(within(panel()).getAllByText("exported")).toHaveLength(4);
+        expect(doc.schema).toBe("issue-graph/changeset@2.0");
+        expect(doc.ops.map((o) => o.op)).toEqual(["setTitle", "setParent", "addBlocker"]);
+        expect(within(panel()).getAllByText("exported")).toHaveLength(3);
 
         // An edit made after the export stays when the exported ones are cleared.
         act(() => {
@@ -321,6 +348,39 @@ describe("pending edits across a reload", () => {
         localStorage.setItem(key, JSON.stringify({ edits: [bad, good, { op: null, asOf: "x" }], exported: null }));
         const again = await open();
         expect(again.getState().ops).toEqual([good.op]);
+    });
+
+    it("drops a stored create from before #9, with the ops naming its new:n", async () => {
+        const store = await open();
+        const key = editsKey(store.getState().base!);
+        cleanup();
+        const asOf = "2026-12-01T12:00:00Z";
+        const kept = {
+            op: {
+                op: "setTitle",
+                item: "PLAT-3",
+                title: "Settings",
+                base: { title: "Account settings" },
+                updatedAt: null,
+            },
+            asOf,
+        };
+        const old = [
+            { op: { op: "create", ref: "new:1", title: "Card details", body: "" }, asOf },
+            {
+                op: { op: "setParent", item: "new:1", parent: "PLAT-12", base: { parent: null }, updatedAt: null },
+                asOf,
+            },
+            {
+                op: { op: "addBlocker", item: "PLAT-13", blocker: "new:1", base: { blockedBy: [] }, updatedAt: null },
+                asOf,
+            },
+            kept,
+        ];
+        localStorage.setItem(key, JSON.stringify({ edits: old, exported: null }));
+        const again = await open();
+        expect(again.getState().ops).toEqual([kept.op]);
+        expect(again.getState().verdict.errors).toEqual([]);
     });
 });
 

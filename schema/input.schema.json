@@ -62,17 +62,6 @@
       "additionalProperties": false,
       "description": "Where the items come from, and when they were read."
     },
-    "profile": {
-      "type": "object",
-      "properties": {
-        "newItemBody": {
-          "type": "string",
-          "description": "The body a new item starts from."
-        }
-      },
-      "additionalProperties": false,
-      "description": "This project's optional conventions."
-    },
     "meta": {
       "type": "object",
       "required": [

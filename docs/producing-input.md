@@ -9,7 +9,7 @@ Issue Graph reads one file, an `issue-graph/input@2` document, and knows no trac
 3. **Keep the tracker's ids,** as strings. Readable ids (an issue's number, a status's name in lower case) make a changeset easier to check by eye; anything the write-back needs and the core has no key for (GitHub's node ids) goes in an `ext` bag under the tracker's namespace.
 4. **Map every status to a category:** `open` (not started), `active` (being worked on) or `closed` (done, or won't be), in the tracker's own order. That's all the app reads from a status: it shows each as the plain label it is, and works out nothing from its name. A tracker with no statuses gets two, open and closed.
 5. **Include every item an included item points at:** its parent and its blockers, closed ones and ones from other projects too. A reference you can't read is left out, and said so in your summary. Children and "blocks" are derived, never stored.
-6. **Report the tracker's limits** in `source.limits` (nesting depth, children per item, links per item), and the body a new item starts from, if the project has one, in `profile.newItemBody`.
+6. **Report the tracker's limits** in `source.limits` (nesting depth, children per item, links per item).
 7. **Validate before you hand it over:** `npm run issue-graph -- validate <file>`, from the app's folder (or `node <app>/src/cli/main.ts validate <file>` from anywhere). It prints a one-line summary, or each problem as `$.path: sentence`.
 8. **Print counts, never the data.** Titles and bodies can be private; a summary of how many of each is enough to check the read against the tracker.
 
@@ -17,11 +17,10 @@ Issue Graph reads one file, an `issue-graph/input@2` document, and knows no trac
 
 `npm run fetch:github -- [options]`, from the app's folder, or `node <app>/recipes/github/fetch.ts [options]` from anywhere (run it from the project's own folder to let `gh` pick the repository). It reads through `gh api graphql` with the user's own `gh` login, read-only, validates what it built, and writes it only if it's valid.
 
-| Option                   | What it does                                                                               |
-| ------------------------ | ------------------------------------------------------------------------------------------ |
-| `--repo owner/name`      | The repository; default, the one `gh` sees from the current folder.                        |
-| `--out <file>`           | Where to write; default `.data/input.json` beside the app.                                 |
-| `--new-item-body <file>` | The body a new issue starts from, such as the headings of the repository's issue template. |
+| Option              | What it does                                                        |
+| ------------------- | ------------------------------------------------------------------- |
+| `--repo owner/name` | The repository; default, the one `gh` sees from the current folder. |
+| `--out <file>`      | Where to write; default `.data/input.json` beside the app.          |
 
 What it reads, and how it maps it:
 

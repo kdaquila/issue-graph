@@ -146,13 +146,15 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
  * Picks an item by key or title: MUI's Autocomplete over the analysis' items (the search's matches,
  * `allow` deciding which may be picked), its list shown once something's typed. Enter (on the first
  * match, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
- * field, and goes no further. Also the toolbar's search.
+ * field, and goes no further. `refuse` gives why a match can't be picked: it's shown, disabled,
+ * with the reason under it, so it doesn't just vanish (#2). Also the toolbar's search.
  */
 export function Picker({
     analysis,
     label: name,
     placeholder,
     allow = () => true,
+    refuse,
     onPick,
     className,
 }: {
@@ -160,6 +162,7 @@ export function Picker({
     label: string;
     placeholder: string;
     allow?: (id: string) => boolean;
+    refuse?: (id: string) => string | null;
     onPick: (id: string) => void;
     className?: string;
 }) {
@@ -181,7 +184,7 @@ export function Picker({
                 if (reason === "input") setOpen(true);
             }}
             onKeyDown={(e) => {
-                // Enter here picks a match, never submits a form round the picker (New item…).
+                // Enter here picks a match, never submits a form round the picker.
                 if (e.key === "Enter") e.preventDefault();
             }}
             onChange={(_, id) => {
@@ -191,6 +194,7 @@ export function Picker({
                 setOpen(false);
             }}
             filterOptions={(ids) => ids}
+            getOptionDisabled={(id) => (refuse?.(id) ?? null) !== null}
             getOptionLabel={(id) => `${label(model, id)} ${model.items.get(id)?.title ?? ""}`}
             autoHighlight
             clearOnEscape
@@ -198,11 +202,13 @@ export function Picker({
             slotProps={{ listbox: { "aria-label": `${name}: matches` }, popper: { className: "picker-popper" } }}
             renderOption={(props, id) => {
                 const { key, ...rest } = props;
+                const why = refuse?.(id) ?? null;
                 return (
                     <li key={key} {...rest} className={`${rest.className ?? ""} pick-opt`}>
                         <span className="key">{label(model, id)}</span>
                         <span className="ti">{model.items.get(id)?.title}</span>
                         <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>
+                        {why !== null ? <span className="why">{why}</span> : null}
                     </li>
                 );
             }}
@@ -255,10 +261,28 @@ export function ParentEditor({ analysis, id, children }: { analysis: Analysis; i
     );
 }
 
-/** The item's blockers, each with a ×, and a picker to add one. */
+/** Each link's reason, judged once per analysis: it's new with every edit list, so they're judged afresh. */
+const reasons = new WeakMap<Analysis, Map<string, string | null>>();
+function judged(analysis: Analysis, key: string, judge: () => string | null): string | null {
+    let known = reasons.get(analysis);
+    if (known === undefined) reasons.set(analysis, (known = new Map()));
+    if (!known.has(key)) known.set(key, judge());
+    return known.get(key) ?? null;
+}
+
+/**
+ * The item's blockers, each with a ×, and a picker to add one. The picker refuses what a drag
+ * would (#2): a match that would link the item to itself, link it twice or bring in an error (a
+ * cycle, an ancestor or descendant link) is shown disabled with the drag's reason, judged once per
+ * edit list; a pick goes through the slice's `link`, as a drop does, and says why if it's refused.
+ */
 export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: string }) {
     const edit = useGraph((s) => s.edit);
+    const link = useGraph((s) => s.link);
+    const linkRefused = useGraph((s) => s.linkRefused);
+    const [refused, setRefused] = useState<string | null>(null);
     const blockedBy = analysis.model.items.get(id)?.blockedBy ?? [];
+    const refuse = (b: string) => judged(analysis, `${b}>${id}`, () => linkRefused(b, id));
     return (
         <section className="psec">
             <Typography variant="subtitle2" component="h3" className="psec-h">
@@ -287,9 +311,14 @@ export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: strin
                 analysis={analysis}
                 label="Add a blocker"
                 placeholder="Add a blocker: #n or title"
-                allow={(c) => c !== id && !blockedBy.includes(c)}
-                onPick={(b) => edit({ kind: "addBlocker", item: id, blocker: b })}
+                refuse={refuse}
+                onPick={(b) => setRefused(link(b, id))}
             />
+            {refused !== null ? (
+                <Typography role="status" className="pick-refused">
+                    {refused}
+                </Typography>
+            ) : null}
         </section>
     );
 }

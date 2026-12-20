@@ -11,7 +11,7 @@
   "properties": {
     "schema": {
       "type": "string",
-      "pattern": "^issue-graph/changeset@1\\.(0|[1-9][0-9]*)$"
+      "pattern": "^issue-graph/changeset@2\\.(0|[1-9][0-9]*)$"
     },
     "id": {
       "type": "string",
@@ -62,35 +62,6 @@
             "type": "object",
             "required": [
               "op",
-              "ref",
-              "title",
-              "body"
-            ],
-            "properties": {
-              "op": {
-                "type": "string",
-                "const": "create"
-              },
-              "ref": {
-                "type": "string",
-                "pattern": "^new:[1-9][0-9]*$",
-                "description": "A new item, such as `new:1`."
-              },
-              "title": {
-                "type": "string",
-                "minLength": 1
-              },
-              "body": {
-                "type": "string"
-              }
-            },
-            "additionalProperties": false,
-            "description": "Make a new item. Its parent and links are their own ops, naming its ref."
-          },
-          {
-            "type": "object",
-            "required": [
-              "op",
               "item",
               "title",
               "base",
@@ -131,7 +102,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false
@@ -186,7 +157,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false
@@ -207,15 +178,13 @@
               },
               "item": {
                 "type": "string",
-                "minLength": 1,
-                "description": "An item's id, or a new item's `new:n`."
+                "minLength": 1
               },
               "parent": {
                 "anyOf": [
                   {
                     "type": "string",
-                    "minLength": 1,
-                    "description": "An item's id, or a new item's `new:n`."
+                    "minLength": 1
                   },
                   {
                     "type": "null"
@@ -252,7 +221,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false
@@ -273,13 +242,11 @@
               },
               "item": {
                 "type": "string",
-                "minLength": 1,
-                "description": "An item's id, or a new item's `new:n`."
+                "minLength": 1
               },
               "blocker": {
                 "type": "string",
-                "minLength": 1,
-                "description": "An item's id, or a new item's `new:n`."
+                "minLength": 1
               },
               "base": {
                 "type": "object",
@@ -308,7 +275,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false
@@ -362,7 +329,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false
@@ -383,8 +350,7 @@
               },
               "item": {
                 "type": "string",
-                "minLength": 1,
-                "description": "An item's id, or a new item's `new:n`."
+                "minLength": 1
               },
               "status": {
                 "type": "string",
@@ -420,11 +386,11 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false,
-            "description": "Reserved: not accepted in changeset@1.0."
+            "description": "Reserved: not accepted in changeset@2.0."
           },
           {
             "type": "object",
@@ -443,8 +409,7 @@
               },
               "item": {
                 "type": "string",
-                "minLength": 1,
-                "description": "An item's id, or a new item's `new:n`."
+                "minLength": 1
               },
               "field": {
                 "type": "string",
@@ -507,11 +472,11 @@
                     "type": "null"
                   }
                 ],
-                "description": "The item's `updatedAt` in the snapshot; null for a new item or where the input had none."
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
               }
             },
             "additionalProperties": false,
-            "description": "Reserved: not accepted in changeset@1.0."
+            "description": "Reserved: not accepted in changeset@2.0."
           }
         ]
       }
@@ -530,5 +495,5 @@
     }
   },
   "additionalProperties": false,
-  "description": "issue-graph/changeset@1: edits made in Issue Graph, as the net change per item, for an agent to carry out."
+  "description": "issue-graph/changeset@2: edits made in Issue Graph, as the net change per item, for an agent to carry out."
 }
