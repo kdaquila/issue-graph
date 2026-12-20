@@ -38,7 +38,10 @@ export function AddressRow({ onRefresh, refreshing }: AddressRowProps) {
     );
 }
 
-/** Search by key or title; picking a match jumps to it (opening its ancestors). */
+/**
+ * Search by key or title; picking a match jumps to it (opening its ancestors). It reads "Search",
+ * after a drawn magnifying glass (#51); its accessible name and tooltip say what it searches.
+ */
 function Search() {
     const analysis = useGraph((s) => s.analysis);
     const jump = useGraph((s) => s.jump);
@@ -48,7 +51,9 @@ function Search() {
             analysis={analysis}
             className="search"
             label="Search by key or title"
-            placeholder="Search #n or title"
+            title="Search by key (#n) or title"
+            placeholder="Search"
+            icon={<Glyph d={LENS} />}
             onPick={jump}
         />
     );
@@ -110,8 +115,9 @@ function keepEscape(e: KeyboardEvent) {
 }
 
 /**
- * Up one level's and Refresh's glyphs, drawn rather than typed: a font's ↑ and ↻ sit at different
- * heights and sizes (↻ often from a fallback font), where these are centred in one 16 px box (#45).
+ * Up one level's, Refresh's, each ›'s and Search's glyphs, drawn rather than typed: a font's ↑ and ↻ sit
+ * at different heights and sizes (↻ often from a fallback font), where these are centred in one 16 px box
+ * (#45, #51).
  */
 function Glyph({ d }: { d: string }) {
     return (
@@ -124,6 +130,8 @@ const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
 /** A ›: turned a quarter down while its menu is open. */
 const CHEVRON = "M6 3.5 10.5 8 6 12.5";
 const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
+/** Search's magnifying glass (#51): a lens and its handle, their ink box centred in the 16 px box. */
+const LENS = "M11 6.75A4.25 4.25 0 1 1 2.5 6.75A4.25 4.25 0 1 1 11 6.75ZM10 10 13.5 13.5";
 
 /** The Autocomplete's list shown in place, in the menu's own popover, not in a popper of its own. */
 function InPlace({ open, children, className, role }: PopperProps) {

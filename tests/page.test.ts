@@ -995,6 +995,20 @@ describe("the address row (#36)", () => {
         expect(screen.getByRole<HTMLButtonElement>("button", { name: "Up one level" }).disabled).toBe(true);
     });
 
+    it("reads 'Search', after a magnifying glass, and its name still says what it searches (#51)", async () => {
+        await openSample();
+        const search = screen.getByRole<HTMLInputElement>("combobox", { name: "Search by key or title" });
+        expect(search.placeholder).toBe("Search");
+        expect(search.title).toMatch(/key .*title/);
+        const root = search.closest<HTMLElement>(".MuiOutlinedInput-root")!;
+        const adornment = root.querySelector<HTMLElement>(".MuiInputAdornment-positionStart")!;
+        expect(adornment.querySelector("svg.addr-glyph")?.getAttribute("aria-hidden")).toBe("true");
+        // The icon comes before the field.
+        expect(adornment.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // The panel's pickers keep their words and have no icon.
+        expect(document.querySelectorAll(".MuiInputAdornment-root")).toHaveLength(1);
+    });
+
     it("follows the selection, and a node's button selects it", async () => {
         const store = await openSample();
         act(() => store.getState().jump("335"));
