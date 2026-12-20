@@ -54,8 +54,13 @@ export interface EditState {
      * Adds a link dragged on the graph (#376): `blocker` now blocks `item`, as one undo step, unless
      * it's a self-link, already there, or brings in an error the edits didn't have (a cycle, an
      * ancestor or descendant link). Returns why it was refused, or null once added.
+     *
+     * `amend`: the edit list a dangling arrow's removal made (#63). While it's still the current one,
+     * the link joins that step rather than making its own, so a move finished from a dangling arrow
+     * is one undo step, as a move dropped on a card is; and where the two fold to nothing (an end let
+     * go on empty canvas, then dropped back on its own card), the step is gone.
      */
-    link(blocker: string, item: string): string | null;
+    link(blocker: string, item: string, amend?: readonly Edit[]): string | null;
     /**
      * Why `link` would refuse a link from `blocker` to `item`, without adding it, or null if it
      * wouldn't (#2). The blocker picker asks it of the options it shows, judging in full only those
@@ -228,10 +233,24 @@ export function createEditSlice(
             if (next.length === edits.length && next.every((e, i) => e === edits[i])) return;
             push(next);
         },
-        link(blocker, item) {
+        link(blocker, item, amend) {
             const judged = judgeLink(get(), blocker, item);
             if ("refused" in judged) return judged.refused;
-            push(judged.edits);
+            const { past, edits } = get();
+            const before = past.at(-1);
+            if (amend === undefined || amend !== edits || before === undefined) {
+                push(judged.edits);
+                return null;
+            }
+            // Back to the list before the removal: the step is gone; else it replaces the removal.
+            const same =
+                before.length === judged.edits.length &&
+                before.every((e, i) => {
+                    const n = judged.edits[i];
+                    return n !== undefined && opKey(e.op) === opKey(n.op);
+                });
+            if (same) commit(before, { past: past.slice(0, -1), future: [] });
+            else commit(judged.edits, { past, future: [] });
             return null;
         },
         linkRefused(blocker, item) {

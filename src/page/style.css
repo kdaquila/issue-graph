@@ -869,17 +869,14 @@ code {
     stroke: var(--acc);
     stroke-width: 2.5;
 }
-.link:hover .link-line {
-    stroke: var(--acc);
-    stroke-width: 3;
-}
 .markers {
     position: absolute;
 }
 .arrow path {
     fill: var(--mut);
 }
-.arrow.m-up path {
+.arrow.m-up path,
+.arrow.m-hover path {
     fill: var(--acc);
 }
 .link-count {
@@ -1074,6 +1071,12 @@ dl.fields dd {
     stroke-dasharray: 2 5;
     opacity: 0.3;
 }
+/* A hovered arrow (the edge's `hover` state, #63): its line and its head (the hover marker) in the
+   accent together, whatever kind of link it is. */
+.link.hover .link-line {
+    stroke: var(--acc);
+    stroke-width: 3;
+}
 .link-count.added {
     border-color: var(--prog-bg);
     color: var(--prog-bg);
@@ -1204,7 +1207,7 @@ ol.ops li > .MuiButton-root {
    accent, on top, its ends marked and its cards outlined; the rest of the graph stays as it is. Its
    grips, where it's one link between two cards, are React Flow's reconnect anchors, shown. */
 .link.sel .link-line,
-.link.sel:hover .link-line,
+.link.sel.hover .link-line,
 .link.sel.added .link-line,
 .link.sel.removed .link-line {
     stroke: var(--acc);
@@ -1239,6 +1242,39 @@ ol.ops li > .MuiButton-root {
 }
 .react-flow__edge.sel.updating .link-line {
     opacity: 0.3;
+}
+/* A dangling arrow (#63): dashed in the accent, unfinished; its loose end a ghost dot where it was let
+   go. The ghost takes no pointer (its node's inline style): the arrow's reconnect anchor at that end
+   does, moved onto the dot (React Flow pushes it out by its radius along the handle's side). */
+.link.sel.dangling .link-line {
+    stroke-width: 2.5;
+    stroke-dasharray: 6 4;
+}
+.react-flow__edge.dangling .react-flow__edgeupdater-target {
+    transform: translateX(11px);
+}
+.react-flow__edge.dangling .react-flow__edgeupdater-source {
+    transform: translateX(-11px);
+}
+.ghost {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--acc);
+    border: 2px solid var(--panel);
+}
+.ghost .react-flow__handle {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    opacity: 0;
+    transform: translate(-50%, -50%);
 }
 .card.arrow-end,
 .box.arrow-end {
