@@ -1,5 +1,6 @@
 // The filters in the bar (#360, #21): one Filters button, marked with how many are set, opening a
-// menu of rows, one per filter the input's metadata offers (Under, each facet, each date and number
+// menu of rows: Closed items, a switch that shows closed items too (#33), then one per filter the
+// input's metadata offers (Under, each facet, each date and number
 // range, filters.ts), each saying what it's set to; a row opens that filter in a submenu beside the
 // menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
 // searchable checklist, or a range's from and to. Beside the button, a count of what they keep, and
@@ -19,10 +20,12 @@ import Paper from "@mui/material/Paper";
 import Popover from "@mui/material/Popover";
 import Popper from "@mui/material/Popper";
 import Radio from "@mui/material/Radio";
+import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { isClosed } from "../core/model.ts";
+import { planInfo } from "../plan/plan.ts";
 import { filterView } from "./filter-store.ts";
 import {
     active,
@@ -98,6 +101,12 @@ export function Filters() {
     const setRange = useGraph((s) => s.setRange);
     const clearFilters = useGraph((s) => s.clearFilters);
     const dismiss = useGraph((s) => s.dismissFilterNote);
+    // Closed items shown, as the switch says (the view's own `showDone` is also on while a closed
+    // status is picked).
+    const doneOn = useGraph((s) => s.showDone);
+    const setShowDone = useGraph((s) => s.setShowDone);
+    // What a source opens with: a plan shows its done steps, an input hides closed items (#1).
+    const doneByDefault = useGraph((s) => s.input !== null && planInfo(s.input) !== null);
     const { facets, ranges, matches, showDone } = useGraph(filterView);
     // The button the menu hangs from, while it is open.
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -145,7 +154,9 @@ export function Filters() {
     ];
     const considered = [...model.items.keys()].filter((id) => showDone || !isClosed(model, id));
     const kept = matches === null ? 0 : considered.filter((id) => matches.has(id)).length;
-    const n = activeCount(filters);
+    // Closed items counts as one more when it's not what the source opens with: it changes what the
+    // graph shows, as a filter does.
+    const n = activeCount(filters) + (doneOn === doneByDefault ? 0 : 1);
 
     const close = () => {
         setAnchor(null);
@@ -215,12 +226,22 @@ export function Filters() {
     if (open !== null && inPlace) {
         body = open;
     } else {
-        const autoFocus = (id: string, i: number) => (last === null ? i === 0 : last === id);
+        // The row to focus as the rows show: the one last opened, else the first (Closed items).
+        const autoFocus = (id: string) => last === id;
         const isOpen = (id: string) => view !== null && view.id === id;
         body = (
             <>
                 <MenuList ref={rowsRef} className="fm-rows" aria-label="Filters">
-                    {choices.map((c, i) => {
+                    <DoneRow
+                        on={doneOn}
+                        autoFocus={last === null}
+                        onToggle={() => {
+                            // A row other than the open submenu's was picked: the submenu closes.
+                            setView(null);
+                            setShowDone(!doneOn);
+                        }}
+                    />
+                    {choices.map((c) => {
                         const byId = new Map(c.options.map((o) => [o.id, o.name] as const));
                         const names = c.picked.map((p) => byId.get(p) ?? p);
                         return (
@@ -231,12 +252,12 @@ export function Filters() {
                                 summary={pickSummary(names, c.none)}
                                 on={names.length > 0}
                                 open={isOpen(c.id)}
-                                autoFocus={autoFocus(c.id, i)}
+                                autoFocus={autoFocus(c.id)}
                                 onOpen={(row) => go("choice", c.id, row)}
                             />
                         );
                     })}
-                    {ranges.map((r, i) => {
+                    {ranges.map((r) => {
                         const value = filters.ranges[r.id] ?? OPEN;
                         return (
                             <Row
@@ -246,7 +267,7 @@ export function Filters() {
                                 summary={rangeSummary(value)}
                                 on={value.from !== null || value.to !== null}
                                 open={isOpen(r.id)}
-                                autoFocus={autoFocus(r.id, choices.length + i)}
+                                autoFocus={autoFocus(r.id)}
                                 onOpen={(row) => go("range", r.id, row)}
                             />
                         );
@@ -393,6 +414,44 @@ function Row({ data, name, summary, on, open, autoFocus, onOpen }: RowProps) {
             <span className="fm-go" aria-hidden="true">
                 ›
             </span>
+        </MenuItem>
+    );
+}
+
+/**
+ * Closed items (#33): a row whose switch shows closed items too, or hides them; a click, Enter or
+ * Space flips it, and it opens nothing.
+ */
+function DoneRow({
+    on,
+    autoFocus,
+    onToggle,
+}: {
+    readonly on: boolean;
+    readonly autoFocus: boolean;
+    readonly onToggle: () => void;
+}) {
+    return (
+        <MenuItem
+            data-done=""
+            role="menuitemcheckbox"
+            aria-checked={on}
+            className={`fm-row fm-done${on ? " on" : ""}`}
+            autoFocus={autoFocus}
+            onClick={onToggle}
+        >
+            <ListItemText
+                primary="Closed items"
+                secondary={on ? "Shown" : "Hidden"}
+                slotProps={{ primary: { className: "fm-name" }, secondary: { className: "fm-set" } }}
+            />
+            <Switch
+                size="small"
+                checked={on}
+                tabIndex={-1}
+                className="fm-switch"
+                slotProps={{ input: { "aria-hidden": true, tabIndex: -1 } }}
+            />
         </MenuItem>
     );
 }

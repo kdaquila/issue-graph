@@ -707,6 +707,44 @@ describe("the filters", () => {
         expect(summary("milestone")).toBe("No Milestone");
     });
 
+    it("show closed items from the menu's Closed items switch, not the bar (#33)", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+        await waitFor(() => card("PLAT-4"));
+        expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
+
+        // The menu's first row, a switch with no submenu, focused as the menu opens.
+        openFilters();
+        const done = screen.getByRole("menuitemcheckbox", { name: /Closed items/ });
+        expect(screen.getByRole("menu", { name: "Filters" }).querySelector(".fm-row")).toBe(done);
+        expect(document.activeElement).toBe(done);
+        expect(done.getAttribute("aria-checked")).toBe("false");
+        expect(done.querySelector(".fm-set")?.textContent).toBe("Hidden");
+        fireEvent.click(done);
+        expect(done.getAttribute("aria-checked")).toBe("true");
+        expect(done.querySelector(".fm-set")?.textContent).toBe("Shown");
+        expect(document.querySelector(".fm-sub")).toBeNull();
+        await waitFor(() => card("PLAT-5"));
+        // It counts on the button; Clear filters leaves it.
+        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        expect(screen.getByRole("button", { name: "Clear filters" }).hasAttribute("disabled")).toBe(true);
+        await closeFilters();
+        cleanup();
+
+        // Saved with the view; Reset View turns it off.
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /^Reset View/ }));
+        expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+        openFilters();
+        expect(screen.getByRole("menuitemcheckbox", { name: /Closed items/ }).getAttribute("aria-checked")).toBe(
+            "false",
+        );
+    });
+
     it("keep a range, either end open, cleared by its ×, and saved across a reload", async () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
