@@ -31,19 +31,22 @@ export function StatusChip({ id }: { id: string }) {
     return <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>;
 }
 
-/** A parent's leaves, as a bar of their statuses in the statuses' order, with the counts in its name. */
-export function LeafBar({ id }: { id: string }) {
+/**
+ * A parent's leaves, as a bar of their statuses in the statuses' order, with the counts in its name.
+ * A span, since it sits inside a card's main button (#64), which describes itself by it (`elementId`).
+ */
+export function LeafBar({ id, elementId }: { id: string; elementId?: string }) {
     const analysis = useGraph((s) => s.analysis);
     if (analysis === null) return null;
     const counts = leafStatuses(analysis, id);
     if (counts.length === 0) return null;
     const words = counts.map(({ status, n }) => `${n} ${status.name}`).join(", ");
     return (
-        <div className="leafbar" role="img" aria-label={`Leaves: ${words}`} title={`Leaves: ${words}`}>
+        <span id={elementId} className="leafbar" role="img" aria-label={`Leaves: ${words}`} title={`Leaves: ${words}`}>
             {counts.map(({ status, n }) => (
                 <span key={status.id} className={categoryClass(status.category)} style={{ flexGrow: n }} />
             ))}
-        </div>
+        </span>
     );
 }
 

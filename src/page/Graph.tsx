@@ -2,6 +2,7 @@
 // (a box's children carry its `parentId`); links are drawn along ELK's routes. Laying out runs in
 // the engine (a Web Worker on the page); the last picture stays up until the next one is ready.
 import Alert from "@mui/material/Alert";
+import Tooltip from "@mui/material/Tooltip";
 import {
     Background,
     Controls,
@@ -29,7 +30,9 @@ import {
     useContext,
     type CSSProperties,
     type MouseEvent,
+    type ReactElement,
     useEffect,
+    useId,
     useLayoutEffect,
     useMemo,
     useRef,
@@ -41,6 +44,8 @@ import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.
 import { editsInside, linkRefusal, type Edit } from "./edits.ts";
 import {
     absolute,
+    BOX_MIN_WIDTH,
+    BOX_PADDING,
     fromElk,
     keepInPlace,
     toElk,
@@ -729,7 +734,7 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
  */
 const GRIP = 11;
 
-/** The item's own card: its key, status, title and, for a parent, its leaves' bar and a ▸ to open it. */
+/** The item's own card (#64): a two-line header, its title over its key, status and, for a parent, its count and leaves' bar, with ▸ to open it at its right end. */
 function Card({ id, data }: NodeProps<CardNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -737,6 +742,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
     const toggle = useGraph((s) => s.toggle);
     const pending = useGraph((s) => s.marks);
     const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
+    const bar = useId();
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -755,6 +761,33 @@ function Card({ id, data }: NodeProps<CardNode>) {
                 title={`Drop a link here: ${key} waits on it`}
                 aria-label={`Link into ${key}`}
             />
+            <TitleTip label={key} title={item?.title ?? ""}>
+                <button
+                    type="button"
+                    className="card-main"
+                    aria-pressed={selected}
+                    aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
+                    aria-describedby={data.children > 0 ? bar : undefined}
+                    onClick={() => select(selected ? null : id)}
+                >
+                    <span className="ti">{item?.title}</span>
+                    <span className="hd">
+                        <span className="key">{key}</span>
+                        <StatusChip id={id} />
+                        <Count inside={data.children} match={data.match} />
+                        {data.children > 0 ? <LeafBar id={id} elementId={bar} /> : null}
+                        <ChangeChip id={id} />
+                        {inside > 0 ? (
+                            <span
+                                className="chip change inside"
+                                title={`${inside} ${inside === 1 ? "item" : "items"} inside with pending edits`}
+                            >
+                                {inside} edited
+                            </span>
+                        ) : null}
+                    </span>
+                </button>
+            </TitleTip>
             {data.children > 0 ? (
                 <button
                     type="button"
@@ -767,36 +800,6 @@ function Card({ id, data }: NodeProps<CardNode>) {
                     ▸
                 </button>
             ) : null}
-            <button
-                type="button"
-                className="card-main"
-                aria-pressed={selected}
-                aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
-                onClick={() => select(selected ? null : id)}
-            >
-                <span className="hd">
-                    <span className="key">{key}</span>
-                    <StatusChip id={id} />
-                    {data.children > 0 && data.match !== null ? (
-                        <span className="count match" title="Items here the filters keep">
-                            {data.match} match
-                        </span>
-                    ) : data.children > 0 ? (
-                        <span className="count">{data.children} inside</span>
-                    ) : null}
-                    <ChangeChip id={id} />
-                    {inside > 0 ? (
-                        <span
-                            className="chip change inside"
-                            title={`${inside} ${inside === 1 ? "item" : "items"} inside with pending edits`}
-                        >
-                            {inside} edited
-                        </span>
-                    ) : null}
-                </span>
-                <span className="ti">{item?.title}</span>
-            </button>
-            {data.children > 0 ? <LeafBar id={id} /> : null}
             <Handle
                 type="source"
                 position={Position.Right}
@@ -807,18 +810,119 @@ function Card({ id, data }: NodeProps<CardNode>) {
     );
 }
 
+/** A parent's count on its header: "n inside", or with a filter set "n match" (what the filters keep). */
+function Count({ inside, match }: { inside: number; match: number | null }) {
+    if (inside === 0) return null;
+    if (match !== null)
+        return (
+            <span className="count match" title="Items here the filters keep">
+                {match} match
+            </span>
+        );
+    return <span className="count">{inside} inside</span>;
+}
+
+/** How long the pointer or keyboard focus rests on a node before its hover card shows (#64). */
+const TIP_DELAY = 500;
+
+/**
+ * A node's full title in a hover card (#64): after a short rest of the pointer, or keyboard focus,
+ * on its main button, and only when the title is cut (its `.ti` narrower than its text). MUI's
+ * `Tooltip` is rendered only while the card shows, anchored on an empty box over the button: a
+ * Tooltip renders its styled popper on every render even while closed, and the graph draws hundreds
+ * of nodes ([mui.md](mui.md): the cards stay plain). A press puts it away (and it waits for the
+ * pointer to come back), as do a wheel, Escape and the pointer or focus leaving.
+ */
+function TitleTip({ label: key, title, children }: { label: string; title: string; children: ReactElement }) {
+    const [open, setOpen] = useState(false);
+    const anchor = useRef<HTMLSpanElement | null>(null);
+    const timer = useRef<number | undefined>(undefined);
+    const cancel = useCallback(() => {
+        window.clearTimeout(timer.current);
+        timer.current = undefined;
+    }, []);
+    const hide = useCallback(() => {
+        cancel();
+        setOpen(false);
+    }, [cancel]);
+    const show = () => {
+        cancel();
+        timer.current = window.setTimeout(() => {
+            timer.current = undefined;
+            const ti = anchor.current?.querySelector<HTMLElement>(".ti");
+            if (ti !== null && ti !== undefined && isCut(ti)) setOpen(true);
+        }, TIP_DELAY);
+    };
+    useEffect(() => cancel, [cancel]);
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === "Escape") hide();
+        };
+        document.addEventListener("pointerdown", hide, true);
+        document.addEventListener("wheel", hide, true);
+        document.addEventListener("keydown", onKey, true);
+        return () => {
+            document.removeEventListener("pointerdown", hide, true);
+            document.removeEventListener("wheel", hide, true);
+            document.removeEventListener("keydown", onKey, true);
+        };
+    }, [open, hide]);
+    return (
+        <span
+            ref={anchor}
+            className="tip-anchor"
+            onPointerEnter={show}
+            onPointerLeave={hide}
+            onPointerDown={hide}
+            onFocus={(e) => {
+                if (focusVisible(e.target)) show();
+            }}
+            onBlur={hide}
+        >
+            {children}
+            {open ? (
+                <Tooltip
+                    title={`${key} ${title}`}
+                    open
+                    placement="top-start"
+                    disableInteractive
+                    slotProps={{ tooltip: { className: "title-tip" } }}
+                >
+                    <span className="tip-box" aria-hidden="true" />
+                </Tooltip>
+            ) : null}
+        </span>
+    );
+}
+
+/** Whether focus came from the keyboard (`:focus-visible`); false where the browser can't say. */
+function focusVisible(el: Element): boolean {
+    try {
+        return el.matches(":focus-visible");
+    } catch {
+        return false;
+    }
+}
+
+/** Whether a one-line title is cut: its text wider than its box (a pixel's rounding allowed). */
+export function isCut(el: HTMLElement): boolean {
+    return el.scrollWidth > el.clientWidth + 1;
+}
+
 /** Color by's colour on a card or box (#39), as the `--cb` its CSS reads; none with Color by off. */
 function colorStyle(color: string | null): CSSProperties | undefined {
     return color === null ? undefined : ({ "--cb": color } as CSSProperties);
 }
 
-/** An open box: its header (▾ to close it, key, status, title, leaves' bar); React Flow draws what's in it. */
+/** An open box: its two-line header (title; key, status, count, leaves' bar) with ▾ to close it at its right end (#64); React Flow draws what's in it. */
 function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
     const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
+    const bar = useId();
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -832,6 +936,25 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
         >
             <Handle type="target" position={Position.Left} isConnectable={false} />
             <div className="box-hd">
+                <TitleTip label={key} title={item?.title ?? ""}>
+                    <button
+                        type="button"
+                        className="box-main"
+                        aria-pressed={selected}
+                        aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
+                        aria-describedby={bar}
+                        onClick={() => select(selected ? null : id)}
+                    >
+                        <span className="ti">{item?.title}</span>
+                        <span className="hd">
+                            <span className="key">{key}</span>
+                            <StatusChip id={id} />
+                            <Count inside={data.children} match={data.match} />
+                            <LeafBar id={id} elementId={bar} />
+                            <ChangeChip id={id} />
+                        </span>
+                    </button>
+                </TitleTip>
                 <button
                     type="button"
                     className="toggle nopan"
@@ -842,19 +965,6 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                 >
                     ▾
                 </button>
-                <button
-                    type="button"
-                    className="box-main"
-                    aria-pressed={selected}
-                    aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
-                    onClick={() => select(selected ? null : id)}
-                >
-                    <span className="key">{key}</span>
-                    <StatusChip id={id} />
-                    <ChangeChip id={id} />
-                    <span className="ti">{item?.title}</span>
-                </button>
-                <LeafBar id={id} />
             </div>
             <Handle type="source" position={Position.Right} isConnectable={false} />
         </div>
@@ -1128,7 +1238,7 @@ function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null })
             if (id === null || id === undefined) return;
             const node = absolute(laid.layout, laid.view, id);
             if (node === undefined) return;
-            const box = headerOf(node);
+            const box = headerOf(node, e.target instanceof Element && e.target.classList.contains("toggle"));
             const { x, y, zoom } = flow.getViewport();
             const left = box.x * zoom + x;
             const top = box.y * zoom + y;
@@ -1157,9 +1267,18 @@ function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null })
     return null;
 }
 
-/** What keyboard focus needs in view: a card whole, an open box its header's first 380 (its least width). */
-function headerOf(node: Box): Box {
-    return { x: node.x, y: node.y, width: Math.min(node.width, 380), height: Math.min(node.height, 60) };
+/**
+ * What keyboard focus needs in view: a card whole; an open box its header's first 380 (its least
+ * width), or its last 380 when the focus is on its ▾, which sits at the header's right end (#64).
+ */
+function headerOf(node: Box, end: boolean): Box {
+    const width = Math.min(node.width, BOX_MIN_WIDTH);
+    return {
+        x: end ? node.x + node.width - width : node.x,
+        y: node.y,
+        width,
+        height: Math.min(node.height, BOX_PADDING.top),
+    };
 }
 
 /** The smallest zoom the overview drops to: below it a card's words can't be read. */
