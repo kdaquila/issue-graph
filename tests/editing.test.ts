@@ -147,6 +147,51 @@ describe("the editors", () => {
         await waitFor(() => expect(document.querySelector(".link.removed")).not.toBeNull());
     });
 
+    it("shows a blocker that would close a loop disabled, with the drag's reason, and adds nothing (#2)", async () => {
+        const store = await open("PLAT-1");
+        const box = within(panel()).getByRole("combobox", { name: "Add a blocker" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        const list = await screen.findByRole("listbox", { name: "Add a blocker: matches" });
+        const option = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-13");
+        expect(option?.getAttribute("aria-disabled")).toBe("true");
+        // The same words a drop of PLAT-13 on PLAT-1 gets.
+        const why = store.getState().link("PLAT-13", "PLAT-1");
+        expect(why).toMatch(/Not linked: .*wait on each other/);
+        expect(option?.querySelector(".why")?.textContent).toBe(why);
+        fireEvent.keyDown(box, { key: "Enter" });
+        if (option !== undefined) fireEvent.click(option);
+        expect(store.getState().ops).toEqual([]);
+        expect(store.getState().past).toEqual([]);
+    });
+
+    it("offers the item itself disabled, saying it can't block itself (#2)", async () => {
+        await open("PLAT-13");
+        const box = within(panel()).getByRole("combobox", { name: "Add a blocker" });
+        act(() => box.focus());
+        fireEvent.change(box, { target: { value: "PLAT-13" } });
+        const list = await screen.findByRole("listbox", { name: "Add a blocker: matches" });
+        const self = within(list)
+            .getAllByRole("option")
+            .find((o) => o.querySelector(".key")?.textContent === "PLAT-13");
+        expect(self?.getAttribute("aria-disabled")).toBe("true");
+        expect(self?.querySelector(".why")?.textContent).toMatch(/can't block itself/);
+    });
+
+    it("says why, under the picker, when a pick is refused all the same (#2)", async () => {
+        const store = await open("PLAT-13");
+        // Were an option to slip through as allowed, the pick still goes through link, as a drop does.
+        act(() => store.setState({ linkRefused: () => null }));
+        pick("Add a blocker", "PLAT-13");
+        await waitFor(() => expect(within(panel()).getByRole("status").textContent).toMatch(/can't block itself/));
+        expect(store.getState().ops).toEqual([]);
+        pick("Add a blocker", "Welcome");
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(within(panel()).queryByRole("status")).toBeNull();
+    });
+
     it("changes the parent through the picker, and moves an item to the top level", async () => {
         const store = await open("PLAT-14");
         fireEvent.click(within(panel()).getByRole("button", { name: "Change parent" }));

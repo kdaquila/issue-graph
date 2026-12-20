@@ -16,6 +16,7 @@ import {
     NO_MARKS,
     opKey,
     linkRefusal,
+    mayBringError,
     newErrors,
     withdraw,
     type Change,
@@ -55,6 +56,12 @@ export interface EditState {
      * ancestor or descendant link). Returns why it was refused, or null once added.
      */
     link(blocker: string, item: string): string | null;
+    /**
+     * Why `link` would refuse a link from `blocker` to `item`, without adding it, or null if it
+     * wouldn't (#2). The blocker picker asks it of the options it shows, judging in full only those
+     * `mayBringError` flags; `link` itself always judges in full.
+     */
+    linkRefused(blocker: string, item: string): string | null;
     /** Creates an item, under `parent` if one is given, as one step to undo; returns its `new:n`. */
     createItem(title: string, body: string, parent: string | null): string | undefined;
     /** Takes back one pending op (a create with every op naming it). */
@@ -131,6 +138,26 @@ export function derive(
     return { ops, applied, verdict, marks: changeMarks(edits), input: applied.input, analysis };
 }
 
+/**
+ * Judges a link from `blocker` to `item` over the edits as they stand, for drag to link (#376) and
+ * the blocker picker (#2) alike: why it's refused (a self-link, one already there, or an error the
+ * edits didn't have, such as a cycle or an ancestor or descendant link), or the edits with it.
+ */
+function judgeLink(
+    state: Pick<EditState, "base" | "edits" | "verdict"> & { analysis: Analysis | null },
+    blocker: string,
+    item: string,
+): { refused: string } | { edits: readonly Edit[] } {
+    const { base, edits, analysis, verdict } = state;
+    if (base === null || analysis === null) return { refused: "Nothing is loaded." };
+    const refused = linkRefusal(analysis.model, blocker, item);
+    if (refused !== null) return { refused };
+    const next = fold(base, edits, { kind: "addBlocker", item, blocker }).edits;
+    const brought = newErrors(verdict, derive(base, next).verdict);
+    if (brought[0] !== undefined) return { refused: `Not linked: ${brought[0].message}` };
+    return { edits: next };
+}
+
 /** The slice's initial state, and what `setLoaded` sets when a new snapshot comes in. */
 export function loadEdits(storage: Storage | undefined, base: Input) {
     const saved = readEdits(storage, base);
@@ -183,15 +210,21 @@ export function createEditSlice(
             return result.ref;
         },
         link(blocker, item) {
-            const { base, edits, analysis, verdict } = get();
-            if (base === null || analysis === null) return "Nothing is loaded.";
-            const refused = linkRefusal(analysis.model, blocker, item);
-            if (refused !== null) return refused;
-            const next = fold(base, edits, { kind: "addBlocker", item, blocker }).edits;
-            const brought = newErrors(verdict, derive(base, next).verdict);
-            if (brought[0] !== undefined) return `Not linked: ${brought[0].message}`;
-            push(next);
+            const judged = judgeLink(get(), blocker, item);
+            if ("refused" in judged) return judged.refused;
+            push(judged.edits);
             return null;
+        },
+        linkRefused(blocker, item) {
+            const state = get();
+            const { analysis } = state;
+            const clear =
+                analysis !== null &&
+                linkRefusal(analysis.model, blocker, item) === null &&
+                !mayBringError(analysis, blocker, item);
+            if (clear) return null;
+            const judged = judgeLink(state, blocker, item);
+            return "refused" in judged ? judged.refused : null;
         },
         createItem(title, body, parent) {
             const { base, edits } = get();
