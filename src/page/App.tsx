@@ -23,7 +23,7 @@ import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
 import { ChangesButton } from "./EditControls.tsx";
-import { Filters } from "./Filters.tsx";
+import { Filters, FilterStatus } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
@@ -549,6 +549,7 @@ function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
                         <ViewMenu />
                         <Filters />
                         <MoreMenu imports={imports} />
+                        <FilterStatus />
                     </Toolbar>
                     <Main engine={engine} />
                 </>
