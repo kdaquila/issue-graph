@@ -3,10 +3,10 @@
 // input's metadata offers (Under, each facet, each date and number
 // range, filters.ts), each saying what it's set to; a row opens that filter in a submenu beside the
 // menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
-// searchable checklist, or a range's from and to. Beside the button, a count of what they keep, and
-// the filters' one note. Nothing here names a field: another source's types, statuses and fields
+// searchable checklist, or a range's from and to. After the ⋯ menu (#72), `FilterStatus`: a count of
+// what they keep, and the filters' one note. Nothing here names a field: another source's types, statuses and fields
 // just work (.claude/rules/filters.md). The controls are MUI's (#394); the button's funnel is a
-// drawn glyph (#62), the submenu's pieces shared with the View menu's Color by (menus.tsx).
+// drawn glyph (#62), the button a command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Color by (menus.tsx).
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -25,6 +25,7 @@ import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode
 import { isClosed } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { filterView } from "./filter-store.ts";
+import { BarButton } from "./Toolbar.tsx";
 import {
     active,
     activeCount,
@@ -37,7 +38,7 @@ import {
     type Range,
     type RangeFilter,
 } from "./filters.ts";
-import { FUNNEL, Glyph } from "./glyph.tsx";
+import { FUNNEL } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 
@@ -67,19 +68,17 @@ interface Choice {
 export function Filters() {
     const analysis = useGraph((s) => s.analysis);
     const filters = useGraph((s) => s.filters);
-    const note = useGraph((s) => s.filterNote);
     const setPicks = useGraph((s) => s.setPicks);
     const setUnder = useGraph((s) => s.setUnder);
     const setRange = useGraph((s) => s.setRange);
     const clearFilters = useGraph((s) => s.clearFilters);
-    const dismiss = useGraph((s) => s.dismissFilterNote);
     // Closed items shown, as the switch says (the view's own `showDone` is also on while a closed
     // status is picked).
     const doneOn = useGraph((s) => s.showDone);
     const setShowDone = useGraph((s) => s.setShowDone);
     // What a source opens with: a plan shows its done steps, an input hides closed items (#1).
     const doneByDefault = useGraph((s) => s.input !== null && planInfo(s.input) !== null);
-    const { facets, ranges, matches, showDone } = useGraph(filterView);
+    const { facets, ranges, showDone } = useGraph(filterView);
     // The button the menu hangs from, while it is open.
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [view, setView] = useState<View>(null);
@@ -124,8 +123,6 @@ export function Filters() {
             set: (ids: string[]) => setPicks(f.id, ids),
         })),
     ];
-    const considered = [...model.items.keys()].filter((id) => showDone || !isClosed(model, id));
-    const kept = matches === null ? 0 : considered.filter((id) => matches.has(id)).length;
     // Closed items counts as one more when it's not what the source opens with: it changes what the
     // graph shows, as a filter does.
     const n = activeCount(filters) + (doneOn === doneByDefault ? 0 : 1);
@@ -258,13 +255,13 @@ export function Filters() {
 
     return (
         <Box className="filters" role="group" aria-label="The filters">
-            <Button
+            <BarButton
                 className={`filters-btn${n > 0 ? " on" : ""}`}
                 color={n > 0 ? "primary" : "inherit"}
+                icon={FUNNEL}
+                open={anchor !== null}
                 aria-haspopup="dialog"
-                aria-expanded={anchor !== null}
                 aria-label={n > 0 ? `Filters, ${n} set` : "Filters"}
-                startIcon={<Glyph d={FUNNEL} />}
                 onClick={(e) => setAnchor(e.currentTarget)}
             >
                 Filters
@@ -273,7 +270,37 @@ export function Filters() {
                         {n}
                     </span>
                 ) : null}
-            </Button>
+            </BarButton>
+            <Popover
+                open={anchor !== null}
+                anchorEl={anchor}
+                onClose={onClose}
+                onKeyDown={keepEscape}
+                anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                slotProps={{ paper: { className: "fm", role: "dialog", "aria-label": "Filters" } }}
+            >
+                {body}
+            </Popover>
+        </Box>
+    );
+}
+
+/**
+ * What the filters keep, and their one note (#72): after the ⋯ menu, apart from the buttons, so ⋯
+ * stays put while the count comes and goes.
+ */
+export function FilterStatus() {
+    const analysis = useGraph((s) => s.analysis);
+    const filters = useGraph((s) => s.filters);
+    const note = useGraph((s) => s.filterNote);
+    const dismiss = useGraph((s) => s.dismissFilterNote);
+    const { matches, showDone } = useGraph(filterView);
+    const model = analysis?.model ?? null;
+    if (model === null) return null;
+    const considered = [...model.items.keys()].filter((id) => showDone || !isClosed(model, id));
+    const kept = matches === null ? 0 : considered.filter((id) => matches.has(id)).length;
+    return (
+        <>
             {active(filters) ? (
                 <Typography component="span" className="filter-count" role="status">
                     {kept} of {considered.length} match
@@ -290,17 +317,7 @@ export function Filters() {
                     {note}
                 </Alert>
             )}
-            <Popover
-                open={anchor !== null}
-                anchorEl={anchor}
-                onClose={onClose}
-                onKeyDown={keepEscape}
-                anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-                slotProps={{ paper: { className: "fm", role: "dialog", "aria-label": "Filters" } }}
-            >
-                {body}
-            </Popover>
-        </Box>
+        </>
     );
 }
 

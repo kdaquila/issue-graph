@@ -9,6 +9,7 @@ import { createElement } from "react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { App } from "../src/page/App.tsx";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
+import { filterView } from "../src/page/filter-store.ts";
 import { sideFor } from "../src/page/menus.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
@@ -1042,6 +1043,57 @@ describe("the bar and the header (#62)", () => {
         // The View and Filters buttons carry an icon beside their label.
         for (const name of ["View", "Filters"])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
+    });
+
+    it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        const view = within(bar).getByRole("button", { name: "View" });
+        const filters = within(bar).getByRole("button", { name: "Filters" });
+        const more = within(bar).getByRole("button", { name: /^More/ });
+        // In that order, nothing between them, and the same look: borderless, one class.
+        expect(within(bar).getAllByRole("button")).toEqual([view, filters, more]);
+        for (const b of [view, filters, more]) {
+            expect(b.classList.contains("bar-btn")).toBe(true);
+            expect(b.classList.contains("MuiButton-outlined")).toBe(false);
+        }
+        for (const b of [view, filters]) {
+            expect(b.classList.contains("MuiButton-text")).toBe(true);
+            expect(b.querySelector(".MuiButton-endIcon svg.bar-chev")).toBeTruthy();
+        }
+        expect(more.querySelector(".bar-chev")).toBeNull();
+        expect(more.getAttribute("title")).toBe("More");
+        // Each opens its menu, marked open while it is.
+        const opens: [HTMLElement, () => HTMLElement][] = [
+            [view, () => screen.getByRole("dialog", { name: "View" })],
+            [filters, () => screen.getByRole("dialog", { name: "Filters" })],
+            [more, () => screen.getByRole("menu", { name: "Import and copy" })],
+        ];
+        for (const [button, menu] of opens) {
+            fireEvent.click(button);
+            expect(menu()).toBeTruthy();
+            expect(button.getAttribute("aria-expanded")).toBe("true");
+            expect(button.classList.contains("open")).toBe(true);
+            fireEvent.keyDown(menu(), { key: "Escape" });
+            await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("false"));
+            expect(button.classList.contains("open")).toBe(false);
+        }
+    });
+
+    it("shows the match count after ⋯, and Filters' count inside its button (#72)", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const facet = filterView(store.getState()).facets[0];
+        expect(facet).toBeTruthy();
+        act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        const filters = within(bar).getByRole("button", { name: "Filters, 1 set" });
+        expect(filters.querySelector(".filters-n")?.textContent).toBe("1");
+        const count = within(bar).getByRole("status");
+        const more = within(bar).getByRole("button", { name: /^More/ });
+        expect(more.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it("has View's items each with an icon and its phrase, and opening it changes nothing", async () => {
