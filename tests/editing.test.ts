@@ -1298,3 +1298,40 @@ describe("a hovered arrow's head, and dangling arrows (#63)", () => {
         await waitFor(() => expect(dangling()).toBeNull());
     });
 });
+
+/** `other` with PLAT-3 given a URL and a long body. */
+function withLongBody(): string {
+    const doc = JSON.parse(other) as { items: { id: string; url?: string; body?: string }[] };
+    const item = doc.items.find((i) => i.id === "PLAT-3")!;
+    item.url = "https://example.com/acme/plat/3";
+    item.body = Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1}.`).join("\n\n");
+    return JSON.stringify(doc);
+}
+
+describe("the details' link and scroll (#57)", () => {
+    const style = document.createElement("style");
+    beforeAll(() => {
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+    });
+    afterAll(() => style.remove());
+
+    it("puts the link at the source first, and the body has no scroll box of its own, floating and docked", async () => {
+        const store = await open("PLAT-3", withLongBody());
+        for (const docked of [false, true]) {
+            act(() => store.getState().setDocked(docked));
+            const details = panel().querySelector(".details")!;
+            const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
+            expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
+            // First in the details: before the title, the fields and the body.
+            expect(details.firstElementChild?.contains(link)).toBe(true);
+            const md = details.querySelector(".md")!;
+            expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(md.querySelectorAll("p")).toHaveLength(80);
+            // The body grows to its full height; only the panel's body scrolls.
+            expect(getComputedStyle(md).overflow).not.toMatch(/auto|scroll|hidden/);
+            expect(getComputedStyle(md).maxHeight).toMatch(/^(none|)$/);
+            expect(getComputedStyle(panel().querySelector(".panel-body")!).overflow).toBe("auto");
+        }
+    });
+});
