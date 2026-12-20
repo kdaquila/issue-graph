@@ -1,5 +1,5 @@
-// The mark (#81): an open box, a card with a header band whose body holds two linked cards. The
-// same file is the favicon (index.html); docs/logo/ keeps the candidates it was picked from.
+// The mark (#88, replacing #81's): "Gradient flutter", a butterfly on the app's dark tile. The same
+// file is the favicon (index.html); docs/logo/ renders it at 16, 32 and 128 px.
 import logo from "./logo.svg";
 
 /** The mark beside the header's title, about its line's height; named "Issue Graph". */

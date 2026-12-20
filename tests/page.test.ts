@@ -1316,7 +1316,7 @@ describe("the bar and the header (#62)", () => {
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
     });
 
-    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81)", async () => {
+    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const brand = document.querySelector<HTMLElement>("header.top .brand")!;
@@ -1326,7 +1326,11 @@ describe("the bar and the header (#62)", () => {
         expect(within(brand).getByRole("heading", { level: 1, name: "Issue Graph" })).toBeTruthy();
         const html = readFileSync(resolve(import.meta.dirname, "../src/page/index.html"), "utf8");
         expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\.\/logo\.svg" \/>/);
-        expect(readFileSync(resolve(import.meta.dirname, "../src/page/logo.svg"), "utf8")).toMatch(/^<svg /);
+        const svg = readFileSync(resolve(import.meta.dirname, "../src/page/logo.svg"), "utf8");
+        expect(svg).toMatch(/^<svg /);
+        // The butterfly (#88): its 40-unit grid and the wings' gradient.
+        expect(svg).toContain('viewBox="0 0 40 40"');
+        expect(svg).toMatch(/stop-color="#7fd6ff"[\s\S]*stop-color="#b08cff"/);
     });
 
     it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {
