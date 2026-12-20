@@ -16,4 +16,4 @@ A changeset's `source` names the snapshot it was made against (the same `source`
 
 ## Ids on GitHub
 
-In an input from the GitHub recipe, an item's id is its issue number in the repository the input came from, or `owner/name#n` for one elsewhere; its node id is the input's `ext.github.nodeId`. A parent is a sub-issue's parent, and a blocker a blocked-by link.
+In an input from the GitHub recipe, an item's id is its issue number in the repository the input came from (the only one an input holds); its node id is the input's `ext.github.nodeId`. A parent is a sub-issue's parent, and a blocker a blocked-by link. An issue whose parent is in another repository has `parent: null` and that parent in its `external` list: a `setParent` on it, with `base: null`, replaces a parent the issue does have on GitHub.

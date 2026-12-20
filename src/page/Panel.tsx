@@ -9,6 +9,7 @@ import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
+import type { ExternalLink } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label, waitingOn } from "../core/model.ts";
 import { Changes } from "./Changes.tsx";
@@ -121,6 +122,8 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
     const inherited = waitingOn(model, id).filter((w) => w.who !== id);
     const labels = names(input.meta.labels, item.labels);
     const people = names(input.meta.people, item.assignees);
+    const external = item.external ?? [];
+    const outsideParent = external.find((x) => x.rel === "parent");
     return (
         <div className="details">
             <TitleEditor key={`title:${id}`} id={id} title={item.title} />
@@ -131,7 +134,11 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
             <ParentEditor key={`parent:${id}`} analysis={analysis} id={id}>
                 <p className="under">
                     Under:{" "}
-                    {under.length === 0 ? (
+                    {under.length === 0 && outsideParent !== undefined ? (
+                        <span className="muted">
+                            <External link={outsideParent} />, outside this graph
+                        </span>
+                    ) : under.length === 0 ? (
                         <span className="muted">the top level</span>
                     ) : (
                         under.map((a, i) => (
@@ -183,6 +190,17 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                     <Chips ids={model.children.get(id) ?? []} />
                 </Section>
             ) : null}
+            {external.length > 0 ? (
+                <Section title="Outside this graph" count={external.length}>
+                    <ul className="lines external">
+                        {external.map((x) => (
+                            <li key={`${x.rel}:${x.key}`}>
+                                {RELATION[x.rel]} <External link={x} />
+                            </li>
+                        ))}
+                    </ul>
+                </Section>
+            ) : null}
             <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
             {item.url === undefined ? null : (
                 <Typography className="source-link">
@@ -192,6 +210,27 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                 </Typography>
             )}
         </div>
+    );
+}
+
+/** How an item relates to a link outside the graph, as the line's start. */
+const RELATION: Record<ExternalLink["rel"], string> = {
+    parent: "Under",
+    child: "Has the child",
+    blockedBy: "Blocked by",
+};
+
+/**
+ * A link to something the input doesn't hold (another repository's issue, #24): its key as text,
+ * a link to the source when it has a URL; never a chip, since there's no card to jump to.
+ */
+function External({ link }: { link: ExternalLink }) {
+    return link.url === undefined ? (
+        <span className="ext-key">{link.key}</span>
+    ) : (
+        <Link className="ext-key" href={link.url} target="_blank" rel="noreferrer">
+            {link.key} ↗
+        </Link>
     );
 }
 

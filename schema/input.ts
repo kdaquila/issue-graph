@@ -4,7 +4,7 @@ import { Type, type Static } from "typebox";
 import { DateOnly, DateTime, Ext, Id, Strict, versionPattern } from "./common.ts";
 
 export const INPUT_MAJOR = 2;
-export const INPUT_MINOR = 0;
+export const INPUT_MINOR = 1;
 
 export const Limits = Strict(
     {
@@ -110,6 +110,19 @@ export const FieldValue = Type.Union([Type.String(), Type.Number(), Type.Array(T
 
 const Ids = Type.Array(Id, { uniqueItems: true });
 
+export const ExternalRel = Type.Union([Type.Literal("parent"), Type.Literal("child"), Type.Literal("blockedBy")], {
+    description: "How the item relates to it: its parent, one of its children, or one of its blockers.",
+});
+
+export const ExternalLink = Strict(
+    {
+        rel: ExternalRel,
+        key: Type.String({ minLength: 1, description: "How people refer to it, such as `owner/repo#12`." }),
+        url: Type.Optional(Type.String()),
+    },
+    "A link to something outside the input, such as an issue in another repository: shown as text, never drawn.",
+);
+
 export const Item = Strict({
     id: Id,
     key: Type.Optional(Type.String({ description: "How people refer to it, such as `#312` or `PROJ-12`." })),
@@ -121,6 +134,12 @@ export const Item = Strict({
     parent: Type.Union([Id, Type.Null()]),
     rank: Type.Optional(Type.Number({ description: "Its place among its parent's children." })),
     blockedBy: Ids,
+    external: Type.Optional(
+        Type.Array(ExternalLink, {
+            description:
+                "Links to things outside the input (since input@2.1). They aren't items: no card, no arrow, no reference to resolve.",
+        }),
+    ),
     fields: Type.Optional(
         Type.Record(Type.String({ minLength: 1 }), FieldValue, {
             additionalProperties: false,
@@ -153,4 +172,5 @@ export type Item = Static<typeof Item>;
 export type Status = Static<typeof Status>;
 export type Field = Static<typeof Field>;
 export type FieldValue = Static<typeof FieldValue>;
+export type ExternalLink = Static<typeof ExternalLink>;
 export type StatusCategory = Static<typeof StatusCategory>;

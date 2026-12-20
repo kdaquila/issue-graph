@@ -199,6 +199,31 @@ describe("the graph", () => {
         expect(within(screen.getByRole("complementary")).getByRole("heading", { name: "Overview" })).toBeTruthy();
     });
 
+    it("shows links outside the graph as text, never as cards (#24)", async () => {
+        const doc = JSON.parse(other) as { items: { id: string; parent: string | null; external?: unknown }[] };
+        // PLAT-12 is at the top level: its parent, if any, is outside the graph.
+        doc.items.find((i) => i.id === "PLAT-12")!.external = [
+            { rel: "parent", key: "acme/roadmap#4", url: "https://example.com/acme/roadmap/4" },
+            { rel: "blockedBy", key: "acme/billing#12" },
+        ];
+        render(createElement(App, { engine, fetcher: serve(JSON.stringify(doc)) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        const panel = screen.getByRole("complementary");
+        await waitFor(() => within(panel).getByText("Outside this graph"));
+        const lines = [...panel.querySelectorAll(".external li")].map((li) => li.textContent);
+        expect(lines).toEqual(["Under acme/roadmap#4 ↗", "Blocked by acme/billing#12"]);
+        expect(within(panel).getByText(/, outside this graph$/).textContent).toBe(
+            "acme/roadmap#4 ↗, outside this graph",
+        );
+        expect(within(panel).getAllByRole("link", { name: "acme/roadmap#4 ↗" })[0]?.getAttribute("href")).toBe(
+            "https://example.com/acme/roadmap/4",
+        );
+        // No card for either: they aren't items.
+        expect(document.querySelector('[data-item="acme/billing#12"]')).toBeNull();
+        expect(document.querySelector('[data-item="acme/roadmap#4"]')).toBeNull();
+    });
+
     // #19: React Flow draws a node with `pointer-events: none` when it's neither draggable nor
     // selectable and the flow has no node mouse handler, and its cards' buttons inherit it. jsdom's
     // `fireEvent` ignores pointer-events, so the click tests above passed while the page took none.
