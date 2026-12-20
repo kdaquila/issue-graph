@@ -2,11 +2,12 @@
 // layers run left to right along every link, every node sits inside its box, the same view always
 // gives the same picture, and the budget on the sample fixture fully expanded.
 import ELK from "elkjs/lib/elk.bundled.js";
+import type { ElkNode } from "elkjs/lib/elk-api.js";
 import { describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { analyse, type Analysis } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { absolute, CARD, fromElk, toElk, type Layout } from "../src/page/layout.ts";
+import { absolute, CARD, fromElk, layOut, toElk, type Layout } from "../src/page/layout.ts";
 import { buildView, openable, type View } from "../src/page/view.ts";
 import { makeInput } from "./build.ts";
 import { readJson } from "./helpers.ts";
@@ -106,6 +107,11 @@ function loose(view: View, layout: Layout): string[] {
         .map((e) => e.id);
 }
 
+/** An engine that's down: it refuses every graph. */
+async function down(): Promise<ElkNode> {
+    throw new Error("down");
+}
+
 describe("the layout", () => {
     it("lays the other fixture out in layers along its links, collapsed and open", async () => {
         const collapsed = buildView(other, { expanded: new Set(), showDone: false });
@@ -200,6 +206,59 @@ describe("the layout", () => {
         const x = (id: string) => absolute(laid, view, id)?.x ?? NaN;
         expect(x("A")).toBeLessThan(x("B"));
         expect(x("G")).toBeLessThan(x("H"));
+    });
+
+    it("starts unlinked groups at the left edge, not centred under a wide open box (#20)", async () => {
+        // W opens into a chain of six; L and M are loose cards; X -> Y a small chain of its own.
+        const doc = makeInput([
+            ["W", "todo", null],
+            ["A1", "todo", "W"],
+            ["A2", "todo", "W", ["A1"]],
+            ["A3", "todo", "W", ["A2"]],
+            ["A4", "todo", "W", ["A3"]],
+            ["A5", "todo", "W", ["A4"]],
+            ["A6", "todo", "W", ["A5"]],
+            ["L", "todo", null],
+            ["M", "todo", null],
+            ["X", "todo", null],
+            ["Y", "todo", null, ["X"]],
+        ]);
+        const checked = validateInput(doc);
+        if (!checked.ok) throw new Error("refused");
+        const a = analyse(checked.doc);
+        const view = buildView(a, { expanded: new Set(["W"]), showDone: false });
+        const laid = await lay(view);
+        expect(misplaced(view, laid)).toEqual([]);
+        expect(leftToRight(view, laid, a)).toEqual([]);
+        expect(loose(view, laid)).toEqual([]);
+        const at = (id: string) => laid.nodes.get(id) ?? { x: NaN, y: NaN, width: NaN, height: NaN };
+        const left = at("W").x;
+        // The box is wider than the rest put together, so a centred card would sit far right of it.
+        expect(at("W").width).toBeGreaterThan(4 * CARD.width);
+        for (const id of ["L", "M", "X"]) expect(at(id).x).toBe(left);
+        // Y as far left as its link allows: one layer gap after X.
+        expect(at("Y").x).toBeLessThan(at("X").x + 2 * CARD.width);
+        expect(laid.width).toBeLessThanOrEqual(at("W").width + 2 * left + 0.5);
+    });
+
+    it("lays out again without compaction when ELK refuses it, and passes other refusals on", async () => {
+        const view = buildView(other, { expanded: new Set(), showDone: false });
+        const graph = toElk(view);
+        const seen: (string | undefined)[] = [];
+        const picky = async (g: ElkNode) => {
+            const strategy = g.layoutOptions?.["elk.layered.compaction.postCompaction.strategy"];
+            seen.push(strategy);
+            if (strategy !== undefined) throw new Error("Invalid hitboxes");
+            return elk.layout(g);
+        };
+        const laid = fromElk(await layOut(picky, graph));
+        expect(seen).toEqual(["LEFT", undefined]);
+        expect([...laid.nodes.keys()].toSorted()).toEqual(view.nodes.map((n) => n.id).toSorted());
+        // The graph handed in is left as it was.
+        expect(graph.layoutOptions?.["elk.layered.compaction.postCompaction.strategy"]).toBe("LEFT");
+
+        const bare = { ...graph, layoutOptions: {} };
+        await expect(layOut(down, bare)).rejects.toThrow("down");
     });
 
     it("lays out an item whose id is ELK's own root's", async () => {
