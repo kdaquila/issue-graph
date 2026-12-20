@@ -46,15 +46,21 @@ export function age(asOf: string, now: number, staleMs = DAY_MS): { text: string
     return { text, stale: ms > staleMs };
 }
 
-/** Items matching a search: a key or id first (with or without its #), then titles, in the file's order. */
-export function search(analysis: Analysis, query: string, limit = 12): string[] {
+/**
+ * Items matching a search: a key or id first (with or without its #), then titles, in the file's
+ * order. `among`, when given, limits it to those items (a › menu's children, #45), and an empty
+ * query then gives them all, in their own order.
+ */
+export function search(analysis: Analysis, query: string, limit = 12, among?: readonly string[]): string[] {
     const q = query.trim().toLowerCase();
-    if (q === "") return [];
+    if (q === "") return among === undefined ? [] : among.slice(0, limit);
     const bare = q.replace(/^#/, "");
     const exact: string[] = [];
     const keyed: string[] = [];
     const titled: string[] = [];
-    for (const item of analysis.model.items.values()) {
+    const { items } = analysis.model;
+    const pool = among === undefined ? items.values() : among.flatMap((id) => items.get(id) ?? []);
+    for (const item of pool) {
         const key = (item.key ?? item.id).toLowerCase();
         if (key === q || key.replace(/^#/, "") === bare || item.id.toLowerCase() === bare) exact.push(item.id);
         else if (key.startsWith(q) || key.replace(/^#/, "").startsWith(bare)) keyed.push(item.id);

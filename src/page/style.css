@@ -133,8 +133,10 @@ code {
 }
 
 /* The address row (#36): the address bar on the left, taking the room left by Search at the right;
-   on a narrow screen Search wraps under it. */
+   on a narrow screen Search wraps under it. The two are one row's pair of fields (#45): the same
+   40 px height, background, 1 px border and radius, centred on one line. */
 .address-row {
+    --addr-h: 40px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -144,12 +146,23 @@ code {
 }
 .address-row .search {
     flex: none;
+    margin-top: 0;
     margin-left: auto;
+}
+.address-row .search .MuiOutlinedInput-root {
+    height: var(--addr-h);
+    padding-block: 0;
+    border-radius: 8px;
+    background: var(--panel);
+}
+.address-row .search .MuiOutlinedInput-root:not(.Mui-focused) .MuiOutlinedInput-notchedOutline {
+    border-width: 1px;
+    border-color: var(--rule);
 }
 .address {
     flex: 1 1 300px;
     min-width: 0;
-    height: 40px;
+    height: var(--addr-h);
     display: flex;
     align-items: center;
     gap: 2px;
@@ -158,10 +171,19 @@ code {
     border-radius: 8px;
     background: var(--panel);
 }
+/* Up and Refresh: one size, their drawn glyphs centred in them, so on the path's text line. */
 .addr-btn {
+    flex: none;
     width: 32px;
     height: 32px;
-    font-size: 18px;
+}
+.addr-glyph {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 .addr-path {
     flex: 1 1 auto;
@@ -212,20 +234,39 @@ code {
     height: 28px;
     border-radius: 4px;
     font-size: 16px;
+    line-height: 1;
     color: var(--mut);
 }
+.addr-chev-glyph {
+    display: block;
+    transition: transform 0.15s;
+}
+.addr-chev-glyph.open {
+    transform: rotate(90deg);
+}
+.addr-chev-glyph .addr-glyph {
+    width: 14px;
+    height: 14px;
+}
+/* A › or "…" menu (#45): a popover holding a field over its list, which narrows as you type. */
 .addr-menu {
-    max-height: 60vh;
+    width: min(36em, calc(100vw - 32px));
+    padding: 8px 0 0;
 }
-.addr-menu .MuiMenuItem-root {
-    gap: 8px;
+.addr-narrow {
+    padding: 0 8px;
 }
-.addr-menu-title {
-    flex: 1;
-    max-width: 32em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.addr-list-paper {
+    margin: 4px -8px 0;
+    background: transparent;
+}
+.addr-list .MuiAutocomplete-listbox {
+    max-height: min(50vh, 420px);
+}
+/* The next node on the path: marked by a bar at its left, highlighted or not. */
+.pick-opt.addr-marked {
+    box-shadow: inset 3px 0 0 var(--acc);
+    font-weight: 600;
 }
 
 /* An item picker's options (the search, the parent and blocker pickers). */
