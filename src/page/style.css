@@ -1193,3 +1193,10 @@ ol.ops li > .MuiButton-root {
 .arrow-actions {
     margin: 8px 0 4px;
 }
+/* A merged arrow's links each carry their own × (#40). */
+.arrow-details .link-x {
+    margin-left: 4px;
+    padding: 0 6px;
+    font-size: 16px;
+    line-height: 1.4;
+}
