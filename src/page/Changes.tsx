@@ -34,7 +34,43 @@ function fileName(name: string | undefined, at: string): string {
 }
 
 /**
- * The Changes dialog (#52), opened by the bar's Changes (n) and rendered only while open, as Paste…
+ * Copies the pending edits to the clipboard as a changeset, as the Changes dialog's Copy changeset
+ * and the ⋯ menu's Copy changes to clipboard (#62) do, marking them exported once it lands; it
+ * resolves to what to tell the user. `why` says why there's nothing to copy (no edits, or errors
+ * blocking export), or is null.
+ */
+export function useCopyChanges(now: () => Date = () => new Date()): {
+    readonly copy: () => Promise<string>;
+    readonly why: string | null;
+} {
+    const base = useGraph((s) => s.base);
+    const edits = useGraph((s) => s.edits);
+    const errors = useGraph((s) => s.verdict.errors.length);
+    const markExported = useGraph((s) => s.markExported);
+    const why =
+        base === null || edits.length === 0
+            ? "No pending edits to copy"
+            : errors > 0
+              ? `${errors} error${errors === 1 ? "" : "s"} block export: see Changes`
+              : null;
+    const copy = async (): Promise<string> => {
+        if (why !== null || base === null) return why ?? "Nothing to copy.";
+        const at = now().toISOString();
+        const text = changesetText(toChangeset(base, edits, newId(), at));
+        try {
+            if (navigator.clipboard === undefined) throw new Error("no clipboard");
+            await navigator.clipboard.writeText(text);
+        } catch {
+            return "Couldn't copy: the browser refused. Use Download in Changes instead.";
+        }
+        markExported(at);
+        return `Copied ${edits.length} op${edits.length === 1 ? "" : "s"}: paste it into an AI session.`;
+    };
+    return { copy, why };
+}
+
+/**
+ * The Changes dialog (#52), opened by the header's Changes (n) (#62) and rendered only while open, as Paste…
  * is: the list below, under "Changes (n)". Its ×, Escape or a click outside close it. Opening and
  * closing it change neither the selection nor the view.
  */
@@ -96,6 +132,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
     const markExported = useGraph((s) => s.markExported);
     const clearExported = useGraph((s) => s.clearExported);
     const discardAll = useGraph((s) => s.discardAll);
+    const copier = useCopyChanges(now);
     const [said, setSaid] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
     if (base === null || analysis === null) return null;
@@ -110,16 +147,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
         const at = now().toISOString();
         return { at, text: changesetText(toChangeset(base, edits, newId(), at)) };
     };
-    const copy = () => {
-        const { at, text } = build();
-        void navigator.clipboard?.writeText(text).then(
-            () => {
-                markExported(at);
-                setSaid(`Copied ${edits.length} op${edits.length === 1 ? "" : "s"}: paste it into an AI session.`);
-            },
-            () => setSaid("Couldn't copy: the browser refused. Use Download instead."),
-        );
-    };
+    const copy = () => void copier.copy().then(setSaid);
     const download = () => {
         const { at, text } = build();
         if (typeof URL.createObjectURL !== "function") {
