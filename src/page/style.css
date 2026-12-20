@@ -217,6 +217,19 @@ code {
     color: var(--acc);
     font-weight: 700;
 }
+.fm-row.open .fm-go {
+    color: var(--acc);
+}
+/* A filter's submenu beside the menu (#30): as wide as the menu, over it where the window is tight. */
+.fm-pop {
+    z-index: 1;
+}
+.fm-sub {
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+}
 .fm-go {
     color: var(--mut);
     font-size: 18px;
@@ -747,11 +760,62 @@ code {
     margin: 10px 0 4px;
     font-size: 14px;
 }
-.state-counts {
+/* The overview's sections fold away from their headers (#32). */
+.fold .psec-h {
+    margin: 10px 0 2px;
+}
+.fold-h.MuiButtonBase-root {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin: 10px 0 0;
+    width: calc(100% + 12px);
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 4px 6px;
+    margin: 0 -6px;
+    border-radius: 6px;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+}
+.fold-h.MuiButtonBase-root:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.fold-h.Mui-focusVisible {
+    outline: 2px solid var(--acc);
+    outline-offset: -2px;
+}
+.fold-mark {
+    display: inline-block;
+    width: 1em;
+    text-align: center;
+}
+.status-counts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.status-counts li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    padding: 3px 0;
+    border-bottom: 1px dotted var(--rule);
+}
+.status-counts .swatch {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--sb);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sf) 35%, transparent);
+}
+.status-counts .sname {
+    flex: 1;
+    min-width: 0;
+}
+.status-counts .n {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
 }
 dl.fields {
     display: grid;

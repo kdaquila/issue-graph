@@ -8,6 +8,7 @@ import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
+import { createPanelSlice, type PanelState } from "./panel-slice.ts";
 import { filterView, NO_FILTER_STATE, restoreFilters, saveFilters, type FilterState } from "./filter-store.ts";
 import { NO_FILTERS } from "./filters.ts";
 import type { Loaded } from "./load.ts";
@@ -45,8 +46,8 @@ export interface SelectedArrow {
     readonly editable: boolean;
 }
 
-/** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
-export interface GraphState extends FilterState, EditState {
+/** The page's state; the filters', the edits' and the panel's slices are their own (filter-store.ts, edit-slice.ts, panel-slice.ts). */
+export interface GraphState extends FilterState, EditState, PanelState {
     readonly loaded: Loaded;
     readonly origin: Origin;
     /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
@@ -145,6 +146,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         };
         return {
             ...createEditSlice(set, get, storage),
+            ...createPanelSlice(set, get, storage),
             loaded: { state: "loading" },
             origin: { kind: "server" },
             input: null,
