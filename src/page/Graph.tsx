@@ -329,8 +329,9 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         },
         [analysis, leave],
     );
-    // Starting another link discards a dangling one (#63): one at a time. A dangling arrow's own
-    // loose end picked up again starts a reconnect, which React Flow begins before this.
+    // Starting another link, by a drag or click-to-connect's first click, discards a dangling one
+    // (#63): one at a time. A dangling arrow's own loose end picked up again starts a reconnect,
+    // which React Flow begins before this.
     const connectStart = useCallback(() => {
         if (heldEdge.current?.type !== "dangling") setDangling(null);
     }, []);
@@ -460,6 +461,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 isValidConnection={valid}
                 onConnect={connect}
                 onConnectStart={connectStart}
+                onClickConnectStart={connectStart}
                 onConnectEnd={connectEnd}
                 connectionRadius={32}
                 edgesReconnectable={false}

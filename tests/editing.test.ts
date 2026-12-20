@@ -1282,4 +1282,13 @@ describe("a hovered arrow's head, and dangling arrows (#63)", () => {
         expect(document.querySelectorAll('[data-edge="ig:dangling"]')).toHaveLength(1);
         expect(card("PLAT-14").classList.contains("arrow-end")).toBe(false);
     });
+
+    it("discards it when click-to-connect starts another link", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        fireEvent.click(handle("PLAT-13", "source"));
+        await waitFor(() => expect(dangling()).toBeNull());
+    });
 });
