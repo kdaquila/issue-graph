@@ -6,6 +6,7 @@ import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
+import InputAdornment from "@mui/material/InputAdornment";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
@@ -147,7 +148,8 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
  * `allow` deciding which may be picked), its list shown once something's typed. Enter (on the first
  * match, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
  * field, and goes no further. `refuse` gives why a match can't be picked: it's shown, disabled,
- * with the reason under it, so it doesn't just vanish (#2). Also the toolbar's search.
+ * with the reason under it, so it doesn't just vanish (#2). Also the address row's search, which
+ * passes an `icon` for the field's start and a `title` for its tooltip (#51).
  */
 export function Picker({
     analysis,
@@ -157,10 +159,17 @@ export function Picker({
     refuse,
     onPick,
     className,
+    icon,
+    title,
 }: {
     analysis: Analysis;
+    /** The field's accessible name. */
     label: string;
     placeholder: string;
+    /** Drawn at the field's start, in an `InputAdornment`. */
+    icon?: ReactNode;
+    /** The field's tooltip. */
+    title?: string;
     allow?: (id: string) => boolean;
     refuse?: (id: string) => string | null;
     onPick: (id: string) => void;
@@ -218,7 +227,14 @@ export function Picker({
                     placeholder={placeholder}
                     slotProps={{
                         ...params.slotProps,
-                        htmlInput: { ...params.slotProps.htmlInput, "aria-label": name },
+                        input:
+                            icon === undefined
+                                ? params.slotProps.input
+                                : {
+                                      ...params.slotProps.input,
+                                      startAdornment: <InputAdornment position="start">{icon}</InputAdornment>,
+                                  },
+                        htmlInput: { ...params.slotProps.htmlInput, "aria-label": name, title },
                     }}
                 />
             )}
