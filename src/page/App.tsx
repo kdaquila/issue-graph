@@ -21,14 +21,13 @@ import { planInfo } from "../plan/plan.ts";
 import { AddressRow } from "./AddressBar.tsx";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
+import { Main } from "./Dock.tsx";
 import { ChangesButton } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
-import { CLIP_IN, FILE_IN, Glyph } from "./glyphs.tsx";
-import { Graph } from "./Graph.tsx";
+import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
 import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
-import { Panel } from "./Panel.tsx";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -551,10 +550,7 @@ function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
                         <Filters />
                         <MoreMenu imports={imports} />
                     </Toolbar>
-                    <main className="main">
-                        <Graph engine={engine} />
-                        <Panel />
-                    </main>
+                    <Main engine={engine} />
                 </>
             );
     }

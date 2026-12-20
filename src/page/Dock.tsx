@@ -1,0 +1,93 @@
+// The graph and the panel, laid out (#55). The graph always sits in the first panel of a
+// react-resizable-panels `Group`, so floating and docking (or crossing 900px) never mount it again
+// and the view stays where it was. Docked on a wide window, the group gains a splitter and a second
+// panel holding the details (`DockedPanel`): its width set by dragging the splitter or by its arrow
+// keys, collapsible to a strip by its button or by dragging it narrow, both remembered (dock-slice.ts).
+// Floating, the panel is drawn over the graph (or below it under 900px), as before.
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useRef } from "react";
+import { Group, Panel as Pane, Separator, usePanelRef } from "react-resizable-panels";
+import { DOCK_COLLAPSED, DOCK_MIN } from "./dock-slice.ts";
+import { Graph } from "./Graph.tsx";
+import type { LayoutEngine } from "./layout.ts";
+import { DockedPanel, Panel } from "./Panel.tsx";
+import { useGraph } from "./store.ts";
+
+/** Under this width the panel goes below the graph, docked or not (style.css's breakpoint). */
+export const NARROW = "(max-width: 899.98px)";
+
+/** A pane clips rather than scrolls: the graph pans itself, and the panel scrolls its own body. */
+const CLIP = { overflow: "hidden" } as const;
+
+export function Main({ engine }: { engine: LayoutEngine }) {
+    const docked = useGraph((s) => s.docked);
+    const width = useGraph((s) => s.dockWidth);
+    const collapsed = useGraph((s) => s.dockCollapsed);
+    const setDockSize = useGraph((s) => s.setDockSize);
+    // noSsr: the first render already knows the width, so a narrow window never draws the dock first.
+    const narrow = useMediaQuery(NARROW, { noSsr: true });
+    const dock = docked && !narrow;
+    const details = usePanelRef();
+    const groupEl = useRef<HTMLDivElement>(null);
+    const separator = useRef<HTMLDivElement>(null);
+    return (
+        <main className="main">
+            <Group
+                orientation="horizontal"
+                elementRef={groupEl}
+                className="dock"
+                // The group's own style sets its height to 100%; under 900px the graph takes 70vh, the panel below it.
+                style={narrow ? { height: "70vh", flex: "none" } : undefined}
+                onLayoutChanged={(layout, meta) => {
+                    // A drag, or the splitter's arrow keys (which the library doesn't count as the user's, so
+                    // they're told by the splitter having the focus): keep the width, and whether it was
+                    // dragged shut. The buttons below record their own change; a window resize, which keeps
+                    // the panel's pixels unless 70% of the window cuts it, saves nothing.
+                    const group = groupEl.current;
+                    const sep = separator.current;
+                    const share = layout["details"];
+                    if (group === null || sep === null || share === undefined) return;
+                    if (!meta.isUserInteraction && document.activeElement !== sep) return;
+                    // The layout is in percent of the panes' room (the group less the splitter); the pane's
+                    // own size isn't up to date yet when the keys move it.
+                    const px = (share / 100) * (group.clientWidth - sep.offsetWidth);
+                    if (px > 0) setDockSize(px, px <= DOCK_COLLAPSED + 1);
+                }}
+            >
+                <Pane id="graph" minSize="30%" className="dock-graph" style={CLIP}>
+                    <Graph engine={engine} />
+                </Pane>
+                {dock ? (
+                    <>
+                        <Separator elementRef={separator} className="dock-sep" aria-label="Resize the details panel" />
+                        <Pane
+                            id="details"
+                            panelRef={details}
+                            collapsible
+                            collapsedSize={DOCK_COLLAPSED}
+                            minSize={DOCK_MIN}
+                            maxSize="70%"
+                            defaultSize={collapsed ? DOCK_COLLAPSED : width}
+                            groupResizeBehavior="preserve-pixel-size"
+                            className="dock-details"
+                            style={CLIP}
+                        >
+                            <DockedPanel
+                                collapsed={collapsed}
+                                onCollapse={() => {
+                                    details.current?.collapse();
+                                    setDockSize(width, true);
+                                }}
+                                onExpand={() => {
+                                    details.current?.resize(width);
+                                    setDockSize(width, false);
+                                }}
+                            />
+                        </Pane>
+                    </>
+                ) : null}
+            </Group>
+            {dock ? null : <Panel canDock={!narrow} />}
+        </main>
+    );
+}

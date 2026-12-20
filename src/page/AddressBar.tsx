@@ -20,7 +20,7 @@ import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
-import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyphs.tsx";
+import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyph.tsx";
 import { useGraph } from "./store.ts";
 
 export interface AddressRowProps {

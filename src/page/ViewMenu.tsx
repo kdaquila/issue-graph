@@ -2,7 +2,7 @@
 // menu of Expand all, Collapse all and Reset view (each runs and closes the menu) and Color by,
 // whose choices and legend open beside the menu as a filter's do in the Filters menu (#30), or in
 // its place on a narrow window. Opening the menu changes nothing in the view. MUI's, in the Filters
-// menu's style; each item an icon and its whole phrase, drawn glyphs (glyphs.tsx).
+// menu's style; each item an icon and its whole phrase, drawn glyphs (glyph.tsx).
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ListItemIcon from "@mui/material/ListItemIcon";
@@ -12,7 +12,7 @@ import MenuList from "@mui/material/MenuList";
 import Popover from "@mui/material/Popover";
 import { useRef, useState } from "react";
 import { ColorByChoices, useColorByName } from "./ColorBy.tsx";
-import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET } from "./glyphs.tsx";
+import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET } from "./glyph.tsx";
 import { keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 

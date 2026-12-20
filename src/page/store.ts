@@ -7,6 +7,7 @@ import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
+import { createDockSlice, type DockState } from "./dock-slice.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
 import { coloring, type Coloring } from "./color-by.ts";
 import {
@@ -55,8 +56,8 @@ export interface SelectedArrow {
     readonly grips: boolean | "source" | "target";
 }
 
-/** The page's state; the filters' and the edits' slices are their own (filter-store.ts, edit-slice.ts). */
-export interface GraphState extends FilterState, EditState {
+/** The page's state; the filters', the edits' and the dock's slices are their own (filter-store.ts, edit-slice.ts, dock-slice.ts). */
+export interface GraphState extends FilterState, EditState, DockState {
     readonly loaded: Loaded;
     readonly origin: Origin;
     /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
@@ -70,7 +71,7 @@ export interface GraphState extends FilterState, EditState {
     /** The facet the cards are coloured by (#39), by its id, or null for none; saved with the view. */
     readonly colorBy: string | null;
     readonly focus: Focus;
-    /** Whether the panel is open (it collapses to its title bar). */
+    /** Whether the floating panel is open (it collapses to its title bar); the docked one's collapse is the dock's (#55). */
     readonly panelOpen: boolean;
 
     setLoaded(loaded: Loaded, origin: Origin): void;
@@ -160,6 +161,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         };
         return {
             ...createEditSlice(set, get, storage),
+            ...createDockSlice(set, get, storage),
             loaded: { state: "loading" },
             origin: { kind: "server" },
             input: null,

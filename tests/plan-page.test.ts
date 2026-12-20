@@ -25,7 +25,13 @@ beforeAll(() => {
             this.callback = callback;
         }
         observe(target: Element) {
-            const entry = { target, contentRect: { width: 1200, height: 800 } } as unknown as ResizeObserverEntry;
+            const size = [{ inlineSize: 1200, blockSize: 800 }];
+            const entry = {
+                target,
+                contentRect: { width: 1200, height: 800 },
+                borderBoxSize: size,
+                contentBoxSize: size,
+            } as unknown as ResizeObserverEntry;
             this.callback([entry], this as unknown as ResizeObserver);
         }
         unobserve() {}

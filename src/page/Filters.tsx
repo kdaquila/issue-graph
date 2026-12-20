@@ -37,7 +37,7 @@ import {
     type Range,
     type RangeFilter,
 } from "./filters.ts";
-import { FUNNEL, Glyph } from "./glyphs.tsx";
+import { FUNNEL, Glyph } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 

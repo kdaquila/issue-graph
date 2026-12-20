@@ -1,15 +1,25 @@
-// The page's icons, drawn rather than typed (#45, #51, #62): an SVG path in the ink, stroked, in one
-// 16 px box, so each sits centred where a font's ↑, ↻ or ⋯ would sit at its own height and size. No
-// icon package (mui.md). The address bar's, Search's, and the bar's menus' and their items' (#62).
+// The page's own glyphs, drawn rather than typed (#45): a font's ↑ and ↻ sit at different heights and
+// sizes (↻ often from a fallback font), where a path is centred in its 16 px box in every font. Used by
+// the address row (#45, #51), the panel's dock, float and collapse buttons and its placeholder (#55),
+// and the bar's menus, their items and the View and Filters buttons (#62). Stroked in the current
+// colour with the `glyph` class (style.css). No icon package (mui.md).
 
-/** One glyph: `d` stroked in the current colour, 1.6 wide, round ends, in a 16 px box. */
-export function Glyph({ d, className }: { readonly d: string; readonly className?: string }) {
+/** One glyph: `d` stroked in the current colour, 1.6 wide, round ends, in a 16 px box drawn `size` px. */
+export function Glyph({
+    d,
+    size = 16,
+    className,
+}: {
+    readonly d: string;
+    readonly size?: number;
+    readonly className?: string;
+}) {
     return (
         <svg
             className={className === undefined ? "glyph" : `glyph ${className}`}
             viewBox="0 0 16 16"
-            width="16"
-            height="16"
+            width={size}
+            height={size}
             aria-hidden="true"
             focusable="false"
         >

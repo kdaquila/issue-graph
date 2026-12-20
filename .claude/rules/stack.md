@@ -28,6 +28,7 @@ paths:
 - Added by #359 (read 2026-12-19, the same rule): @xyflow/react 13.0.3, elkjs 0.12.2 and zustand 5.0.16 for the page; jsdom 31.0.1, @testing-library/react 16.3.3 and @testing-library/dom 10.4.2 for its component tests ([page.md](page.md)).
 - Added by #361 (read 2026-12-19, the same rule): react-markdown 10.1.0 for the body's preview, its dependencies resolved with `npm install --before 2026-12-05`.
 - Added by #394 (read 2026-12-19, the same rule, installed with `--before 2026-12-05`): @mui/material 9.6.0 (2026-11-23), @emotion/react 11.14.0 and @emotion/styled 11.14.1, the interface ([mui.md](mui.md)).
+- Added by #55 (read 2026-12-20, the same rule): react-resizable-panels 4.27.1 (2026-12-04; 4.27.2 to 4.27.5 came out after 2026-12-06), MIT, no dependencies, its peers `react` and `react-dom` `^18 || ^19`: the docked panel's splitter ([page.md](page.md)).
 - oxlint over ESLint (#356): typescript-eslint 8.76 declares `typescript >=4.8.4 <6.1.0`, and TypeScript 7's package exports no compiler API at its root (only `./unstable/*`), so typescript-eslint can't parse with it (read 2026-12-19).
 - Settled on 2026-12-19 (#356).
 - The server only serves files: the owner, 2026-12-19, while specifying #376 (no endpoint to save changesets; handing one to the agent stays export, then copy and paste).

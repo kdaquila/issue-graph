@@ -1,7 +1,7 @@
 // The ⋯ menu (#62), at the bar's right end: Import from file (was the header's Open file…), Import
 // from clipboard (was Paste…) and Copy changes to clipboard (the Changes dialog's Copy changeset,
 // off with a tooltip saying why when there's nothing to copy or errors block export). Each item an
-// icon and its whole phrase, drawn glyphs (glyphs.tsx). What a copy did shows beside the button for
+// icon and its whole phrase, drawn glyphs (glyph.tsx). What a copy did shows beside the button for
 // a few seconds. MUI's.
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
@@ -13,7 +13,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useState } from "react";
 import { useCopyChanges } from "./Changes.tsx";
-import { CLIP_IN, COPY, DOTS, FILE_IN, Glyph } from "./glyphs.tsx";
+import { CLIP_IN, COPY, DOTS, FILE_IN, Glyph } from "./glyph.tsx";
 import { keepEscape } from "./menus.tsx";
 
 /** How long what a copy did stays beside the button. */
