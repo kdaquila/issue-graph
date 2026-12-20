@@ -1,6 +1,7 @@
 // The filters in the bar (#360, #21): one Filters button, marked with how many are set, opening a
 // menu of rows, one per filter the input's metadata offers (Under, each facet, each date and number
-// range, filters.ts), each saying what it's set to; a row opens that filter in the menu's place: a
+// range, filters.ts), each saying what it's set to; a row opens that filter in a submenu beside the
+// menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
 // searchable checklist, or a range's from and to. Beside the button, a count of what they keep, and
 // the filters' one note. Nothing here names a field: another source's types, statuses and fields
 // just work (.claude/rules/filters.md). The controls are MUI's (#394).
@@ -14,11 +15,13 @@ import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
 import MenuList from "@mui/material/MenuList";
+import Paper from "@mui/material/Paper";
 import Popover from "@mui/material/Popover";
+import Popper from "@mui/material/Popper";
 import Radio from "@mui/material/Radio";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { isClosed } from "../core/model.ts";
 import { filterView } from "./filter-store.ts";
 import {
@@ -35,8 +38,44 @@ import {
 } from "./filters.ts";
 import { useGraph } from "./store.ts";
 
-/** What the menu shows: its rows, or one filter's options (a facet's or Under's), or a range. */
-type View = null | { readonly kind: "choice" | "range"; readonly id: string };
+/** Where an open filter shows: in a submenu to the right or left of the menu, or in its place. */
+type Side = "right" | "left" | "place";
+
+/**
+ * The filter open, if any: one filter's options (a facet's or Under's), or a range; the row it was
+ * opened from, and where it shows.
+ */
+type View = null | {
+    readonly kind: "choice" | "range";
+    readonly id: string;
+    readonly row: HTMLElement;
+    readonly side: Side;
+};
+
+/** The submenu's width (`.fm-sub` in style.css), and the room kept between it and the window's edge. */
+const SUB_WIDTH = 320;
+const EDGE = 16;
+/** Under this window width an open filter always takes the menu's place. */
+const NARROW = 600;
+
+/** The menu's left and right edges, in the window's coordinates. */
+export interface MenuBox {
+    readonly left: number;
+    readonly right: number;
+}
+
+/**
+ * Where a filter opened from the menu shows: beside the menu on the right if there's room for the
+ * submenu there, else on the left, else (a narrow window) in the menu's place.
+ */
+export function sideFor(menu: MenuBox | undefined, windowWidth: number): Side {
+    if (windowWidth < NARROW) return "place";
+    // Not laid out (no width, as in jsdom, which has no offsets): beside it on the right.
+    if (menu === undefined || !(menu.right > menu.left)) return "right";
+    if (windowWidth - menu.right >= SUB_WIDTH + EDGE) return "right";
+    if (menu.left >= SUB_WIDTH + EDGE) return "left";
+    return "place";
+}
 
 /** A filter picked from a list: Under (one pick) or a facet (several). */
 interface Choice {
@@ -65,6 +104,7 @@ export function Filters() {
     const [view, setView] = useState<View>(null);
     // The row last opened, focused again on the way back.
     const [last, setLast] = useState<string | null>(null);
+    const rowsRef = useRef<HTMLUListElement>(null);
 
     const model = analysis?.model ?? null;
     const under = useMemo(
@@ -112,14 +152,29 @@ export function Filters() {
         setView(null);
         setLast(null);
     };
-    const back = () => setView(null);
-    const go = (next: NonNullable<View>) => {
-        setLast(next.id);
-        setView(next);
+    // Back to the rows: a submenu closes and its row takes the focus again; in the menu's place, the
+    // rows come back and focus the row last opened (`autoFocus`).
+    const back = () => {
+        if (view !== null && view.side !== "place") view.row.focus();
+        setView(null);
     };
-    // Escape steps back: from a filter to the rows, from the rows out of the menu (MUI's Modal calls
-    // onClose with "escapeKeyDown"); it goes no further, to the page's Escape, which clears the
-    // selection: the window's listener sees the native event unless it's stopped (as Paste… does).
+    const go = (kind: "choice" | "range", id: string, row: HTMLElement) => {
+        // Its submenu is open already: into it, to its first field (a new one takes it by autoFocus).
+        if (view !== null && view.id === id && view.side !== "place") {
+            row.closest(".fm")?.querySelector<HTMLElement>(".fm-sub input")?.focus();
+            return;
+        }
+        setLast(id);
+        // Its layout box, not getBoundingClientRect's: while the menu grows open it's scaled down.
+        const paper = rowsRef.current?.closest<HTMLElement>(".fm");
+        const menu =
+            paper == null ? undefined : { left: paper.offsetLeft, right: paper.offsetLeft + paper.offsetWidth };
+        setView({ kind, id, row, side: sideFor(menu, window.innerWidth) });
+    };
+    // Escape steps back: from a filter to the rows (closing its submenu), from the rows out of the
+    // menu (MUI's Modal calls onClose with "escapeKeyDown"); it goes no further, to the page's Escape,
+    // which clears the selection: the window's listener sees the native event unless it's stopped (as
+    // Paste… does). A click outside the menu and its submenu closes both.
     const onClose = (_: unknown, reason: "backdropClick" | "escapeKeyDown") => {
         if (reason === "escapeKeyDown" && view !== null) back();
         else close();
@@ -127,12 +182,15 @@ export function Filters() {
 
     const choice = view?.kind === "choice" ? choices.find((c) => c.id === view.id) : undefined;
     const range = view?.kind === "range" ? ranges.find((r) => r.id === view.id) : undefined;
-    let body: ReactNode;
+    const inPlace = view?.side === "place";
+    // The open filter: its options or its range, with ‹ back in the menu's place.
+    let open: ReactNode = null;
     if (choice !== undefined) {
-        body = (
+        open = (
             <ChoiceList
                 key={choice.id}
                 choice={choice}
+                inPlace={inPlace}
                 onBack={back}
                 onPick={(ids) => {
                     choice.set(ids);
@@ -142,21 +200,26 @@ export function Filters() {
             />
         );
     } else if (range !== undefined) {
-        body = (
-            <>
-                <Head name={range.name} onBack={back} />
+        open = (
+            <Fragment key={range.id}>
+                <Head name={range.name} onBack={inPlace ? back : undefined} />
                 <RangeBox
                     filter={range}
                     range={filters.ranges[range.id] ?? OPEN}
                     onChange={(r) => setRange(range.id, r)}
                 />
-            </>
+            </Fragment>
         );
+    }
+    let body: ReactNode;
+    if (open !== null && inPlace) {
+        body = open;
     } else {
         const autoFocus = (id: string, i: number) => (last === null ? i === 0 : last === id);
+        const isOpen = (id: string) => view !== null && view.id === id;
         body = (
             <>
-                <MenuList className="fm-rows" aria-label="Filters">
+                <MenuList ref={rowsRef} className="fm-rows" aria-label="Filters">
                     {choices.map((c, i) => {
                         const byId = new Map(c.options.map((o) => [o.id, o.name] as const));
                         const names = c.picked.map((p) => byId.get(p) ?? p);
@@ -167,8 +230,9 @@ export function Filters() {
                                 name={c.name}
                                 summary={pickSummary(names, c.none)}
                                 on={names.length > 0}
+                                open={isOpen(c.id)}
                                 autoFocus={autoFocus(c.id, i)}
-                                onClick={() => go({ kind: "choice", id: c.id })}
+                                onOpen={(row) => go("choice", c.id, row)}
                             />
                         );
                     })}
@@ -181,8 +245,9 @@ export function Filters() {
                                 name={r.name}
                                 summary={rangeSummary(value)}
                                 on={value.from !== null || value.to !== null}
+                                open={isOpen(r.id)}
                                 autoFocus={autoFocus(r.id, choices.length + i)}
-                                onClick={() => go({ kind: "range", id: r.id })}
+                                onOpen={(row) => go("range", r.id, row)}
                             />
                         );
                     })}
@@ -193,6 +258,42 @@ export function Filters() {
                         Clear filters
                     </Button>
                 </Box>
+                {/*
+                 * The submenu: inside the menu's paper (no portal), so the menu's focus trap holds it
+                 * and a click on it or on another row isn't a click outside; fixed, so the paper's
+                 * scrolling doesn't clip it. Aligned with its row's top, on the side sideFor chose.
+                 */}
+                {open === null || view === null ? null : (
+                    <Popper
+                        open
+                        anchorEl={view.row}
+                        placement={view.side === "left" ? "left-start" : "right-start"}
+                        disablePortal
+                        role="presentation"
+                        className="fm-pop"
+                        popperOptions={{ strategy: "fixed" }}
+                        modifiers={[
+                            { name: "flip", enabled: false },
+                            { name: "offset", options: { offset: [-6, 6] } },
+                            // Kept in the window, sliding up or down only: the menu's scrolling paper,
+                            // Popper's default boundary, would pull it back over the rows.
+                            {
+                                name: "preventOverflow",
+                                options: { boundary: document.documentElement, padding: 8, altAxis: false },
+                            },
+                        ]}
+                    >
+                        <Paper
+                            elevation={8}
+                            className="fm-sub"
+                            data-side={view.side}
+                            role="group"
+                            aria-label={choice?.name ?? range?.name}
+                        >
+                            {open}
+                        </Paper>
+                    </Popper>
+                )}
             </>
         );
     }
@@ -257,14 +358,33 @@ interface RowProps {
     readonly name: string;
     readonly summary: string;
     readonly on: boolean;
+    /** Its submenu is open. */
+    readonly open: boolean;
     readonly autoFocus: boolean;
-    readonly onClick: () => void;
+    readonly onOpen: (row: HTMLElement) => void;
 }
 
-/** A filter's row in the menu: its name, what it's set to, and › to open it. */
-function Row({ data, name, summary, on, autoFocus, onClick }: RowProps) {
+/**
+ * A filter's row in the menu: its name, what it's set to, and › to open it, by a click, Enter or →;
+ * highlighted while its submenu is open.
+ */
+function Row({ data, name, summary, on, open, autoFocus, onOpen }: RowProps) {
     return (
-        <MenuItem {...data} className={`fm-row${on ? " on" : ""}`} autoFocus={autoFocus} onClick={onClick}>
+        <MenuItem
+            {...data}
+            className={`fm-row${on ? " on" : ""}${open ? " open" : ""}`}
+            selected={open}
+            aria-haspopup="true"
+            aria-expanded={open}
+            autoFocus={autoFocus}
+            onClick={(e) => onOpen(e.currentTarget)}
+            onKeyDown={(e) => {
+                if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    onOpen(e.currentTarget);
+                }
+            }}
+        >
             <ListItemText
                 primary={name}
                 secondary={summary}
@@ -277,13 +397,15 @@ function Row({ data, name, summary, on, autoFocus, onClick }: RowProps) {
     );
 }
 
-/** An open filter's heading: ‹ back to the rows, and its name. */
-function Head({ name, onBack }: { readonly name: string; readonly onBack: () => void }) {
+/** An open filter's heading: its name, after ‹ back to the rows where it took the menu's place. */
+function Head({ name, onBack }: { readonly name: string; readonly onBack: (() => void) | undefined }) {
     return (
         <Box className="fm-head">
-            <IconButton size="small" aria-label="Back to the filters" onClick={onBack}>
-                ‹
-            </IconButton>
+            {onBack === undefined ? null : (
+                <IconButton size="small" aria-label="Back to the filters" onClick={onBack}>
+                    ‹
+                </IconButton>
+            )}
             <Typography component="h2" className="fm-title">
                 {name}
             </Typography>
@@ -304,6 +426,8 @@ export interface ChoiceOption {
 
 interface ChoiceListProps {
     readonly choice: Choice;
+    /** It took the menu's place, so its heading offers ‹ back. */
+    readonly inPlace: boolean;
     readonly onBack: () => void;
     readonly onPick: (ids: string[]) => void;
 }
@@ -312,9 +436,10 @@ interface ChoiceListProps {
  * One filter's options, in the menu: a search field that narrows them, then each option with its
  * check (a radio on Under), colour and count, under its group's heading if it has one. A click, or
  * Enter or Space on an option, toggles it and leaves the list open; Enter in the search toggles the
- * first match; ↓ from the search goes to the options, where the arrows move.
+ * first match; ↓ from the search goes to the options, where the arrows move; ← on an option, or in
+ * the search with the caret at its start, goes back to the rows.
  */
-export function ChoiceList({ choice, onBack, onPick }: ChoiceListProps) {
+export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps) {
     const { name, options, picked, single } = choice;
     const [query, setQuery] = useState("");
     const list = useRef<HTMLUListElement>(null);
@@ -332,6 +457,12 @@ export function ChoiceList({ choice, onBack, onPick }: ChoiceListProps) {
             e.preventDefault();
             const first = shown[0];
             if (first !== undefined) toggle(first.id);
+        } else if (e.key === "ArrowLeft") {
+            const input = e.target as HTMLInputElement;
+            if (input.selectionStart === 0 && input.selectionEnd === 0) {
+                e.preventDefault();
+                onBack();
+            }
         }
     };
     const Mark = single ? Radio : Checkbox;
@@ -373,7 +504,7 @@ export function ChoiceList({ choice, onBack, onPick }: ChoiceListProps) {
     }
     return (
         <>
-            <Head name={name} onBack={onBack} />
+            <Head name={name} onBack={inPlace ? onBack : undefined} />
             <Box className="fm-search">
                 <TextField
                     autoFocus
@@ -388,7 +519,18 @@ export function ChoiceList({ choice, onBack, onPick }: ChoiceListProps) {
             {shown.length === 0 ? (
                 <Typography className="fm-empty">No matches</Typography>
             ) : (
-                <MenuList ref={list} className="fm-opts" aria-label={name} autoFocusItem={false}>
+                <MenuList
+                    ref={list}
+                    className="fm-opts"
+                    aria-label={name}
+                    autoFocusItem={false}
+                    onKeyDown={(e) => {
+                        if (e.key === "ArrowLeft") {
+                            e.preventDefault();
+                            onBack();
+                        }
+                    }}
+                >
                     {items}
                 </MenuList>
             )}

@@ -217,6 +217,19 @@ code {
     color: var(--acc);
     font-weight: 700;
 }
+.fm-row.open .fm-go {
+    color: var(--acc);
+}
+/* A filter's submenu beside the menu (#30): as wide as the menu, over it where the window is tight. */
+.fm-pop {
+    z-index: 1;
+}
+.fm-sub {
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 16px);
+    overflow: auto;
+}
 .fm-go {
     color: var(--mut);
     font-size: 18px;
