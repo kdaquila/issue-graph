@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
-// The page: loads the input (the local server's, or a file picked, dropped or pasted), then shows
-// the header, the address row (#36), the toolbar, the graph and the panel; a refused input shows its problems instead.
+// The page: loads the input (the local server's, or one imported from a file or the clipboard, or a
+// file dropped), then shows the header (Changes at its top right, #62), the address row (#36), the bar, the graph and the panel; a refused input shows its problems instead.
 // Everything sits in the app's one MUI theme (theme.ts, #394), MUI's styles in `@layer mui` so
 // style.css's plain rules override them without a fight over specificity.
 import Button from "@mui/material/Button";
@@ -21,15 +21,17 @@ import { planInfo } from "../plan/plan.ts";
 import { AddressRow } from "./AddressBar.tsx";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
-import { ColorBy } from "./ColorBy.tsx";
 import { Main } from "./Dock.tsx";
-import { EditControls } from "./EditControls.tsx";
+import { ChangesButton } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
+import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
+import { MoreMenu, type Imports } from "./MoreMenu.tsx";
 import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
+import { ViewMenu } from "./ViewMenu.tsx";
 
 export interface AppProps {
     /** The layout engine: a Web Worker unless a test passes its own. */
@@ -233,6 +235,45 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
         userLoaded.current = true;
         setLoaded(readInput(text), origin);
     };
+
+    // Importing (#62: the ⋯ menu's, or the buttons under a missing or refused input): a file through
+    // the hidden file input, or the clipboard read at once; where the browser won't let the page read
+    // it, the paste dialog opens instead, saying why.
+    const fileRef = useRef<HTMLInputElement>(null);
+    // The paste dialog, while open: null, or why it opened and the text it starts with.
+    const [pasting, setPasting] = useState<{ note: string; text: string } | null>(null);
+    const askPaste = (note: string, text = "") => setPasting({ note, text });
+    const fromClipboard = async () => {
+        const clip = globalThis.navigator?.clipboard;
+        if (clip === undefined || typeof clip.readText !== "function") {
+            askPaste("This browser doesn't let the page read the clipboard: paste the input here.");
+            return;
+        }
+        let text: string;
+        try {
+            text = await clip.readText();
+        } catch {
+            askPaste("The browser didn't let the page read the clipboard: paste the input here.");
+            return;
+        }
+        if (text.trim() === "") {
+            askPaste("The clipboard holds no text: paste the input here.");
+            return;
+        }
+        // Text that isn't JSON at all (a sentence, a link) isn't loaded over the graph: it's shown in
+        // the paste dialog to look at, as Paste… did (found by /code-review).
+        try {
+            JSON.parse(text);
+        } catch {
+            askPaste("The clipboard doesn't hold JSON: is this the input?", text);
+            return;
+        }
+        loadText(text, { kind: "paste" });
+    };
+    const imports: Imports = {
+        fromFile: () => fileRef.current?.click(),
+        fromClipboard: () => void fromClipboard(),
+    };
     return (
         <div
             className={isPlan ? "page plan" : "page"}
@@ -254,7 +295,31 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
             }}
         >
-            <Header now={now} onText={loadText} fetcher={fetcher} source={source} onPick={pick} />
+            <Header now={now} fetcher={fetcher} source={source} onPick={pick} />
+            <input
+                ref={fileRef}
+                type="file"
+                accept=".json,application/json"
+                hidden
+                aria-label="Open an input file"
+                onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file !== undefined)
+                        void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
+                }}
+            />
+            {pasting === null ? null : (
+                <PasteDialog
+                    note={pasting.note}
+                    initial={pasting.text}
+                    onClose={() => setPasting(null)}
+                    onLoad={(t) => {
+                        setPasting(null);
+                        loadText(t, { kind: "paste" });
+                    }}
+                />
+            )}
             {liveProblem === null ? null : (
                 <p className="live-problem" role="alert">
                     ⚠ {liveProblem}
@@ -265,6 +330,7 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 engine={engine}
                 onRefresh={fromServer ? () => void reread() : null}
                 refreshing={refreshing}
+                imports={imports}
             />
         </div>
     );
@@ -272,17 +338,14 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
 
 interface HeaderProps {
     now: () => number;
-    onText: (text: string, origin: Origin) => void;
     fetcher: typeof fetch;
     source: PageSource;
     onPick: (source: PageSource) => void;
 }
 
-function Header({ now, onText, fetcher, source, onPick }: HeaderProps) {
+function Header({ now, fetcher, source, onPick }: HeaderProps) {
     const input = useGraph((s) => s.input);
     const origin = useGraph((s) => s.origin);
-    const fileRef = useRef<HTMLInputElement>(null);
-    const [pasting, setPasting] = useState(false);
     const plan = input === null ? null : planInfo(input);
     // A plan's age is shown live, so it ticks while nothing changes.
     const [, tick] = useState(0);
@@ -344,32 +407,12 @@ function Header({ now, onText, fetcher, source, onPick }: HeaderProps) {
                     ) : null}
                 </p>
             )}
-            <div className="load">
-                <Button onClick={() => fileRef.current?.click()}>Open file…</Button>
-                <input
-                    ref={fileRef}
-                    type="file"
-                    accept=".json,application/json"
-                    hidden
-                    aria-label="Open an input file"
-                    onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (file !== undefined)
-                            void file.text().then((t) => onText(t, { kind: "file", name: file.name }));
-                    }}
-                />
-                <Button onClick={() => setPasting(true)}>Paste…</Button>
-            </div>
-            {pasting ? (
-                <PasteDialog
-                    onClose={() => setPasting(false)}
-                    onLoad={(t) => {
-                        setPasting(false);
-                        onText(t, { kind: "paste" });
-                    }}
-                />
-            ) : null}
+            {/* Changes at the top right (#62), while an input is on screen. */}
+            {input === null ? null : (
+                <div className="top-end">
+                    <ChangesButton />
+                </div>
+            )}
         </header>
     );
 }
@@ -412,8 +455,18 @@ function PlanPicker({
     );
 }
 
-function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: string) => void }) {
-    const [text, setText] = useState("");
+function PasteDialog({
+    note,
+    initial,
+    onClose,
+    onLoad,
+}: {
+    note: string;
+    initial: string;
+    onClose: () => void;
+    onLoad: (text: string) => void;
+}) {
+    const [text, setText] = useState(initial);
     return (
         <Dialog
             open
@@ -431,6 +484,11 @@ function PasteDialog({ onClose, onLoad }: { onClose: () => void; onLoad: (text: 
         >
             <DialogTitle id="paste-title">Paste an input</DialogTitle>
             <DialogContent>
+                {note === "" ? null : (
+                    <Typography variant="body2" className="paste-note" role="note">
+                        {note}
+                    </Typography>
+                )}
                 <TextField
                     multiline
                     fullWidth
@@ -457,34 +515,59 @@ interface BodyProps {
     engine: LayoutEngine;
     onRefresh: (() => void) | null;
     refreshing: boolean;
+    imports: Imports;
 }
 
-function Body({ loaded, engine, onRefresh, refreshing }: BodyProps) {
+function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
     switch (loaded.state) {
         case "loading":
-            return <Message>Loading…</Message>;
+            return (
+                <Message>
+                    Loading…
+                    <ImportButtons imports={imports} />
+                </Message>
+            );
         case "missing":
             return (
                 <Message>
                     There's no <code>.data/input.json</code> on the server yet. A producer writes it there (an{" "}
-                    <code>issue-graph/input@2</code> document); then reload. Or open, drop or paste a file.
+                    <code>issue-graph/input@2</code> document); then reload. Or import one, or drop a file on the page.
+                    <ImportButtons imports={imports} />
                 </Message>
             );
         case "refused":
-            return <Problems problems={loaded.problems} />;
+            return (
+                <Problems problems={loaded.problems}>
+                    <ImportButtons imports={imports} />
+                </Problems>
+            );
         case "ready":
             return (
                 <>
                     <AddressRow onRefresh={onRefresh} refreshing={refreshing} />
                     <Toolbar>
-                        <EditControls />
+                        <ViewMenu />
                         <Filters />
-                        <ColorBy />
+                        <MoreMenu imports={imports} />
                     </Toolbar>
                     <Main engine={engine} />
                 </>
             );
     }
+}
+
+/** With no graph on screen there's no bar, so no ⋯ menu: its two imports, as buttons (#62). */
+function ImportButtons({ imports }: { imports: Imports }) {
+    return (
+        <span className="imports">
+            <Button startIcon={<Glyph d={FILE_IN} />} onClick={imports.fromFile}>
+                Import from file
+            </Button>
+            <Button startIcon={<Glyph d={CLIP_IN} />} onClick={imports.fromClipboard}>
+                Import from clipboard
+            </Button>
+        </span>
+    );
 }
 
 function Message({ children }: { children: ReactNode }) {
@@ -496,7 +579,7 @@ function Message({ children }: { children: ReactNode }) {
 }
 
 /** A refused input: each problem with its JSON path, and a button to copy them all. */
-export function Problems({ problems }: { problems: readonly Problem[] }) {
+export function Problems({ problems, children }: { problems: readonly Problem[]; children?: ReactNode }) {
     const text = problems.map(formatProblem).join("\n");
     const [copied, setCopied] = useState(false);
     return (
@@ -523,6 +606,7 @@ export function Problems({ problems }: { problems: readonly Problem[] }) {
                     Copy the problems
                 </Button>
                 {copied ? <span role="status"> Copied.</span> : null}
+                {children}
             </section>
         </main>
     );

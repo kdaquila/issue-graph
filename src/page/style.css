@@ -112,9 +112,11 @@ code {
     --bw: 3px;
     border-color: var(--prog-bg);
 }
-.load {
+/* Changes at the header's top right (#62). */
+.top-end {
     margin-left: auto;
     display: flex;
+    align-self: center;
     gap: 8px;
 }
 .toolbar {
@@ -126,8 +128,57 @@ code {
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
-.toolbar-slot {
-    display: contents;
+/* The ⋯ menu at the bar's right end (#62), what a copy did beside it, and its items. */
+.more {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.more-said {
+    color: var(--mut);
+    font-size: 14px;
+}
+.glyph-dots {
+    stroke-width: 2.6;
+}
+.more-menu .more-off {
+    opacity: 0.45;
+    cursor: default;
+}
+.more-menu .more-off:hover {
+    background: none;
+}
+/* The bar's menus' items: an icon and its phrase (#62). */
+.vm-rows .MuiListItemIcon-root,
+.more-menu .MuiListItemIcon-root {
+    min-width: 30px;
+}
+/* Color by's icon on its name's line, not centred on the name and its setting (measured, #62). */
+.vm-colorby .MuiListItemIcon-root {
+    align-self: flex-start;
+    padding-top: 2.875px;
+}
+.vm-colorby .fm-set {
+    font-size: 13px;
+}
+.vm-colorby.on .fm-set {
+    color: var(--acc);
+    font-weight: 700;
+}
+.vm-colorby.open .fm-go {
+    color: var(--acc);
+}
+/* With no graph, its imports under the message (#62). */
+.imports {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+.paste-note {
+    margin-bottom: 10px;
+    color: var(--mut);
 }
 .search {
     width: 260px;
@@ -178,7 +229,7 @@ code {
     width: 32px;
     height: 32px;
 }
-.addr-glyph {
+.glyph {
     display: block;
     fill: none;
     stroke: currentColor;
@@ -245,7 +296,7 @@ code {
 .addr-chev-glyph.open {
     transform: rotate(90deg);
 }
-.addr-chev-glyph .addr-glyph {
+.addr-chev-glyph .glyph {
     width: 14px;
     height: 14px;
 }
@@ -423,11 +474,7 @@ code {
     height: 10px;
     border-radius: 999px;
 }
-/* Color by (#39): its button beside Filters, and its menu's legend, a swatch per option. */
-.colorby {
-    display: flex;
-    align-items: center;
-}
+/* Color by (#39), the View menu's submenu (#62): its legend, a swatch per option. */
 .cbm-head {
     display: block;
     background: none;
@@ -972,7 +1019,7 @@ code {
     text-align: center;
     color: var(--mut);
 }
-.dock-empty .addr-glyph {
+.dock-empty .glyph {
     stroke-width: 0.8;
 }
 .panel-hd {
@@ -1097,11 +1144,6 @@ dl.fields dd {
 .link-count.added {
     border-color: var(--prog-bg);
     color: var(--prog-bg);
-}
-.edit-controls {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 6px;
 }
 .title-line {
     display: flex;

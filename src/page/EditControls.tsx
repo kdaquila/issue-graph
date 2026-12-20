@@ -1,8 +1,8 @@
-// The edit controls in the toolbar's slot (#361): Undo, Redo and Changes (n), which opens the
-// Changes dialog (#52, Changes.tsx), and the keyboard's
-// undo and redo (Ctrl or ⌘ with Z, Shift+Z or Y) outside text fields. MUI's (#394). No New item…:
-// the app makes no new items (#9).
-import Box from "@mui/material/Box";
+// Changes (n), at the header's top right since #62 (it was in the bar's edit controls, #361): a solid
+// button opening the Changes dialog (#52, Changes.tsx), rendered beside it; and the keyboard's undo
+// and redo (Ctrl or ⌘ with Z, Shift+Z or Y) outside text fields. The bar's Undo and Redo buttons are
+// gone (#62, taking in #60); the dialog keeps its own. MUI's (#394). No New item…: the app makes no
+// new items (#9).
 import Button from "@mui/material/Button";
 import { useEffect } from "react";
 import { ChangesDialog } from "./Changes.tsx";
@@ -16,15 +16,10 @@ export function typing(target: EventTarget | null): boolean {
     );
 }
 
-export function EditControls() {
+/** Ctrl or ⌘ with Z undoes, with Shift+Z or Y redoes, outside a text field. */
+function useUndoKeys() {
     const undo = useGraph((s) => s.undo);
     const redo = useGraph((s) => s.redo);
-    const canUndo = useGraph((s) => s.past.length > 0);
-    const canRedo = useGraph((s) => s.future.length > 0);
-    const count = useGraph((s) => s.edits.length);
-    const errors = useGraph((s) => s.verdict.errors.length);
-    const setChangesOpen = useGraph((s) => s.setChangesOpen);
-
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if (!(e.ctrlKey || e.metaKey) || e.altKey || typing(e.target)) return;
@@ -40,18 +35,23 @@ export function EditControls() {
         addEventListener("keydown", onKey);
         return () => removeEventListener("keydown", onKey);
     }, [undo, redo]);
+}
 
+/**
+ * The header's Changes (n): solid, in the accent, or the error colour with ⚠ when errors block
+ * export; it opens the dialog with nothing pending too, which says so.
+ */
+export function ChangesButton() {
+    const count = useGraph((s) => s.edits.length);
+    const errors = useGraph((s) => s.verdict.errors.length);
+    const setChangesOpen = useGraph((s) => s.setChangesOpen);
+    useUndoKeys();
     return (
-        <Box component="span" className="edit-controls" role="group" aria-label="Edits">
-            <Button onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-                Undo
-            </Button>
-            <Button onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">
-                Redo
-            </Button>
+        <>
             <Button
                 className="changes-btn"
-                color={errors > 0 ? "error" : count > 0 ? "secondary" : "inherit"}
+                variant="contained"
+                color={errors > 0 ? "error" : "primary"}
                 onClick={() => setChangesOpen(true)}
                 aria-haspopup="dialog"
                 title={errors > 0 ? `${errors} error${errors === 1 ? "" : "s"} block export` : undefined}
@@ -59,6 +59,6 @@ export function EditControls() {
                 Changes ({count}){errors > 0 ? " ⚠" : ""}
             </Button>
             <ChangesDialog />
-        </Box>
+        </>
     );
 }
