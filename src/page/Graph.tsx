@@ -21,7 +21,17 @@ import {
     type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { memo, useCallback, type MouseEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+    memo,
+    useCallback,
+    type CSSProperties,
+    type MouseEvent,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
@@ -37,7 +47,7 @@ import {
     type Point,
 } from "./layout.ts";
 import { typing } from "./EditControls.tsx";
-import { useGraph, type SelectedArrow } from "./store.ts";
+import { coloringOf, useGraph, type SelectedArrow } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
 import { buildView, matchCounts, type View, type ViewEdge } from "./view.ts";
@@ -418,6 +428,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
     const pending = useGraph((s) => s.marks);
+    const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -426,7 +437,8 @@ function Card({ id, data }: NodeProps<CardNode>) {
         <div
             className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
-            }`}
+            }${color === null ? "" : " cb"}`}
+            style={colorStyle(color)}
             data-item={id}
         >
             <Handle
@@ -487,12 +499,18 @@ function Card({ id, data }: NodeProps<CardNode>) {
     );
 }
 
+/** Color by's colour on a card or box (#39), as the `--cb` its CSS reads; none with Color by off. */
+function colorStyle(color: string | null): CSSProperties | undefined {
+    return color === null ? undefined : ({ "--cb": color } as CSSProperties);
+}
+
 /** An open box: its header (▾ to close it, key, status, title, leaves' bar); React Flow draws what's in it. */
 function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
+    const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -500,7 +518,8 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
         <div
             className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
-            }`}
+            }${color === null ? "" : " cb"}`}
+            style={colorStyle(color)}
             data-item={id}
         >
             <Handle type="target" position={Position.Left} isConnectable={false} />
@@ -617,7 +636,7 @@ function middle(points: readonly Point[]): Point {
 
 /** The arrowheads, one per edge mark, coloured by CSS. */
 function Markers() {
-    const ids: (EdgeMark | "sel")[] = ["plain", "up", "down", "faded", "sel"];
+    const ids: (EdgeMark | "sel")[] = ["plain", "up", "sel"];
     return (
         <svg className="markers" aria-hidden="true" width="0" height="0">
             <defs>

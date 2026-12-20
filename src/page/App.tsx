@@ -20,6 +20,7 @@ import { formatProblem, type Problem } from "../core/problems.ts";
 import { planInfo } from "../plan/plan.ts";
 import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
+import { ColorBy } from "./ColorBy.tsx";
 import { EditControls } from "./EditControls.tsx";
 import { Filters } from "./Filters.tsx";
 import { Graph } from "./Graph.tsx";
@@ -417,6 +418,7 @@ function Body({ loaded, engine }: { loaded: GraphState["loaded"]; engine: Layout
                     <Toolbar>
                         <EditControls />
                         <Filters />
+                        <ColorBy />
                     </Toolbar>
                     <main className="main">
                         <Graph engine={engine} />

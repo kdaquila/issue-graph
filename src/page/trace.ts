@@ -50,9 +50,15 @@ export function trace(analysis: Analysis, id: string): Trace {
     return { seeds, up: walk(graph.pred), down: walk(graph.succ), lineage: new Set(ancestors(model, id)) };
 }
 
-/** A visible node's mark: selected, upstream, downstream, lit by a highlight, or faded. */
-export type NodeMark = "selected" | "up" | "down" | "lit" | "faded" | "plain";
-export type EdgeMark = "up" | "down" | "faded" | "plain";
+/**
+ * A visible node's mark (#39): `selected` (the clicked item, or the node standing for it), `up` (in
+ * the selection's set: what it waits on, and a selected parent's open descendants), `lit` (on a
+ * highlight), or `plain`. The first three draw the selected state, the last the unselected one:
+ * nothing is faded, and what waits on the selection is plain like the rest.
+ */
+export type NodeMark = "selected" | "up" | "lit" | "plain";
+/** An edge's mark: on the selection's upstream (or a highlight's chain), or plain. */
+export type EdgeMark = "up" | "plain";
 
 export interface Marks {
     readonly nodes: ReadonlyMap<string, NodeMark>;
@@ -71,7 +77,8 @@ export function highlighted(analysis: Analysis, highlight: Highlight): Set<strin
 
 /**
  * The marks for a view: a selection's trace wins over a highlight; with neither, everything is plain.
- * A node takes the mark of anything it stands for (a closed box's hidden descendants included).
+ * A node takes the mark of anything it stands for (a closed box's hidden descendants included); an
+ * open box that's an ancestor of the selection stays plain, its contents marked for themselves.
  */
 export function marks(analysis: Analysis, view: View, selected: string | null, highlight: Highlight): Marks {
     const nodes = new Map<string, NodeMark>();
@@ -86,19 +93,14 @@ export function marks(analysis: Analysis, view: View, selected: string | null, h
                 ? "selected"
                 : n.kind === "box" && t.lineage.has(n.id)
                   ? "plain"
-                  : items.some((i) => t.up.has(i))
+                  : items.some((i) => t.up.has(i) || t.seeds.has(i))
                     ? "up"
-                    : items.some((i) => t.down.has(i) || (t.seeds.has(i) && i !== selected))
-                      ? "down"
-                      : n.kind === "box"
-                        ? "plain"
-                        : "faded";
+                    : "plain";
             nodes.set(n.id, mark);
         }
         for (const e of view.edges) {
             const up = e.links.some((l) => t.up.has(l.blocker) && (t.up.has(l.item) || selfAndLineage(l.item)));
-            const down = e.links.some((l) => t.down.has(l.item) && (t.down.has(l.blocker) || t.seeds.has(l.blocker)));
-            edges.set(e.id, up ? "up" : down ? "down" : "faded");
+            edges.set(e.id, up ? "up" : "plain");
         }
         return { nodes, edges };
     }
@@ -106,10 +108,10 @@ export function marks(analysis: Analysis, view: View, selected: string | null, h
     const lit = highlighted(analysis, highlight);
     for (const n of view.nodes) {
         const items = cover.get(n.id) ?? [n.id];
-        nodes.set(n.id, items.some((i) => lit.has(i)) ? "lit" : n.kind === "box" ? "plain" : "faded");
+        nodes.set(n.id, items.some((i) => lit.has(i)) ? "lit" : "plain");
     }
     for (const e of view.edges) {
-        edges.set(e.id, e.links.some((l) => lit.has(l.blocker) && lit.has(l.item)) ? "plain" : "faded");
+        edges.set(e.id, e.links.some((l) => lit.has(l.blocker) && lit.has(l.item)) ? "up" : "plain");
     }
     return { nodes, edges };
 }

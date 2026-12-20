@@ -105,8 +105,9 @@ code {
     font-size: 14px;
     white-space: pre-wrap;
 }
-/* The step being worked on now stands out: a plan's active cards are ringed in its blue. */
-.plan .card.c-active {
+/* The step being worked on now stands out: a plan's active cards are ringed in its blue, unless
+   they're in the selection's selected state (#39), which draws its own border and ring. */
+.plan .card.c-active:not(.m-selected, .m-up, .m-lit) {
     border: 2px solid var(--prog-fg);
     box-shadow: 0 0 0 4px var(--prog-bg);
 }
@@ -292,6 +293,47 @@ code {
     width: 10px;
     height: 10px;
     border-radius: 999px;
+}
+/* Color by (#39): its button beside Filters, and its menu's legend, a swatch per option. */
+.colorby {
+    display: flex;
+    align-items: center;
+}
+.cbm-head {
+    display: block;
+    background: none;
+    padding-top: 10px;
+}
+.cbm-legend {
+    list-style: none;
+    margin: 0;
+    padding: 2px 0 8px;
+    max-height: min(320px, 45vh);
+    overflow: auto;
+}
+.cbm-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 16px;
+    font-size: 14px;
+}
+.cbm-legend .nm {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cbm-legend small {
+    color: var(--mut);
+    font-size: 12px;
+}
+.cb-swatch {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
 }
 /* A date or number field's range (#375), in the menu: a from and a to, either open, and Clear. */
 .rng {
@@ -557,46 +599,74 @@ code {
     flex: none;
 }
 
-/* Marks: the trace (accent upstream, ink downstream), highlights, faded. */
+/* The selection's two states (#39). Unselected is the card as it is; selected (the clicked item,
+   what it waits on, a highlight's items: `m-selected`, `m-up`, `m-lit`) a stronger fill and a
+   thicker border in the card's own colour: the accent with Color by off, the colour of its option
+   (`--cb`, set on the card, class `cb`) with it on, whose unselected state is a light tint and the
+   colour as border. The clicked card is also ringed in the ink. Nothing is faded. The tints and
+   the border's mix with the ink keep the ink's text readable on any tracker colour, light or dark
+   (checked in page.md's sources). */
+:root {
+    --tint-u: 14%;
+    --tint-s: 45%;
+    --edge-mix: 55%;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --tint-u: 16%;
+        --tint-s: 32%;
+        --edge-mix: 60%;
+    }
+}
+.card,
+.box {
+    --k: var(--acc);
+    --kb: var(--acc);
+}
+.card.cb,
+.box.cb {
+    --k: var(--cb);
+    --kb: color-mix(in srgb, var(--cb) var(--edge-mix), var(--ink));
+}
+.card.cb {
+    background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
+    border-color: var(--kb);
+}
+.card:is(.m-selected, .m-up, .m-lit) {
+    background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
+    border-color: var(--kb);
+    box-shadow: 0 0 0 2px var(--kb);
+}
 .card.m-selected {
-    outline: 4px solid var(--acc);
-    outline-offset: 3px;
-}
-.card.m-up {
-    outline: 3px solid var(--acc);
-    outline-offset: 1px;
-}
-.card.m-down {
     outline: 3px solid var(--ink);
-    outline-offset: 1px;
+    outline-offset: 4px;
 }
-.card.m-lit {
-    outline: 3px solid var(--acc);
-    outline-offset: 1px;
+.box.cb {
+    border-color: var(--kb);
 }
-.card.m-faded {
-    opacity: 0.28;
+.box.cb > .box-hd {
+    background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
+    border-radius: 10px 10px 0 0;
+}
+.box:is(.m-selected, .m-up, .m-lit) {
+    border: 3px solid var(--kb);
+}
+.box:is(.m-selected, .m-up, .m-lit) > .box-hd {
+    background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
+    border-radius: 9px 9px 0 0;
+}
+.box.m-selected {
+    outline: 3px solid var(--ink);
+    outline-offset: 4px;
 }
 /* Kept only for the filtered items inside it: drawn quieter than what the filters keep. */
-.card.ctx:not(.m-selected, .m-up, .m-down, .m-lit, .m-faded),
+.card.ctx:not(.m-selected, .m-up, .m-lit),
 .box.ctx > .box-hd {
     opacity: 0.6;
 }
 .card .count.match {
     color: var(--ink);
     font-weight: 700;
-}
-.box.m-selected {
-    border: 3px solid var(--acc);
-}
-.box.m-up {
-    border: 2.5px solid var(--acc);
-}
-.box.m-down {
-    border: 2.5px solid var(--ink);
-}
-.box.m-lit {
-    border: 2.5px solid var(--acc);
 }
 
 /* Links: solid within a parent, dashed across parents, faint when met. */
@@ -623,13 +693,6 @@ code {
     stroke: var(--acc);
     stroke-width: 2.5;
 }
-.link.m-down .link-line {
-    stroke: var(--ink);
-    stroke-width: 2.5;
-}
-.link.m-faded .link-line {
-    opacity: 0.18;
-}
 .link:hover .link-line {
     stroke: var(--acc);
     stroke-width: 3;
@@ -642,12 +705,6 @@ code {
 }
 .arrow.m-up path {
     fill: var(--acc);
-}
-.arrow.m-down path {
-    fill: var(--ink);
-}
-.arrow.m-faded path {
-    fill: color-mix(in srgb, var(--mut) 30%, transparent);
 }
 .link-count {
     position: absolute;
@@ -663,9 +720,6 @@ code {
 .link-count.m-up {
     border-color: var(--acc);
     color: var(--acc);
-}
-.link-count.m-faded {
-    opacity: 0.3;
 }
 .react-flow__minimap .mini {
     fill: var(--sb);
