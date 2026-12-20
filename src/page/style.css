@@ -886,17 +886,14 @@ code {
     stroke: var(--acc);
     stroke-width: 2.5;
 }
-.link:hover .link-line {
-    stroke: var(--acc);
-    stroke-width: 3;
-}
 .markers {
     position: absolute;
 }
 .arrow path {
     fill: var(--mut);
 }
-.arrow.m-up path {
+.arrow.m-up path,
+.arrow.m-hover path {
     fill: var(--acc);
 }
 .link-count {
@@ -923,7 +920,7 @@ code {
     stroke-width: 4;
 }
 
-/* The panel: floating at the right from 900px, docked below the graph under it. */
+/* The floating panel: at the graph's top right from 900px, below the graph under it. */
 .panel {
     position: absolute;
     right: 16px;
@@ -934,6 +931,49 @@ code {
     display: flex;
     flex-direction: column;
     border: 1px solid var(--rule);
+}
+/* The dock (#55): the graph beside a side panel, the two split by a splitter that drags and takes the
+   arrow keys. The panes' inner divs are react-resizable-panels'; the docked panel isn't `.panel`, so
+   it stays out of the floating panel's rules and of the graph's centring beside it (Graph.tsx). */
+.dock-graph,
+.dock-details {
+    display: flex;
+}
+.dock-sep {
+    width: 6px; /* its own inline flex is `0 0 auto`, so the width sets it */
+    background: var(--rule);
+    outline: none;
+    transition: background-color 0.15s;
+}
+.dock-sep[data-separator="hover"],
+.dock-sep[data-separator="active"],
+.dock-sep[data-separator="focus"] {
+    background: var(--acc);
+}
+.dock-panel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+}
+.dock-strip {
+    align-items: center;
+    padding-top: 6px;
+}
+.dock-empty {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+    color: var(--mut);
+}
+.dock-empty .addr-glyph {
+    stroke-width: 0.8;
 }
 .panel-hd {
     display: flex;
@@ -1048,6 +1088,12 @@ dl.fields dd {
     stroke-dasharray: 2 5;
     opacity: 0.3;
 }
+/* A hovered arrow (the edge's `hover` state, #63): its line and its head (the hover marker) in the
+   accent together, whatever kind of link it is. */
+.link.hover .link-line {
+    stroke: var(--acc);
+    stroke-width: 3;
+}
 .link-count.added {
     border-color: var(--prog-bg);
     color: var(--prog-bg);
@@ -1153,10 +1199,6 @@ ol.ops li > .MuiButton-root {
     .main {
         flex-direction: column;
     }
-    .graph {
-        height: 70vh;
-        flex: none;
-    }
     .react-flow__minimap {
         display: none;
     }
@@ -1179,10 +1221,10 @@ ol.ops li > .MuiButton-root {
 }
 
 /* The selected arrow (#31), after the links' other rules so it wins over them: thicker, in the
-   accent, on top, its ends marked and its cards outlined; the rest of the graph stays as it is. Its
+   accent, on top, its ends marked and its cards bordered in the accent (#64); the rest of the graph stays as it is. Its
    grips, where it's one link between two cards, are React Flow's reconnect anchors, shown. */
 .link.sel .link-line,
-.link.sel:hover .link-line,
+.link.sel.hover .link-line,
 .link.sel.added .link-line,
 .link.sel.removed .link-line {
     stroke: var(--acc);
@@ -1217,6 +1259,39 @@ ol.ops li > .MuiButton-root {
 }
 .react-flow__edge.sel.updating .link-line {
     opacity: 0.3;
+}
+/* A dangling arrow (#63): dashed in the accent, unfinished; its loose end a ghost dot where it was let
+   go. The ghost takes no pointer (its node's inline style): the arrow's reconnect anchor at that end
+   does, moved onto the dot (React Flow pushes it out by its radius along the handle's side). */
+.link.sel.dangling .link-line {
+    stroke-width: 2.5;
+    stroke-dasharray: 6 4;
+}
+.react-flow__edge.dangling .react-flow__edgeupdater-target {
+    transform: translateX(11px);
+}
+.react-flow__edge.dangling .react-flow__edgeupdater-source {
+    transform: translateX(-11px);
+}
+.ghost {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--acc);
+    border: 2px solid var(--panel);
+}
+.ghost .react-flow__handle {
+    top: 50%;
+    left: 50%;
+    right: auto;
+    width: 1px;
+    height: 1px;
+    min-width: 0;
+    min-height: 0;
+    border: 0;
+    opacity: 0;
+    transform: translate(-50%, -50%);
 }
 /* A selected arrow's ends: a 3px border in the accent, as a node's one border (#64). */
 .card.arrow-end,

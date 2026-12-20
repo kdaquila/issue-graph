@@ -31,7 +31,13 @@ beforeAll(() => {
             this.callback = callback;
         }
         observe(target: Element) {
-            const entry = { target, contentRect: { width: 1200, height: 800 } } as unknown as ResizeObserverEntry;
+            const size = [{ inlineSize: 1200, blockSize: 800 }];
+            const entry = {
+                target,
+                contentRect: { width: 1200, height: 800 },
+                borderBoxSize: size,
+                contentBoxSize: size,
+            } as unknown as ResizeObserverEntry;
             this.callback([entry], this as unknown as ResizeObserver);
         }
         unobserve() {}
@@ -1027,14 +1033,11 @@ describe("a drop anywhere on a card (#50)", () => {
         );
     });
 
-    it("does nothing for a release over empty canvas, or an end let go on its own card", async () => {
+    it("does nothing for an end let go on its own card", async () => {
         const store = await open();
-        await both(store, "PLAT-14", "PLAT-13", "PLAT-8", "PLAT-9");
-        const pane = document.querySelector(".react-flow__pane")!;
-        drag(handle("PLAT-14", "source"), () => pane);
+        await both(store, "PLAT-8", "PLAT-9");
         fireEvent.click(arrow("PLAT-8->PLAT-9"));
         await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
-        drag(gripAt("target"), () => pane);
         drag(gripAt("target"), () => overCard("PLAT-9"));
         await new Promise((r) => setTimeout(r, 50));
         expect(store.getState().ops).toEqual([]);
@@ -1073,7 +1076,12 @@ describe("arrowheads keep one size (#59)", () => {
     it("sizes every marker in user space, the same size, not by the line's stroke", async () => {
         const store = await open();
         const markers = [...document.querySelectorAll("marker")];
-        expect(markers.map((m) => m.id).toSorted()).toEqual(["ig-arrow-plain", "ig-arrow-sel", "ig-arrow-up"]);
+        expect(markers.map((m) => m.id).toSorted()).toEqual([
+            "ig-arrow-hover",
+            "ig-arrow-plain",
+            "ig-arrow-sel",
+            "ig-arrow-up",
+        ]);
         for (const m of markers) {
             expect(m.getAttribute("markerUnits")).toBe("userSpaceOnUse");
             expect(Number(m.getAttribute("markerWidth"))).toBe(ARROWHEAD);
@@ -1105,5 +1113,188 @@ describe("arrowheads keep one size (#59)", () => {
             { x: 0, y: 0 },
         ]);
         expect(trimEnd([{ x: 1, y: 1 }], 5)).toEqual([{ x: 1, y: 1 }]);
+    });
+});
+
+const pane = () => document.querySelector(".react-flow__pane")!;
+const dangling = () => document.querySelector('[data-edge="ig:dangling"]');
+/** The dangling arrow's loose end: its reconnect anchor at the ghost. */
+function looseEnd(end: "source" | "target" = "target") {
+    const el = document.querySelector(`.react-flow__edge.dangling .react-flow__edgeupdater-${end}`);
+    if (el === null) throw new Error(`no loose ${end} end`);
+    return el;
+}
+
+describe("a hovered arrow's head, and dangling arrows (#63)", () => {
+    const style = document.createElement("style");
+    beforeAll(() => {
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+    });
+    afterAll(() => style.remove());
+
+    it("colours a hovered arrow's head with its line, and puts it back on leaving", async () => {
+        await open();
+        const g = document.querySelector('[data-edge="PLAT-1->PLAT-12"]')!;
+        const line = g.querySelector(".link-line")!;
+        const before = line.getAttribute("marker-end");
+        expect(before).not.toBe("url(#ig-arrow-hover)");
+        fireEvent.mouseEnter(g);
+        await waitFor(() => expect(line.getAttribute("marker-end")).toBe("url(#ig-arrow-hover)"));
+        expect(g.classList.contains("hover")).toBe(true);
+        expect(document.querySelector("#ig-arrow-hover")?.classList.contains("m-hover")).toBe(true);
+        fireEvent.mouseLeave(g);
+        await waitFor(() => expect(line.getAttribute("marker-end")).toBe(before));
+        expect(g.classList.contains("hover")).toBe(false);
+    });
+
+    it("keeps the selected arrow's head when it's hovered", async () => {
+        await open();
+        fireEvent.click(arrow("PLAT-1->PLAT-12"));
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12"].sel')).not.toBeNull());
+        const g = document.querySelector('[data-edge="PLAT-1->PLAT-12"]')!;
+        fireEvent.mouseEnter(g);
+        expect(g.querySelector(".link-line")?.getAttribute("marker-end")).toBe("url(#ig-arrow-sel)");
+    });
+
+    it("leaves a new link let go on empty canvas dangling, with no edit until it's finished on a card", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        expect(document.querySelector(".react-flow__node-ghost")).not.toBeNull();
+        expect(card("PLAT-14").classList.contains("arrow-end")).toBe(true);
+        expect(store.getState().ops).toEqual([]);
+
+        drag(looseEnd(), () => overCard("PLAT-13"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(store.getState().ops[0]).toMatchObject({ op: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
+        await waitFor(() => expect(dangling()).toBeNull());
+        expect(document.querySelector(".react-flow__node-ghost")).toBeNull();
+        expect(store.getState().past).toHaveLength(1);
+    });
+
+    it("leaves a moved end let go on empty canvas dangling, its link's removal pending, and finishes the move as one undo step", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9", "PLAT-7");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        expect(store.getState().ops).toEqual([
+            expect.objectContaining({ op: "removeBlocker", item: "PLAT-9", blocker: "PLAT-8" }),
+        ]);
+        expect(store.getState().arrow).toBeNull();
+        expect(store.getState().past).toHaveLength(1);
+
+        // Picked up and let go on the canvas again, it stays dangling; on a card, the move is made.
+        drag(looseEnd(), pane);
+        await new Promise((r) => setTimeout(r, 20));
+        expect(dangling()).not.toBeNull();
+        drag(looseEnd(), () => overCard("PLAT-7"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops.map((o) => [o.op, "blocker" in o ? o.blocker : null, o.item])).toEqual([
+            ["removeBlocker", "PLAT-8", "PLAT-9"],
+            ["addBlocker", "PLAT-8", "PLAT-7"],
+        ]);
+        expect(store.getState().past).toHaveLength(1);
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-8->PLAT-7"].sel')).not.toBeNull());
+        expect(dangling()).toBeNull();
+        act(() => store.getState().undo());
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("moves a start the same way, the end that stayed keeping its item", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9", "PLAT-5");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        drag(looseEnd("source"), () => overCard("PLAT-5"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops[1]).toMatchObject({ op: "addBlocker", item: "PLAT-9", blocker: "PLAT-5" });
+    });
+
+    it("keeps a refused finish dangling, saying why", async () => {
+        const store = await open();
+        await both(store, "PLAT-1", "PLAT-12");
+        drag(handle("PLAT-1", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        drag(looseEnd(), () => overCard("PLAT-12"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-1 already blocks PLAT-12/));
+        expect(dangling()).not.toBeNull();
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("discards it on Escape, leaving a moved end's removal pending", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        pressKey("Escape");
+        await waitFor(() => expect(dangling()).toBeNull());
+        expect(store.getState().ops).toHaveLength(1);
+    });
+
+    it("discards it on Delete, a click on the canvas, a new selection, and an undo of its removal", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13", "PLAT-8", "PLAT-9");
+        const leave = async () => {
+            drag(handle("PLAT-14", "source"), pane);
+            await waitFor(() => expect(dangling()).not.toBeNull());
+        };
+        await leave();
+        pressKey("Delete");
+        await waitFor(() => expect(dangling()).toBeNull());
+        await leave();
+        fireEvent.click(pane());
+        await waitFor(() => expect(dangling()).toBeNull());
+        await leave();
+        act(() => store.getState().select("PLAT-13"));
+        await waitFor(() => expect(dangling()).toBeNull());
+
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        act(() => store.getState().undo());
+        await waitFor(() => expect(dangling()).toBeNull());
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("drops the step altogether when a moved end is finished back on its own card", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        drag(looseEnd(), () => overCard("PLAT-9"));
+        await waitFor(() => expect(dangling()).toBeNull());
+        expect(store.getState().ops).toEqual([]);
+        expect(store.getState().past).toEqual([]);
+    });
+
+    it("keeps one at a time: a new link let go discards the first", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        drag(handle("PLAT-13", "source"), pane);
+        await waitFor(() => expect(card("PLAT-13").classList.contains("arrow-end")).toBe(true));
+        expect(document.querySelectorAll('[data-edge="ig:dangling"]')).toHaveLength(1);
+        expect(card("PLAT-14").classList.contains("arrow-end")).toBe(false);
+    });
+
+    it("discards it when click-to-connect starts another link", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        fireEvent.click(handle("PLAT-13", "source"));
+        await waitFor(() => expect(dangling()).toBeNull());
     });
 });

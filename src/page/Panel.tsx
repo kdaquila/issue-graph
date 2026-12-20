@@ -1,7 +1,9 @@
-// The panel: the selected item's or arrow's details, and nothing at all with nothing selected (#54:
-// the overview is gone). It floats at the right on a wide window and docks below the graph under
-// 900px (style.css). MUI's Paper and buttons (#394). No tabs: the pending edits are the Changes
-// dialog's, opened from the bar (#52, EditControls.tsx).
+// The panel: the selected item's or arrow's details (#54: no overview, #52: no tabs; the pending edits
+// are the Changes dialog's, opened from the bar). Two ways to show it (#55): floating at the graph's
+// top right (the default), there only while something is selected, or docked at the graph's right in a
+// resizable, collapsible side panel (`Dock.tsx` lays it out), which stays with nothing selected and then
+// says how to fill it. Under 900px it floats, drawn below the graph (style.css). MUI's Paper and
+// buttons (#394); the dock's glyphs are the address row's `Glyph`.
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
@@ -14,26 +16,51 @@ import { ancestors, label, waitingOn } from "../core/model.ts";
 import { ItemChip, StatusChip } from "./chips.tsx";
 import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
 import { fieldValues, names } from "./describe.ts";
+import { Glyph } from "./glyph.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
-export function Panel() {
+/** The dock's glyphs (#55): a window with its right column (dock), a window with one over it (float), and the chevrons. */
+const DOCK = "M2.5 3.5h11v9h-11z M9.5 3.5v9";
+const FLOAT = "M2.5 5.5h8v7h-8z M5.5 5.5V3.5h8v6h-3";
+const COLLAPSE = "M6.5 3.5 11 8l-4.5 4.5";
+const EXPAND = "M9.5 3.5 5 8l4.5 4.5";
+/** The empty dock's picture: a card, and a pointer clicking it. */
+const PICK = "M1.5 2.5h10v6.5h-10z M8.5 7.5l1.6 6 1.2-2.3 2.4 2.4 1-1-2.4-2.4 2.3-1.2z";
+
+/** What's selected, as the panel shows it: the details' heading, and its body (null with nothing selected). */
+function useSelection(): { heading: string; body: ReactNode; clear: () => void } | null {
     const analysis = useGraph((s) => s.analysis);
     const selected = useGraph((s) => s.selected);
-    const open = useGraph((s) => s.panelOpen);
-    const setOpen = useGraph((s) => s.setPanelOpen);
     const select = useGraph((s) => s.select);
     const arrow = useGraph((s) => s.arrow);
     const selectArrow = useGraph((s) => s.selectArrow);
     if (analysis === null) return null;
     const item = selected === null ? undefined : analysis.model.items.get(selected);
-    // Nothing selected (or a selection the input no longer holds): no panel, and the graph has the room.
-    if (arrow === null && item === undefined) return null;
-    const heading =
-        arrow !== null
-            ? arrowHeading(analysis, arrow)
-            : item === undefined
-              ? ""
-              : `${label(analysis.model, item.id)} ${item.title}`;
+    if (arrow !== null)
+        return {
+            heading: arrowHeading(analysis, arrow),
+            body: <ArrowDetails analysis={analysis} arrow={arrow} />,
+            clear: () => selectArrow(null),
+        };
+    // Nothing selected, or a selection the input no longer holds (gone after a Refresh).
+    if (item === undefined) return null;
+    return {
+        heading: `${label(analysis.model, item.id)} ${item.title}`,
+        body: <ItemDetails analysis={analysis} id={item.id} />,
+        clear: () => select(null),
+    };
+}
+
+/**
+ * The floating panel: only with a selection; the graph has the room otherwise. Its dock button only
+ * where docking shows (`canDock`): under 900px the panel sits below the graph either way.
+ */
+export function Panel({ canDock = true }: { canDock?: boolean }) {
+    const open = useGraph((s) => s.panelOpen);
+    const setOpen = useGraph((s) => s.setPanelOpen);
+    const setDocked = useGraph((s) => s.setDocked);
+    const shown = useSelection();
+    if (shown === null) return null;
     return (
         <Paper
             component="aside"
@@ -43,16 +70,22 @@ export function Panel() {
             aria-labelledby="panel-title"
         >
             <header className="panel-hd">
-                <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
-                    {heading}
+                <Typography variant="subtitle1" component="h2" id="panel-title" title={shown.heading} noWrap>
+                    {shown.heading}
                 </Typography>
-                <IconButton
-                    size="small"
-                    aria-label="Clear the selection"
-                    onClick={() => (arrow !== null ? selectArrow(null) : select(null))}
-                >
+                <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
                     ×
                 </IconButton>
+                {canDock ? (
+                    <IconButton
+                        size="small"
+                        aria-label="Dock the panel on the right"
+                        title="Dock the panel on the right"
+                        onClick={() => setDocked(true)}
+                    >
+                        <Glyph d={DOCK} />
+                    </IconButton>
+                ) : null}
                 <IconButton
                     size="small"
                     aria-expanded={open}
@@ -65,14 +98,83 @@ export function Panel() {
             </header>
             {open ? (
                 <div className="panel-body" id="panel-body">
-                    {arrow !== null ? (
-                        <ArrowDetails analysis={analysis} arrow={arrow} />
-                    ) : item === undefined ? null : (
-                        <ItemDetails analysis={analysis} id={item.id} />
-                    )}
+                    {shown.body}
                 </div>
             ) : null}
         </Paper>
+    );
+}
+
+/**
+ * The docked panel (#55), filling the side panel `Dock.tsx` sizes: the details, or with nothing
+ * selected a picture and a line saying how to fill it. Collapsed, a strip with the button that expands it.
+ */
+export function DockedPanel({
+    collapsed,
+    onCollapse,
+    onExpand,
+}: {
+    collapsed: boolean;
+    onCollapse: () => void;
+    onExpand: () => void;
+}) {
+    const setDocked = useGraph((s) => s.setDocked);
+    const shown = useSelection();
+    if (collapsed)
+        return (
+            <aside className="dock-panel dock-strip" aria-label="Details (collapsed)">
+                <IconButton
+                    size="small"
+                    aria-expanded={false}
+                    aria-label="Expand the details panel"
+                    title="Expand the details panel"
+                    onClick={onExpand}
+                >
+                    <Glyph d={EXPAND} />
+                </IconButton>
+            </aside>
+        );
+    const heading = shown?.heading ?? "Details";
+    return (
+        <aside className="dock-panel" aria-labelledby="panel-title">
+            <header className="panel-hd">
+                <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
+                    {heading}
+                </Typography>
+                {shown === null ? null : (
+                    <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
+                        ×
+                    </IconButton>
+                )}
+                <IconButton
+                    size="small"
+                    aria-label="Float the panel over the graph"
+                    title="Float the panel over the graph"
+                    onClick={() => setDocked(false)}
+                >
+                    <Glyph d={FLOAT} />
+                </IconButton>
+                <IconButton
+                    size="small"
+                    aria-expanded={true}
+                    aria-label="Collapse the details panel"
+                    title="Collapse the details panel"
+                    onClick={onCollapse}
+                >
+                    <Glyph d={COLLAPSE} />
+                </IconButton>
+            </header>
+            {shown === null ? (
+                <div className="dock-empty">
+                    <Glyph d={PICK} size={48} />
+                    <Typography color="text.secondary">Select a card or an arrow to see its details</Typography>
+                </div>
+            ) : (
+                <div className="panel-body" id="panel-body">
+                    {shown.body}
+                </div>
+            )}
+        </aside>
     );
 }
 
