@@ -1,10 +1,11 @@
 // The panel: the selected item's or arrow's details (#54: no overview, #52: no tabs; the pending edits
-// are the Changes dialog's, opened from the bar). Two ways to show it (#55): floating at the graph's
-// top right (the default), there only while something is selected, or docked at the graph's right in a
-// resizable, collapsible side panel (`Dock.tsx` lays it out), which stays with nothing selected and then
-// says how to fill it. Under 900px it floats, drawn below the graph (style.css). MUI's Paper and
-// buttons (#394); the dock's glyphs are the address row's `Glyph`.
+// are the Changes dialog's, opened from the bar). Always docked at the graph's right since #73 (#55
+// added docking beside a floating panel; the owner dropped floating): a resizable, collapsible side
+// panel (`Dock.tsx` lays it out), which stays with nothing selected and then says how to fill it, and
+// collapses to a strip reading "Details". Under 900px it's drawn below the graph, only while something
+// is selected (style.css). MUI's Paper and buttons (#394); the dock's glyphs are the address row's `Glyph`.
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
@@ -19,9 +20,7 @@ import { fieldValues, names } from "./describe.ts";
 import { Glyph } from "./glyph.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
-/** The dock's glyphs (#55): a window with its right column (dock), a window with one over it (float), and the chevrons. */
-const DOCK = "M2.5 3.5h11v9h-11z M9.5 3.5v9";
-const FLOAT = "M2.5 5.5h8v7h-8z M5.5 5.5V3.5h8v6h-3";
+/** The dock's glyphs (#55): the chevrons that collapse and expand it. */
 const COLLAPSE = "M6.5 3.5 11 8l-4.5 4.5";
 const EXPAND = "M9.5 3.5 5 8l4.5 4.5";
 /** The empty dock's picture: a card, and a pointer clicking it. */
@@ -51,14 +50,10 @@ function useSelection(): { heading: string; body: ReactNode; clear: () => void }
     };
 }
 
-/**
- * The floating panel: only with a selection; the graph has the room otherwise. Its dock button only
- * where docking shows (`canDock`): under 900px the panel sits below the graph either way.
- */
-export function Panel({ canDock = true }: { canDock?: boolean }) {
+/** The panel under 900px, below the graph: only with a selection; the graph has the room otherwise. */
+export function Panel() {
     const open = useGraph((s) => s.panelOpen);
     const setOpen = useGraph((s) => s.setPanelOpen);
-    const setDocked = useGraph((s) => s.setDocked);
     const shown = useSelection();
     if (shown === null) return null;
     return (
@@ -76,16 +71,6 @@ export function Panel({ canDock = true }: { canDock?: boolean }) {
                 <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
                     ×
                 </IconButton>
-                {canDock ? (
-                    <IconButton
-                        size="small"
-                        aria-label="Dock the panel on the right"
-                        title="Dock the panel on the right"
-                        onClick={() => setDocked(true)}
-                    >
-                        <Glyph d={DOCK} />
-                    </IconButton>
-                ) : null}
                 <IconButton
                     size="small"
                     aria-expanded={open}
@@ -107,7 +92,10 @@ export function Panel({ canDock = true }: { canDock?: boolean }) {
 
 /**
  * The docked panel (#55), filling the side panel `Dock.tsx` sizes: the details, or with nothing
- * selected a picture and a line saying how to fill it. Collapsed, a strip with the button that expands it.
+ * selected a picture and a line saying how to fill it. Collapsed (#73), a strip that is one button:
+ * the ‹ and the word "Details" turned to read bottom to top, a dot under it while something is
+ * selected (a selection opens the panel, so that's one collapsed after selecting), and a click
+ * anywhere on it expands the panel.
  */
 export function DockedPanel({
     collapsed,
@@ -118,22 +106,25 @@ export function DockedPanel({
     onCollapse: () => void;
     onExpand: () => void;
 }) {
-    const setDocked = useGraph((s) => s.setDocked);
     const shown = useSelection();
-    if (collapsed)
+    if (collapsed) {
+        const expand = shown === null ? "Expand the details panel" : `Expand the details panel: ${shown.heading}`;
         return (
             <aside className="dock-panel dock-strip" aria-label="Details (collapsed)">
-                <IconButton
-                    size="small"
+                <ButtonBase
+                    className="dock-strip-btn"
                     aria-expanded={false}
-                    aria-label="Expand the details panel"
-                    title="Expand the details panel"
+                    aria-label={expand}
+                    title={expand}
                     onClick={onExpand}
                 >
                     <Glyph d={EXPAND} />
-                </IconButton>
+                    <span className="dock-strip-word">Details</span>
+                    {shown === null ? null : <span className="dock-strip-dot" />}
+                </ButtonBase>
             </aside>
         );
+    }
     const heading = shown?.heading ?? "Details";
     return (
         <aside className="dock-panel" aria-labelledby="panel-title">
@@ -146,14 +137,6 @@ export function DockedPanel({
                         ×
                     </IconButton>
                 )}
-                <IconButton
-                    size="small"
-                    aria-label="Float the panel over the graph"
-                    title="Float the panel over the graph"
-                    onClick={() => setDocked(false)}
-                >
-                    <Glyph d={FLOAT} />
-                </IconButton>
                 <IconButton
                     size="small"
                     aria-expanded={true}

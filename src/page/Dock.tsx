@@ -1,11 +1,12 @@
-// The graph and the panel, laid out (#55). The graph always sits in the first panel of a
-// react-resizable-panels `Group`, so floating and docking (or crossing 900px) never mount it again
-// and the view stays where it was. Docked on a wide window, the group gains a splitter and a second
-// panel holding the details (`DockedPanel`): its width set by dragging the splitter or by its arrow
-// keys, collapsible to a strip by its button or by dragging it narrow, both remembered (dock-slice.ts).
-// Floating, the panel is drawn over the graph (or below it under 900px), as before.
+// The graph and the panel, laid out (#55, #73). The panel is always docked on a wide window: the
+// graph sits in the first pane of a react-resizable-panels `Group`, a splitter and a second pane
+// holding the details (`DockedPanel`) beside it, its width set by dragging the splitter or by its
+// arrow keys, collapsible to a strip by its button or by dragging it narrow, both remembered
+// (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it while
+// something is selected. The graph is always the group's first pane, so crossing 900px never mounts
+// it again and the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
 import useMediaQuery from "@mui/material/useMediaQuery";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Group, Panel as Pane, Separator, usePanelRef } from "react-resizable-panels";
 import { DOCK_COLLAPSED, DOCK_MIN } from "./dock-slice.ts";
 import { Graph } from "./Graph.tsx";
@@ -13,23 +14,27 @@ import type { LayoutEngine } from "./layout.ts";
 import { DockedPanel, Panel } from "./Panel.tsx";
 import { useGraph } from "./store.ts";
 
-/** Under this width the panel goes below the graph, docked or not (style.css's breakpoint). */
+/** Under this width the panel goes below the graph (style.css's breakpoint). */
 export const NARROW = "(max-width: 899.98px)";
 
 /** A pane clips rather than scrolls: the graph pans itself, and the panel scrolls its own body. */
 const CLIP = { overflow: "hidden" } as const;
 
 export function Main({ engine }: { engine: LayoutEngine }) {
-    const docked = useGraph((s) => s.docked);
     const width = useGraph((s) => s.dockWidth);
     const collapsed = useGraph((s) => s.dockCollapsed);
     const setDockSize = useGraph((s) => s.setDockSize);
     // noSsr: the first render already knows the width, so a narrow window never draws the dock first.
     const narrow = useMediaQuery(NARROW, { noSsr: true });
-    const dock = docked && !narrow;
     const details = usePanelRef();
     const groupEl = useRef<HTMLDivElement>(null);
     const separator = useRef<HTMLDivElement>(null);
+    // The store opened it (a selection, #73): the pane follows at the remembered width. The strip's ‹
+    // and a drag have already moved the pane by the time the store hears of it, so they do nothing here.
+    useEffect(() => {
+        const pane = details.current;
+        if (!collapsed && pane !== null && pane.isCollapsed()) pane.resize(width);
+    }, [collapsed, width, details]);
     return (
         <main className="main">
             <Group
@@ -57,7 +62,7 @@ export function Main({ engine }: { engine: LayoutEngine }) {
                 <Pane id="graph" minSize="30%" className="dock-graph" style={CLIP}>
                     <Graph engine={engine} />
                 </Pane>
-                {dock ? (
+                {narrow ? null : (
                     <>
                         <Separator elementRef={separator} className="dock-sep" aria-label="Resize the details panel" />
                         <Pane
@@ -85,9 +90,9 @@ export function Main({ engine }: { engine: LayoutEngine }) {
                             />
                         </Pane>
                     </>
-                ) : null}
+                )}
             </Group>
-            {dock ? null : <Panel canDock={!narrow} />}
+            {narrow ? <Panel /> : null}
         </main>
     );
 }

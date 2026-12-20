@@ -260,7 +260,7 @@ describe("undo, redo and the Changes dialog", () => {
                 .getAllByRole("listitem")
                 .filter((li) => li.hasAttribute("data-op"));
         expect(ops()).toHaveLength(2);
-        fireEvent.click(within(ops()[1]!).getByRole("button", { name: "Undo this" }));
+        fireEvent.click(within(ops()[1]!).getByRole("button", { name: "Undo this edit" }));
         expect(screen.getByRole("dialog", { name: /^Changes \(1\)/ })).toBeTruthy();
         expect(ops()).toHaveLength(1);
         fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
@@ -282,7 +282,7 @@ describe("undo, redo and the Changes dialog", () => {
         expect(store.getState().selected).toBe("PLAT-3");
     });
 
-    it("undoes and redoes with the keyboard and the dialog's buttons, and takes back one op", async () => {
+    it("undoes and redoes with the keyboard, also with the dialog open, and takes back one op", async () => {
         const store = await open("PLAT-3");
         const s = () => store.getState();
         act(() => {
@@ -303,7 +303,9 @@ describe("undo, redo and the Changes dialog", () => {
         expect(s().ops[0]).toMatchObject({ title: "Two" });
 
         fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Redo" }));
+        // No Undo or Redo in the dialog (#70): the keys do it.
+        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
+        ctrlZ(true);
         expect(s().ops).toHaveLength(2);
         const items = within(dialog())
             .getAllByRole("listitem")
@@ -312,8 +314,61 @@ describe("undo, redo and the Changes dialog", () => {
             expect.stringMatching(/title “Account settings” → “Two”/),
             expect.stringMatching(/now blocked by PLAT-14/),
         ]);
-        fireEvent.click(within(items[0]!).getByRole("button", { name: "Undo this" }));
+        fireEvent.click(within(items[0]!).getByRole("button", { name: "Undo this edit" }));
         expect(s().ops.map((o) => o.op)).toEqual(["addBlocker"]);
+    });
+
+    it("has a subtitle and no subheadings, names each edit's item once with a trash button, and a row of three (#70)", async () => {
+        const store = await open();
+        act(() => {
+            store.getState().edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
+            store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
+        });
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
+        // The subtitle, which describes the dialog; no subheadings, no Undo or Redo.
+        const sub = within(dialog()).getByText("Give these changes to your AI session to execute");
+        expect(dialog().getAttribute("aria-describedby")).toBe(sub.id);
+        expect(
+            within(dialog())
+                .getAllByRole("heading")
+                .map((h) => h.textContent),
+        ).toEqual(["Changes (2)×"]);
+        expect(within(dialog()).queryByText(/Pending edits|Export the changeset/)).toBeNull();
+        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
+        // The panel's background, not MUI's raised paper.
+        expect(dialog().classList.contains("changes-paper")).toBe(true);
+
+        // Each edit: its item's chip, then the words without its number, and a trash button.
+        const ops = () =>
+            within(dialog())
+                .getAllByRole("listitem")
+                .filter((li) => li.hasAttribute("data-op"));
+        expect(ops().map((li) => li.querySelector(".op-text")?.textContent)).toEqual([
+            "now blocked by PLAT-14",
+            "title “Account settings” → “Settings”",
+        ]);
+        expect(ops()[0]!.textContent!.match(/PLAT-13/g)).toHaveLength(1);
+        const trash = within(ops()[0]!).getByRole("button", { name: "Undo this edit" });
+        expect(trash.getAttribute("title")).toBe("Undo this edit");
+        expect(trash.querySelector("svg.glyph")).not.toBeNull();
+        fireEvent.click(trash);
+        expect(store.getState().ops.map((o) => o.op)).toEqual(["setTitle"]);
+        expect(ops()).toHaveLength(1);
+
+        // The row: Copy changeset (contained), Download (outlined), Discard all… (outlined, the error colour) last.
+        const row = dialog().querySelector<HTMLElement>(".export-row")!;
+        const buttons = within(row).getAllByRole("button");
+        expect(buttons.map((b) => b.textContent)).toEqual(["Copy changeset", "Download", "Discard all…"]);
+        expect(
+            buttons.map((b) =>
+                [...b.classList].filter((c) => /^MuiButton-(contained|outlined|color[A-Z][a-z]+)$/.test(c)),
+            ),
+        ).toEqual([
+            ["MuiButton-contained", "MuiButton-colorPrimary"],
+            ["MuiButton-outlined", "MuiButton-colorInherit"],
+            ["MuiButton-outlined", "MuiButton-colorError"],
+        ]);
+        for (const b of buttons) expect(b.querySelector(".MuiButton-startIcon svg.glyph")).not.toBeNull();
     });
 
     it("blocks export on an error the edits make, and lets it go once fixed", async () => {
@@ -365,7 +420,7 @@ describe("undo, redo and the Changes dialog", () => {
         fireEvent.click(within(dialog()).getByRole("button", { name: "Discard all…" }));
         fireEvent.click(within(dialog()).getByRole("button", { name: "Discard" }));
         expect(store.getState().ops).toEqual([]);
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Undo" }));
+        ctrlZ();
         expect(store.getState().ops).toHaveLength(1);
     });
 });
@@ -1002,10 +1057,10 @@ describe("a drop anywhere on a card (#50)", () => {
 
     it("spreads the handle that takes the drop over its card while a link is held, and only then", async () => {
         const store = await open();
-        await both(store, "PLAT-12", "PLAT-13");
+        await both(store, "PLAT-14", "PLAT-13");
         const graph = document.querySelector(".graph")!;
         expect(overCard("PLAT-13").classList.contains("card-main")).toBe(true);
-        fireEvent.click(handle("PLAT-12", "source"));
+        fireEvent.click(handle("PLAT-14", "source"));
         await waitFor(() => expect(graph.getAttribute("data-connecting")).toBe("source"));
         expect(overCard("PLAT-13")).toBe(handle("PLAT-13", "target"));
         // The other side's dots step aside, so a drop on a card's right dot is a drop on the card.
@@ -1058,11 +1113,12 @@ describe("a drop anywhere on a card (#50)", () => {
 
     it("says why a drop on a card is refused: a self-link, a link already there, a moved end", async () => {
         const store = await open();
-        await both(store, "PLAT-1", "PLAT-12", "PLAT-8", "PLAT-9");
+        // A link starts from a card's dot only, so the duplicate is drawn between two cards (#68).
+        await both(store, "PLAT-12", "PLAT-7", "PLAT-10", "PLAT-8", "PLAT-9");
         drag(handle("PLAT-12", "source"), () => overCard("PLAT-12"));
         await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/can't block itself/));
-        drag(handle("PLAT-1", "source"), () => overCard("PLAT-12"));
-        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-1 already blocks PLAT-12/));
+        drag(handle("PLAT-7", "source"), () => overCard("PLAT-10"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-7 already blocks PLAT-10/));
         expect(store.getState().ops).toEqual([]);
         // PLAT-8 → PLAT-9's start moved to PLAT-9 itself: a self-link.
         fireEvent.click(arrow("PLAT-8->PLAT-9"));
@@ -1327,22 +1383,121 @@ describe("the details' link and scroll (#57)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts the link at the source first, and the body has no scroll box of its own, floating and docked", async () => {
-        const store = await open("PLAT-3", withLongBody());
-        for (const docked of [false, true]) {
-            act(() => store.getState().setDocked(docked));
-            const details = panel().querySelector(".details")!;
-            const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
-            expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
-            // First in the details: before the title, the fields and the body.
-            expect(details.firstElementChild?.contains(link)).toBe(true);
-            const md = details.querySelector(".md")!;
-            expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-            expect(md.querySelectorAll("p")).toHaveLength(80);
-            // The body grows to its full height; only the panel's body scrolls.
-            expect(getComputedStyle(md).overflow).not.toMatch(/auto|scroll|hidden/);
-            expect(getComputedStyle(md).maxHeight).toMatch(/^(none|)$/);
-            expect(getComputedStyle(panel().querySelector(".panel-body")!).overflow).toBe("auto");
-        }
+    it("puts the link at the source first, and the body has no scroll box of its own", async () => {
+        await open("PLAT-3", withLongBody());
+        const details = panel().querySelector(".details")!;
+        const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
+        expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
+        // First in the details: before the title, the fields and the body.
+        expect(details.firstElementChild?.contains(link)).toBe(true);
+        const md = details.querySelector(".md")!;
+        expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(md.querySelectorAll("p")).toHaveLength(80);
+        // The body grows to its full height; only the panel's body scrolls.
+        expect(getComputedStyle(md).overflow).not.toMatch(/auto|scroll|hidden/);
+        expect(getComputedStyle(md).maxHeight).toMatch(/^(none|)$/);
+        expect(getComputedStyle(panel().querySelector(".panel-body")!).overflow).toBe("auto");
+    });
+});
+
+/**
+ * What the pointer is over on an open box while a link is held (#68): its handle that covers the
+ * box and takes the pointer, else its header's main button.
+ */
+function overBox(id: string): Element {
+    for (const h of card(id).querySelectorAll(":scope > .react-flow__handle")) {
+        const s = getComputedStyle(h);
+        const covers = [s.top, s.right, s.bottom, s.left].every((v) => v === "-1px");
+        if (covers && s.pointerEvents === "all") return h;
+    }
+    return card(id).querySelector(".box-main") ?? card(id);
+}
+
+describe("an open box takes a dropped link (#68)", () => {
+    const style = document.createElement("style");
+    beforeAll(() => {
+        style.textContent = readFileSync(resolve("src/page/style.css"), "utf8");
+        document.head.append(style);
+    });
+    afterAll(() => style.remove());
+
+    it("spreads its handle over the box while a link is held, the cards inside keeping their own", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        expect(card("PLAT-12").classList.contains("box")).toBe(true);
+        const graph = document.querySelector(".graph")!;
+        expect(overBox("PLAT-12").classList.contains("box-main")).toBe(true);
+        const hits = [...document.querySelectorAll(".link-hit")];
+        expect(hits.length).toBeGreaterThan(0);
+        expect(hits.every((h) => getComputedStyle(h).pointerEvents !== "none")).toBe(true);
+        fireEvent.click(handle("PLAT-14", "source"));
+        await waitFor(() => expect(graph.getAttribute("data-connecting")).toBe("source"));
+        expect(overBox("PLAT-12")).toBe(handle("PLAT-12", "target"));
+        expect(overCard("PLAT-13")).toBe(handle("PLAT-13", "target"));
+        expect(getComputedStyle(handle("PLAT-12", "source")).pointerEvents).toBe("none");
+        // An arrow across the box's inside doesn't stand over its covering handle.
+        expect(hits.every((h) => getComputedStyle(h).pointerEvents === "none")).toBe(true);
+    });
+
+    it("starts no link from a box: a link starts from a card's dot", async () => {
+        const store = await open();
+        await both(store, "PLAT-13");
+        fireEvent.click(handle("PLAT-12", "source"));
+        await act(() => new Promise((r) => setTimeout(r, 50)));
+        expect(document.querySelector(".graph")!.getAttribute("data-connecting")).toBeNull();
+        expect(getComputedStyle(handle("PLAT-12", "source")).pointerEvents).toBe("none");
+    });
+
+    it("links a new link dropped on it to the box's own item, and one dropped on a card inside to that card", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), () => overBox("PLAT-12"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(store.getState().ops[0]).toMatchObject({ op: "addBlocker", item: "PLAT-12", blocker: "PLAT-14" });
+        drag(handle("PLAT-14", "source"), () => overCard("PLAT-13"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops[1]).toMatchObject({ op: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
+        act(() => store.getState().undo());
+        act(() => store.getState().undo());
+        expect(store.getState().ops).toEqual([]);
+    });
+
+    it("says why a drop on it is refused: a link already there, or one from inside it", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        // PLAT-13 is inside PLAT-12: a link between an item and its own parent.
+        drag(handle("PLAT-13", "source"), () => overBox("PLAT-12"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-13/));
+        expect(store.getState().ops).toEqual([]);
+        drag(handle("PLAT-14", "source"), () => overBox("PLAT-12"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        drag(handle("PLAT-14", "source"), () => overBox("PLAT-12"));
+        await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/PLAT-14 already blocks PLAT-12/));
+        expect(store.getState().ops).toHaveLength(1);
+    });
+
+    it("moves an arrow's end dropped on it to the box's own item, as one undo step", async () => {
+        const store = await open();
+        await both(store, "PLAT-8", "PLAT-9", "PLAT-13");
+        fireEvent.click(arrow("PLAT-8->PLAT-9"));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        drag(gripAt("target"), () => overBox("PLAT-12"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(2));
+        expect(store.getState().ops).toEqual([
+            expect.objectContaining({ op: "removeBlocker", item: "PLAT-9", blocker: "PLAT-8" }),
+            expect.objectContaining({ op: "addBlocker", item: "PLAT-12", blocker: "PLAT-8" }),
+        ]);
+        expect(store.getState().past).toHaveLength(1);
+    });
+
+    it("finishes a dangling arrow whose loose end is dropped on it", async () => {
+        const store = await open();
+        await both(store, "PLAT-14", "PLAT-13");
+        drag(handle("PLAT-14", "source"), pane);
+        await waitFor(() => expect(dangling()).not.toBeNull());
+        drag(looseEnd(), () => overBox("PLAT-12"));
+        await waitFor(() => expect(store.getState().ops).toHaveLength(1));
+        expect(store.getState().ops[0]).toMatchObject({ op: "addBlocker", item: "PLAT-12", blocker: "PLAT-14" });
+        await waitFor(() => expect(dangling()).toBeNull());
     });
 });

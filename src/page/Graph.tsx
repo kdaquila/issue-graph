@@ -284,8 +284,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     // moved end alike (React Flow calls this for both, before `onReconnectEnd`, so the held edge is
     // still there). React Flow sets `toNode` only for a handle under the pointer or within
     // `connectionRadius`, and leaves `isValid` null, not false, for a refused one under the pointer
-    // but outside the radius. Only a card counts: React Flow's nearest handle can be an open box's
-    // hidden one. A drop on empty canvas, or back on an end's own card, says nothing.
+    // but outside the radius. A card or an open box counts (#68: a box takes a drop for its own
+    // item); the ghost doesn't. A drop on empty canvas, or back on an end's own card, says nothing.
     // A release anywhere but on a card (#63) leaves the link dangling there: a new one from its card,
     // an arrow's moved end (its link removed, one undo step), or a dangling arrow's loose end, moved.
     const leave = useCallback(
@@ -320,7 +320,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const connectEnd = useCallback(
         (_: unknown, s: FinalConnectionState) => {
             if (analysis === null || s.isValid === true || s.fromNode === null) return;
-            if (s.toNode?.type !== "card") {
+            if (s.toNode?.type !== "card" && s.toNode?.type !== "box") {
                 leave(s);
                 return;
             }
@@ -598,7 +598,7 @@ function toNodes(
             draggable: false,
             selectable: false,
             focusable: false,
-            connectable: n.kind === "card",
+            connectable: true,
             ...(n.parent === null ? {} : { parentId: n.parent }),
             ...(n.kind === "box" ? { zIndex: 0 } : {}),
         };
@@ -926,7 +926,15 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
             style={colorStyle(color)}
             data-item={id}
         >
-            <Handle type="target" position={Position.Left} isConnectable={false} />
+            {/* An open box takes a dropped link for its own item, on its header or its empty inside
+                (#68), but starts none: a link starts from a card's dot. */}
+            <Handle
+                type="target"
+                position={Position.Left}
+                isConnectableStart={false}
+                title={`Drop a link here: ${key} waits on it`}
+                aria-label={`Link into ${key}`}
+            />
             <div className="box-hd">
                 <TitleTip label={key} title={item?.title ?? ""}>
                     <button
@@ -958,7 +966,13 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                     ▾
                 </button>
             </div>
-            <Handle type="source" position={Position.Right} isConnectable={false} />
+            <Handle
+                type="source"
+                position={Position.Right}
+                isConnectableStart={false}
+                title={`Drop a link's start here: ${key} blocks it`}
+                aria-label={`Link from ${key}`}
+            />
         </div>
     );
 }

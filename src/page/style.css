@@ -622,7 +622,7 @@ code {
 }
 /* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
    on hover; every card's left one shows while a link is held, in the accent colour, larger, where the drop would be taken. */
-.card .react-flow__handle.connectable {
+:is(.card, .box) .react-flow__handle.connectable {
     width: 12px;
     height: 12px;
     border-radius: 50%;
@@ -643,9 +643,11 @@ code {
    (#50): React Flow takes the handle under the pointer at the drop before the nearest one within
    `connectionRadius`, so a drop anywhere on a card counts. React Flow measured the handle as the
    12 px dot before the drag, so the line still snaps to the card's side. The dot is drawn by
-   `::after` at the side it sat on; the card's outline says whether a drop there is taken. */
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable,
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable {
+   `::after` at the side it sat on; the card's outline says whether a drop there is taken. An open
+   box's handle does the same over the whole box (#68): its header and its empty inside take a drop
+   for the box's own item, while the cards inside it, nodes drawn above it, keep their own. */
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable,
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable {
     top: -1px;
     right: -1px;
     bottom: -1px;
@@ -660,8 +662,8 @@ code {
     z-index: 2;
     pointer-events: all;
 }
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after,
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after,
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -674,29 +676,39 @@ code {
     opacity: 0.6;
     transform: translate(-50%, -50%);
 }
-.graph[data-connecting="source"] .card .react-flow__handle.target.connectable::after {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after {
     left: 0;
 }
-.graph[data-connecting="target"] .card .react-flow__handle.source.connectable::after {
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
     left: 100%;
+}
+.graph[data-connecting] .box .react-flow__handle.connectable {
+    border-radius: 12px;
+}
+/* Arrows take no pointer while a link is held (#68): an arrow drawn across an open box's inside, or a
+   selected one above a card, would otherwise sit over the covering handle, and a drop on it would
+   find no handle there. */
+.graph[data-connecting] .react-flow__edge,
+.graph[data-connecting] .react-flow__edge * {
+    pointer-events: none;
 }
 /* The other side's handles step aside while a link is held, so a drop on a card's far dot is a drop
    on the card. */
-.graph[data-connecting="source"] .card .react-flow__handle.source:not(.connectingfrom),
-.graph[data-connecting="target"] .card .react-flow__handle.target:not(.connectingfrom) {
+.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.source:not(.connectingfrom),
+.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.target:not(.connectingfrom) {
     pointer-events: none;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto {
     outline: 3px solid var(--bad);
     outline-offset: 2px;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto::after {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto::after {
     opacity: 1;
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto.valid {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid {
     outline-color: var(--acc);
 }
-.graph[data-connecting] .card .react-flow__handle.connectingto.valid::after {
+.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid::after {
     background: var(--acc);
     transform: translate(-50%, -50%) scale(1.4);
 }
@@ -986,21 +998,16 @@ code {
     color: var(--acc);
 }
 
-/* The floating panel: at the graph's top right from 900px, below the graph under it. */
+/* The panel under 900px (#73: never floating), below the graph while something is selected. */
 .panel {
-    position: absolute;
-    right: 16px;
-    top: 16px;
-    z-index: 10;
-    width: min(400px, calc(100vw - 32px));
-    max-height: calc(100% - 32px);
     display: flex;
     flex-direction: column;
+    margin: 12px;
     border: 1px solid var(--rule);
+    box-shadow: none;
 }
-/* The dock (#55): the graph beside a side panel, the two split by a splitter that drags and takes the
-   arrow keys. The panes' inner divs are react-resizable-panels'; the docked panel isn't `.panel`, so
-   it stays out of the floating panel's rules and of the graph's centring beside it (Graph.tsx). */
+/* The dock (#55, always since #73): the graph beside a side panel, the two split by a splitter that
+   drags and takes the arrow keys. The panes' inner divs are react-resizable-panels'. */
 .dock-graph,
 .dock-details {
     display: flex;
@@ -1023,9 +1030,34 @@ code {
     flex-direction: column;
     background: var(--panel);
 }
-.dock-strip {
-    align-items: center;
-    padding-top: 6px;
+/* Collapsed (#73): the whole strip is one button, the ‹ over "Details" read bottom to top, and a dot
+   under it while something is selected. */
+.dock-strip-btn {
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 12px 0;
+    color: var(--ink);
+    font: inherit;
+}
+.dock-strip-btn:hover,
+.dock-strip-btn.Mui-focusVisible {
+    background: var(--mui-palette-action-hover);
+}
+.dock-strip-word {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.dock-strip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--acc);
 }
 .dock-empty {
     flex: 1;
@@ -1227,16 +1259,31 @@ dl.fields dd {
 }
 ol.ops {
     margin: 0;
-    padding-left: 20px;
+    padding: 0;
+    list-style: none;
     font-size: 14px;
 }
+/* An op (#70): its item's chip, what it does, its flags, and the trash button at the line's right end. */
 ol.ops li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
     padding: 4px 0;
     border-bottom: 1px dotted var(--rule);
 }
+/* The words take the room and wrap in place, so a long title keeps the chip and the trash on its line;
+   on a narrow window, rather than crushing the words, the flags and the trash wrap below them. */
+ol.ops .op-text {
+    flex: 1 1 12em;
+    min-width: 0;
+}
 ol.ops li > .MuiChip-root,
-ol.ops li > .MuiButton-root {
-    margin-left: 6px;
+ol.ops .op-undo {
+    flex: none;
+}
+ol.ops .op-undo {
+    margin-left: auto;
 }
 .said {
     margin-top: 6px;
@@ -1249,8 +1296,34 @@ ol.ops li > .MuiButton-root {
 .changes-title > span {
     flex: 1;
 }
-.changes > .edit-row:first-child {
-    margin-top: 0;
+/* The dialog in the panel's background (#70): `background` resets the image MUI's dark scheme lays
+   over a raised paper to lighten it. */
+.changes-paper {
+    background: var(--panel);
+}
+.changes-sub {
+    color: var(--mut);
+    padding: 0 24px 12px;
+    margin-top: -8px;
+}
+.changes .problems-list {
+    margin-top: 12px;
+}
+.exported-row,
+.export-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+.exported-row > p {
+    flex: 1;
+    min-width: 16em;
+}
+/* Discard all… at the row's right end. */
+.export-row .discard-all {
+    margin-left: auto;
 }
 .confirm {
     margin-top: 8px;
@@ -1263,13 +1336,6 @@ ol.ops li > .MuiButton-root {
     }
     .main {
         flex-direction: column;
-    }
-    .panel {
-        position: static;
-        width: auto;
-        max-height: none;
-        margin: 12px;
-        box-shadow: none;
     }
 }
 /* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */
@@ -1315,7 +1381,7 @@ ol.ops li > .MuiButton-root {
    pointer is: over the pane (its cursor is on `::before`), a card, or a handle. */
 .graph[data-moving],
 .graph[data-moving] *,
-.graph[data-moving] .card .react-flow__handle,
+.graph[data-moving] :is(.card, .box) .react-flow__handle,
 .graph[data-moving] .react-flow__pane::before {
     cursor: grabbing;
 }
