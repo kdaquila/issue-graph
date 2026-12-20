@@ -136,6 +136,34 @@ describe("the graph", () => {
         expect(within(screen.getByRole("complementary")).getByRole("heading", { name: "Overview" })).toBeTruthy();
     });
 
+    // #19: React Flow draws a node with `pointer-events: none` when it's neither draggable nor
+    // selectable and the flow has no node mouse handler, and its cards' buttons inherit it. jsdom's
+    // `fireEvent` ignores pointer-events, so the click tests above passed while the page took none.
+    it("lets every card and box take the pointer, without React Flow's own selection", async () => {
+        render(createElement(App, { engine, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => card("PLAT-2"));
+        const nodes = [...document.querySelectorAll<HTMLElement>(".react-flow__node")];
+        expect(nodes.length).toBeGreaterThan(1);
+        expect(nodes.some((n) => n.classList.contains("react-flow__node-box"))).toBe(true);
+        for (const n of nodes) expect(getComputedStyle(n).pointerEvents).not.toBe("none");
+
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
+        for (const n of document.querySelectorAll(".react-flow__node")) {
+            expect(n.classList.contains("selectable")).toBe(false);
+            expect(n.classList.contains("selected")).toBe(false);
+        }
+
+        // A click on an open box's header keeps the selection; on its empty inside, it clears it,
+        // as a click on the pane does.
+        fireEvent.click(card("PLAT-1").querySelector(".box-hd")!);
+        expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
+        fireEvent.click(card("PLAT-1"));
+        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(false));
+    });
+
     it("jumps to a search match, opening its ancestors", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
