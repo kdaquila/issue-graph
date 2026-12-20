@@ -62,7 +62,14 @@ function panel(): HTMLElement {
     return screen.getByRole("complementary");
 }
 
-/** The Changes dialog (#52), once the bar's Changes (n) has opened it. */
+/** Ctrl+Z, outside a text field: undo (the bar's Undo button is gone, #62). */
+function ctrlZ(shift = false) {
+    act(() => {
+        fireEvent.keyDown(document.body, { key: "z", ctrlKey: true, shiftKey: shift });
+    });
+}
+
+/** The Changes dialog (#52), once the header's Changes (n) has opened it (#62). */
 function dialog(): HTMLElement {
     return screen.getByRole("dialog", { name: /^Changes \(\d+\)/ });
 }
@@ -212,16 +219,19 @@ describe("the editors", () => {
     it("has no New item… control: the app makes no new items", async () => {
         await open("PLAT-12");
         expect(screen.queryByRole("button", { name: /New item/ })).toBeNull();
+        // Changes sits in the header (#62); Undo and Redo are the keyboard's and the dialog's only.
         expect(
-            within(screen.getByRole("group", { name: "Edits" }))
+            within(document.querySelector<HTMLElement>("header.top")!)
                 .getAllByRole("button")
                 .map((b) => b.textContent),
-        ).toEqual(["Undo", "Redo", "Changes (0)"]);
+        ).toEqual(["Changes (0)"]);
+        expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Redo" })).toBeNull();
     });
 });
 
 describe("undo, redo and the Changes dialog", () => {
-    it("opens from the bar's Changes, not a panel tab, and Escape or × closes it keeping the selection (#52)", async () => {
+    it("opens from the header's Changes, not a panel tab, and Escape or × closes it keeping the selection (#52)", async () => {
         const store = await open("PLAT-3");
         expect(within(panel()).queryByRole("tab")).toBeNull();
         expect(within(panel()).queryByText(/Changes/)).toBeNull();
@@ -266,7 +276,7 @@ describe("undo, redo and the Changes dialog", () => {
         expect(store.getState().selected).toBe("PLAT-3");
     });
 
-    it("undoes and redoes with the buttons and the keyboard, and takes back one op", async () => {
+    it("undoes and redoes with the keyboard and the dialog's buttons, and takes back one op", async () => {
         const store = await open("PLAT-3");
         const s = () => store.getState();
         act(() => {
@@ -283,11 +293,12 @@ describe("undo, redo and the Changes dialog", () => {
             fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
         });
         expect(s().ops[0]).toMatchObject({ title: "One" });
-        fireEvent.click(screen.getAllByRole("button", { name: "Redo" })[0]!);
-        fireEvent.click(screen.getAllByRole("button", { name: "Redo" })[0]!);
-        expect(s().ops).toHaveLength(2);
+        ctrlZ(true);
+        expect(s().ops[0]).toMatchObject({ title: "Two" });
 
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
+        fireEvent.click(within(dialog()).getByRole("button", { name: "Redo" }));
+        expect(s().ops).toHaveLength(2);
         const items = within(dialog())
             .getAllByRole("listitem")
             .filter((li) => li.hasAttribute("data-op"));
@@ -470,7 +481,7 @@ describe("drag to link and edits inside closed boxes (#376)", () => {
             updatedAt: null,
         });
         await waitFor(() => expect(document.querySelector(".link.added")).not.toBeNull());
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        ctrlZ();
         expect(store.getState().ops).toEqual([]);
     });
 
@@ -615,7 +626,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         // Drawn faded as a removed link, and the selection goes with the link.
         await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12:removed"]')).not.toBeNull());
         await waitFor(() => expect(store.getState().arrow).toBeNull());
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        ctrlZ();
         expect(store.getState().ops).toEqual([]);
     });
 
@@ -689,7 +700,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
             ["addBlocker", "PLAT-5", "PLAT-7"],
         ]);
 
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        ctrlZ();
         expect(store.getState().ops.map((o) => [o.op, "blocker" in o ? o.blocker : null, o.item])).toEqual([
             ["removeBlocker", "PLAT-8", "PLAT-9"],
             ["addBlocker", "PLAT-8", "PLAT-7"],
@@ -806,7 +817,7 @@ describe("arrows to a closed box and merged arrows: edit without opening the box
         await waitFor(() => expect(store.getState().arrow).toBeNull());
         // The box stays closed: nothing was opened to reach the link.
         expect(store.getState().expanded.has("PLAT-3")).toBe(false);
-        fireEvent.click(screen.getAllByRole("button", { name: "Undo" })[0]!);
+        ctrlZ();
         expect(store.getState().ops).toEqual([]);
         await waitFor(() => arrow("PLAT-7->PLAT-3"));
     });

@@ -1,0 +1,52 @@
+// The page's icons, drawn rather than typed (#45, #51, #62): an SVG path in the ink, stroked, in one
+// 16 px box, so each sits centred where a font's ↑, ↻ or ⋯ would sit at its own height and size. No
+// icon package (mui.md). The address bar's, Search's, and the bar's menus' and their items' (#62).
+
+/** One glyph: `d` stroked in the current colour, 1.6 wide, round ends, in a 16 px box. */
+export function Glyph({ d, className }: { readonly d: string; readonly className?: string }) {
+    return (
+        <svg
+            className={className === undefined ? "glyph" : `glyph ${className}`}
+            viewBox="0 0 16 16"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d={d} />
+        </svg>
+    );
+}
+
+/** Up one level (#36). */
+export const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
+/** A ›: turned a quarter down while its menu is open. */
+export const CHEVRON = "M6 3.5 10.5 8 6 12.5";
+/** Refresh: an arc turning clockwise, its head at the top right. */
+export const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
+/** Search's magnifying glass (#51): a lens and its handle, their ink box centred in the 16 px box. */
+export const LENS = "M11 6.75A4.25 4.25 0 1 1 2.5 6.75A4.25 4.25 0 1 1 11 6.75ZM10 10 13.5 13.5";
+
+/** The View menu (#62): an eye. */
+export const EYE =
+    "M1.5 8C3 5.2 5.3 3.5 8 3.5S13 5.2 14.5 8C13 10.8 10.7 12.5 8 12.5S3 10.8 1.5 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8Z";
+/** Filters (#62): a funnel. */
+export const FUNNEL = "M2 3H14L9.5 8.5V13L6.5 11.5V8.5Z";
+/** Expand all: two chevrons pointing apart. */
+export const EXPAND = "M4.5 5.5 8 2 11.5 5.5M4.5 10.5 8 14 11.5 10.5";
+/** Collapse all: two chevrons pointing together. */
+export const COLLAPSE = "M4.5 2 8 5.5 11.5 2M4.5 14 8 10.5 11.5 14";
+/** Reset view: Refresh's arc turned back, its head at the top left. */
+export const RESET = "M2.5 8A5.5 5.5 0 1 0 4.1 4.1M3.8 1.2V4.4H7";
+/** Color by: a drop. */
+export const DROP = "M8 1.8C6.5 4 3.5 7.2 3.5 10A4.5 4.5 0 0 0 12.5 10C12.5 7.2 9.5 4 8 1.8Z";
+/** The ⋯ menu: three dots, zero-length strokes the round caps make round (`.glyph-dots` thickens them). */
+export const DOTS = "M3 8H3M8 8H8M13 8H13";
+/** Import from file: a page with its corner folded, an arrow coming down into it. */
+export const FILE_IN =
+    "M9.5 1.5H4.5A1 1 0 0 0 3.5 2.5V13.5A1 1 0 0 0 4.5 14.5H11.5A1 1 0 0 0 12.5 13.5V4.5ZM9.5 1.5V4.5H12.5M8 6.5V11.5M6 9.5 8 11.5 10 9.5";
+/** Import from clipboard: a clipboard, an arrow coming down onto it. */
+export const CLIP_IN =
+    "M5.5 2.5H4.5A1 1 0 0 0 3.5 3.5V13.5A1 1 0 0 0 4.5 14.5H11.5A1 1 0 0 0 12.5 13.5V3.5A1 1 0 0 0 11.5 2.5H10.5M6 1.5H10V3.5H6ZM8 6V11.5M6 9.5 8 11.5 10 9.5";
+/** Copy changes to clipboard: two sheets, one over the other. */
+export const COPY = "M6 6H13.5V13.5H6ZM10 6V3A0.5 0.5 0 0 0 9.5 2.5H3A0.5 0.5 0 0 0 2.5 3V9.5A0.5 0.5 0 0 0 3 10H6";

@@ -5,20 +5,18 @@
 // menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
 // searchable checklist, or a range's from and to. Beside the button, a count of what they keep, and
 // the filters' one note. Nothing here names a field: another source's types, statuses and fields
-// just work (.claude/rules/filters.md). The controls are MUI's (#394).
+// just work (.claude/rules/filters.md). The controls are MUI's (#394); the button's funnel is a
+// drawn glyph (#62), the submenu's pieces shared with the View menu's Color by (menus.tsx).
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
 import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
 import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
 import MenuList from "@mui/material/MenuList";
-import Paper from "@mui/material/Paper";
 import Popover from "@mui/material/Popover";
-import Popper from "@mui/material/Popper";
 import Radio from "@mui/material/Radio";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
@@ -39,10 +37,9 @@ import {
     type Range,
     type RangeFilter,
 } from "./filters.ts";
+import { FUNNEL, Glyph } from "./glyphs.tsx";
+import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
-
-/** Where an open filter shows: in a submenu to the right or left of the menu, or in its place. */
-type Side = "right" | "left" | "place";
 
 /**
  * The filter open, if any: one filter's options (a facet's or Under's), or a range; the row it was
@@ -54,31 +51,6 @@ type View = null | {
     readonly row: HTMLElement;
     readonly side: Side;
 };
-
-/** The submenu's width (`.fm-sub` in style.css), and the room kept between it and the window's edge. */
-const SUB_WIDTH = 320;
-const EDGE = 16;
-/** Under this window width an open filter always takes the menu's place. */
-const NARROW = 600;
-
-/** The menu's left and right edges, in the window's coordinates. */
-export interface MenuBox {
-    readonly left: number;
-    readonly right: number;
-}
-
-/**
- * Where a filter opened from the menu shows: beside the menu on the right if there's room for the
- * submenu there, else on the left, else (a narrow window) in the menu's place.
- */
-export function sideFor(menu: MenuBox | undefined, windowWidth: number): Side {
-    if (windowWidth < NARROW) return "place";
-    // Not laid out (no width, as in jsdom, which has no offsets): beside it on the right.
-    if (menu === undefined || !(menu.right > menu.left)) return "right";
-    if (windowWidth - menu.right >= SUB_WIDTH + EDGE) return "right";
-    if (menu.left >= SUB_WIDTH + EDGE) return "left";
-    return "place";
-}
 
 /** A filter picked from a list: Under (one pick) or a facet (several). */
 interface Choice {
@@ -176,11 +148,7 @@ export function Filters() {
             return;
         }
         setLast(id);
-        // Its layout box, not getBoundingClientRect's: while the menu grows open it's scaled down.
-        const paper = rowsRef.current?.closest<HTMLElement>(".fm");
-        const menu =
-            paper == null ? undefined : { left: paper.offsetLeft, right: paper.offsetLeft + paper.offsetWidth };
-        setView({ kind, id, row, side: sideFor(menu, window.innerWidth) });
+        setView({ kind, id, row, side: sideOf(rowsRef.current) });
     };
     // Escape steps back: from a filter to the rows (closing its submenu), from the rows out of the
     // menu (MUI's Modal calls onClose with "escapeKeyDown"); it goes no further, to the page's Escape,
@@ -213,7 +181,7 @@ export function Filters() {
     } else if (range !== undefined) {
         open = (
             <Fragment key={range.id}>
-                <Head name={range.name} onBack={inPlace ? back : undefined} />
+                <Head name={range.name} onBack={inPlace ? back : undefined} backLabel="Back to the filters" />
                 <RangeBox
                     filter={range}
                     range={filters.ranges[range.id] ?? OPEN}
@@ -279,41 +247,10 @@ export function Filters() {
                         Clear filters
                     </Button>
                 </Box>
-                {/*
-                 * The submenu: inside the menu's paper (no portal), so the menu's focus trap holds it
-                 * and a click on it or on another row isn't a click outside; fixed, so the paper's
-                 * scrolling doesn't clip it. Aligned with its row's top, on the side sideFor chose.
-                 */}
-                {open === null || view === null ? null : (
-                    <Popper
-                        open
-                        anchorEl={view.row}
-                        placement={view.side === "left" ? "left-start" : "right-start"}
-                        disablePortal
-                        role="presentation"
-                        className="fm-pop"
-                        popperOptions={{ strategy: "fixed" }}
-                        modifiers={[
-                            { name: "flip", enabled: false },
-                            { name: "offset", options: { offset: [-6, 6] } },
-                            // Kept in the window, sliding up or down only: the menu's scrolling paper,
-                            // Popper's default boundary, would pull it back over the rows.
-                            {
-                                name: "preventOverflow",
-                                options: { boundary: document.documentElement, padding: 8, altAxis: false },
-                            },
-                        ]}
-                    >
-                        <Paper
-                            elevation={8}
-                            className="fm-sub"
-                            data-side={view.side}
-                            role="group"
-                            aria-label={choice?.name ?? range?.name}
-                        >
-                            {open}
-                        </Paper>
-                    </Popper>
+                {open === null || view === null || view.side === "place" ? null : (
+                    <Submenu row={view.row} side={view.side} label={choice?.name ?? range?.name}>
+                        {open}
+                    </Submenu>
                 )}
             </>
         );
@@ -327,6 +264,7 @@ export function Filters() {
                 aria-haspopup="dialog"
                 aria-expanded={anchor !== null}
                 aria-label={n > 0 ? `Filters, ${n} set` : "Filters"}
+                startIcon={<Glyph d={FUNNEL} />}
                 onClick={(e) => setAnchor(e.currentTarget)}
             >
                 Filters
@@ -356,12 +294,7 @@ export function Filters() {
                 open={anchor !== null}
                 anchorEl={anchor}
                 onClose={onClose}
-                onKeyDown={(e) => {
-                    if (e.key === "Escape") {
-                        e.stopPropagation();
-                        e.nativeEvent.stopImmediatePropagation();
-                    }
-                }}
+                onKeyDown={keepEscape}
                 anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
                 slotProps={{ paper: { className: "fm", role: "dialog", "aria-label": "Filters" } }}
             >
@@ -456,22 +389,6 @@ function DoneRow({
     );
 }
 
-/** An open filter's heading: its name, after ‹ back to the rows where it took the menu's place. */
-function Head({ name, onBack }: { readonly name: string; readonly onBack: (() => void) | undefined }) {
-    return (
-        <Box className="fm-head">
-            {onBack === undefined ? null : (
-                <IconButton size="small" aria-label="Back to the filters" onClick={onBack}>
-                    ‹
-                </IconButton>
-            )}
-            <Typography component="h2" className="fm-title">
-                {name}
-            </Typography>
-        </Box>
-    );
-}
-
 export interface ChoiceOption {
     readonly id: string;
     readonly name: string;
@@ -563,7 +480,7 @@ export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps)
     }
     return (
         <>
-            <Head name={name} onBack={inPlace ? onBack : undefined} />
+            <Head name={name} onBack={inPlace ? onBack : undefined} backLabel="Back to the filters" />
             <Box className="fm-search">
                 <TextField
                     autoFocus
