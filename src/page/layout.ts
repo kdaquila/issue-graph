@@ -30,6 +30,11 @@ const ROOT: LayoutOptions = {
     "elk.json.edgeCoords": "ROOT",
     "elk.spacing.componentComponent": "40",
     "elk.aspectRatio": "1.8",
+    // Left-aligned (#20): an open box is one node in the root's layering, so its layer is as wide
+    // as the box, and a card in that layer was centred in it. Compacting left moves every top-level
+    // node as far left as its links and its neighbours allow. Root only: in a box, ELK throws
+    // ("Invalid hitboxes for scanline constraint calculation").
+    "elk.layered.compaction.postCompaction.strategy": "LEFT",
 };
 
 /** A box is at least this wide, so its header's key, state and title fit. */
@@ -195,3 +200,19 @@ export function absolute(layout: Layout, view: View, id: string): Box | undefine
 
 /** Anything that lays an ELK graph out: the page's worker, or ELK itself in the tests. */
 export type LayoutEngine = (graph: ElkNode) => Promise<ElkNode>;
+
+const COMPACTION = "elk.layered.compaction.postCompaction.strategy";
+
+/**
+ * Lays a graph out, and if ELK refuses it with the root compacted left (#20), lays it out again
+ * without: ELK's compactor throws in a box, and a centred picture beats none.
+ */
+export async function layOut(elk: LayoutEngine, graph: ElkNode): Promise<ElkNode> {
+    try {
+        return await elk(structuredClone(graph));
+    } catch (error) {
+        if (graph.layoutOptions?.[COMPACTION] === undefined) throw error;
+        const { [COMPACTION]: _dropped, ...rest } = graph.layoutOptions;
+        return elk({ ...structuredClone(graph), layoutOptions: rest });
+    }
+}
