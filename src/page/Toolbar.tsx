@@ -1,9 +1,8 @@
-// The bar over the graph: Expand all, Collapse all, Reset View, Done, Highlight, and
-// a slot for the filters (#360) and the edit controls (#361), passed in as children. MUI's (#394).
+// The bar over the graph: Expand all, Collapse all, Reset View, Highlight, and a
+// slot for the filters (#360; Done, now Closed items, is in their menu, #33) and the edit controls
+// (#361), passed in as children. MUI's (#394).
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Checkbox from "@mui/material/Checkbox";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import type { ReactNode } from "react";
@@ -14,8 +13,6 @@ export function Toolbar({ children }: { children?: ReactNode }) {
     const expandAll = useGraph((s) => s.expandAll);
     const collapseAll = useGraph((s) => s.collapseAll);
     const resetView = useGraph((s) => s.resetView);
-    const showDone = useGraph((s) => s.showDone);
-    const setShowDone = useGraph((s) => s.setShowDone);
     const highlight = useGraph((s) => s.highlight);
     const setHighlight = useGraph((s) => s.setHighlight);
     const paused = useGraph((s) => s.selected !== null && s.highlight !== "none");
@@ -26,11 +23,6 @@ export function Toolbar({ children }: { children?: ReactNode }) {
             <Button onClick={resetView} title="Close every box, hide done items, clear the selection and highlight">
                 Reset View
             </Button>
-            <FormControlLabel
-                className="check"
-                control={<Checkbox size="small" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />}
-                label="Done"
-            />
             <TextField
                 select
                 className={`hl${paused ? " paused" : ""}`}

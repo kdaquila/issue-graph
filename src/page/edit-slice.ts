@@ -62,6 +62,14 @@ export interface EditState {
      * `mayBringError` flags; `link` itself always judges in full.
      */
     linkRefused(blocker: string, item: string): string | null;
+    /** Removes a blocked-by link, as one undo step: a selected arrow's Delete or × (#31). */
+    unlink(blocker: string, item: string): void;
+    /**
+     * Moves a link to new ends, an arrow's end dragged to another card (#31): the old link removed
+     * and the new one added, as one undo step, judged as `link` judges a drop. Returns why it was
+     * refused, or null once moved.
+     */
+    relink(from: { blocker: string; item: string }, to: { blocker: string; item: string }): string | null;
     /** Takes back one pending op. */
     withdrawEdit(index: number): void;
     undo(): void;
@@ -149,20 +157,23 @@ export function derive(
 }
 
 /**
- * Judges a link from `blocker` to `item` over the edits as they stand, for drag to link (#376) and
- * the blocker picker (#2) alike: why it's refused (a self-link, one already there, or an error the
- * edits didn't have, such as a cycle or an ancestor or descendant link), or the edits with it.
+ * Judges a link from `blocker` to `item` over the edits as they stand, for drag to link (#376), the
+ * blocker picker (#2) and moving an arrow's end (#31) alike: why it's refused (a self-link, one
+ * already there, or an error the edits didn't have, such as a cycle or an ancestor or descendant
+ * link), or the edits with it. A move passes the link it replaces as `replacing`, folded in first.
  */
 function judgeLink(
     state: Pick<EditState, "base" | "edits" | "verdict"> & { analysis: Analysis | null },
     blocker: string,
     item: string,
+    replacing?: { blocker: string; item: string },
 ): { refused: string } | { edits: readonly Edit[] } {
     const { base, edits, analysis, verdict } = state;
     if (base === null || analysis === null) return { refused: "Nothing is loaded." };
     const refused = linkRefusal(analysis.model, blocker, item);
     if (refused !== null) return { refused };
-    const next = fold(base, edits, { kind: "addBlocker", item, blocker });
+    const before = replacing === undefined ? edits : fold(base, edits, { kind: "removeBlocker", ...replacing });
+    const next = fold(base, before, { kind: "addBlocker", item, blocker });
     const brought = newErrors(verdict, derive(base, next).verdict);
     if (brought[0] !== undefined) return { refused: `Not linked: ${brought[0].message}` };
     return { edits: next };
@@ -232,6 +243,19 @@ export function createEditSlice(
             if (clear) return null;
             const judged = judgeLink(state, blocker, item);
             return "refused" in judged ? judged.refused : null;
+        },
+        unlink(blocker, item) {
+            get().edit({ kind: "removeBlocker", item, blocker });
+        },
+        relink(from, to) {
+            const { analysis } = get();
+            if (analysis?.model.items.get(from.item)?.blockedBy.includes(from.blocker) !== true) {
+                return "That link is gone.";
+            }
+            const judged = judgeLink(get(), to.blocker, to.item, from);
+            if ("refused" in judged) return judged.refused;
+            push(judged.edits);
+            return null;
         },
         withdrawEdit(index) {
             push(withdraw(get().edits, index));

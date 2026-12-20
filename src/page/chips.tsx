@@ -47,8 +47,21 @@ export function LeafBar({ id }: { id: string }) {
     );
 }
 
-/** An item as a chip coloured by its status's category; a click jumps to it. */
-export function ItemChip({ id, withTitle = false }: { id: string; withTitle?: boolean }) {
+/**
+ * An item as a chip coloured by its status's category; a click jumps to it, or does `onClick` (an
+ * arrow's end only brings its card into view, #31), `title` then saying what.
+ */
+export function ItemChip({
+    id,
+    withTitle = false,
+    onClick,
+    title,
+}: {
+    id: string;
+    withTitle?: boolean;
+    onClick?: () => void;
+    title?: string;
+}) {
     const analysis = useGraph((s) => s.analysis);
     const jump = useGraph((s) => s.jump);
     if (analysis === null) return null;
@@ -58,8 +71,8 @@ export function ItemChip({ id, withTitle = false }: { id: string; withTitle?: bo
         <Chip
             size="small"
             className={`ichip ${itemClass(analysis, id)}`}
-            title={`${key} ${item?.title ?? ""} (${statusName(analysis, id)})`}
-            onClick={() => jump(id)}
+            title={`${key} ${item?.title ?? ""} (${statusName(analysis, id)})${title === undefined ? "" : `: ${title}`}`}
+            onClick={onClick ?? (() => jump(id))}
             label={
                 <>
                     {key}
