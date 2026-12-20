@@ -10,6 +10,7 @@ import { validateChangeset, validateInput } from "../src/core/validate.ts";
 import {
     changeMarks,
     clearEdits,
+    describeChange,
     editsInside,
     fold,
     judge,
@@ -53,6 +54,88 @@ function verdict(edits: readonly Edit[]) {
 }
 
 describe("folding changes into net ops", () => {
+    it("folds a status, a type and a field value like a title: one op each, and none once set back (#82)", () => {
+        const withField: Input = {
+            ...base,
+            meta: {
+                ...base.meta,
+                fields: [
+                    {
+                        id: "pri",
+                        name: "Priority",
+                        kind: "single",
+                        options: [
+                            { id: "hi", name: "High" },
+                            { id: "lo", name: "Low" },
+                        ],
+                    },
+                    {
+                        id: "tags",
+                        name: "Tags",
+                        kind: "multi",
+                        options: [
+                            { id: "a", name: "A" },
+                            { id: "b", name: "B" },
+                        ],
+                    },
+                ],
+            },
+            items: base.items.map((i) => (i.id === "PLAT-3" ? { ...i, fields: { tags: ["a"] } } : i)),
+        };
+        let edits: Edit[] = [];
+        const go = (c: Change) => (edits = fold(withField, edits, c));
+        go({ kind: "setStatus", item: "PLAT-3", status: "10001" });
+        go({ kind: "setStatus", item: "PLAT-3", status: "10002" });
+        go({ kind: "setType", item: "PLAT-3", type: null });
+        go({ kind: "setField", item: "PLAT-3", field: "pri", value: "hi" });
+        go({ kind: "setField", item: "PLAT-3", field: "tags", value: ["b", "a"] });
+        expect(edits.map((e) => e.op)).toEqual([
+            {
+                op: "setStatus",
+                item: "PLAT-3",
+                status: "10002",
+                base: { status: "10000" },
+                updatedAt: "2026-11-29T16:20:00Z",
+            },
+            { op: "setType", item: "PLAT-3", type: null, base: { type: "epic" }, updatedAt: "2026-11-29T16:20:00Z" },
+            {
+                op: "setField",
+                item: "PLAT-3",
+                field: "pri",
+                value: "hi",
+                base: { value: null },
+                updatedAt: "2026-11-29T16:20:00Z",
+            },
+            {
+                op: "setField",
+                item: "PLAT-3",
+                field: "tags",
+                value: ["b", "a"],
+                base: { value: ["a"] },
+                updatedAt: "2026-11-29T16:20:00Z",
+            },
+        ]);
+        // Back to the snapshot's values (a list in another order is the same; an empty one is none).
+        go({ kind: "setStatus", item: "PLAT-3", status: "10000" });
+        go({ kind: "setType", item: "PLAT-3", type: "epic" });
+        go({ kind: "setField", item: "PLAT-3", field: "pri", value: [] });
+        go({ kind: "setField", item: "PLAT-3", field: "tags", value: ["a"] });
+        expect(edits).toEqual([]);
+        // The ops export as a changeset@2.1 that validates, and the Changes dialog says them in words.
+        go({ kind: "setStatus", item: "PLAT-3", status: "10002" });
+        go({ kind: "setField", item: "PLAT-3", field: "tags", value: ["a", "b"] });
+        go({ kind: "setType", item: "PLAT-3", type: "story" });
+        const doc = toChangeset(withField, edits, "c", "2026-12-20T00:00:00Z");
+        expect(doc.schema).toBe("issue-graph/changeset@2.1");
+        expect(validateChangeset(JSON.parse(JSON.stringify(doc))).ok).toBe(true);
+        expect(Value.Check(schema as never, doc)).toBe(true);
+        expect(edits.map((e) => describeChange(e.op, String, withField.meta))).toEqual([
+            "status To Do → Done",
+            "Tags A → A, B",
+            "type Epic → Story",
+        ]);
+    });
+
     it("keeps one op per title, with the snapshot's base and updatedAt, and none once set back", () => {
         const twice = run(
             { kind: "setTitle", item: "PLAT-3", title: "Settings" },

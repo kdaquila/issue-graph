@@ -390,7 +390,72 @@
               }
             },
             "additionalProperties": false,
-            "description": "Reserved: not accepted in changeset@2.0."
+            "description": "Since changeset@2.1: sets the item's status to one of the input's statuses (by its id)."
+          },
+          {
+            "type": "object",
+            "required": [
+              "op",
+              "item",
+              "type",
+              "base",
+              "updatedAt"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "setType"
+              },
+              "item": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "base": {
+                "type": "object",
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              "updatedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The item's `updatedAt` in the snapshot; null where the input had none."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Since changeset@2.1: sets the item's type to one of the input's types (by its id), or clears it (null)."
           },
           {
             "type": "object",
@@ -476,7 +541,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "Reserved: not accepted in changeset@2.0."
+            "description": "Since changeset@2.1: sets the item's value of one of the input's fields (by its id), as the input writes values (an option's id, option ids, a date, a number, text), or clears it (null)."
           }
         ]
       }

@@ -1,12 +1,12 @@
 // `issue-graph/changeset@2`: the edits made in the app, as the net change per item, for an agent
-// to carry out (.claude/rules/schema.md). Every op records the value it was made against (`base`)
+// to carry out (.claude/rules/schema.md). changeset@2.1 adds setStatus, setType and setField (#82). Every op records the value it was made against (`base`)
 // and the item's `updatedAt`, so the agent can see what changed since. The app makes no new items,
 // so every op names items the snapshot has (changeset@1's `create` and `new:n` refs are gone, #9).
 import { Type, type Static } from "typebox";
 import { DateTime, Ext, Id, Strict, versionPattern } from "./common.ts";
 
 export const CHANGESET_MAJOR = 2;
-export const CHANGESET_MINOR = 0;
+export const CHANGESET_MINOR = 1;
 
 const UpdatedAt = Type.Union([DateTime, Type.Null()], {
     description: "The item's `updatedAt` in the snapshot; null where the input had none.",
@@ -54,7 +54,7 @@ export const RemoveBlocker = Strict({
     updatedAt: UpdatedAt,
 });
 
-/** Reserved for a later version: the shape is fixed now, but changeset@2.0 refuses it. */
+/** Since changeset@2.1 (#82): sets an item's status, one of the input's `meta.statuses`. */
 export const SetStatus = Strict(
     {
         op: Type.Literal("setStatus"),
@@ -63,20 +63,34 @@ export const SetStatus = Strict(
         base: Strict({ status: Type.Union([Id, Type.Null()]) }),
         updatedAt: UpdatedAt,
     },
-    "Reserved: not accepted in changeset@2.0.",
+    "Since changeset@2.1: sets the item's status to one of the input's statuses (by its id).",
 );
 
-/** Reserved for a later version: the shape is fixed now, but changeset@2.0 refuses it. */
+/** Since changeset@2.1 (#82): sets an item's type, one of the input's `meta.types`, or none. */
+export const SetType = Strict(
+    {
+        op: Type.Literal("setType"),
+        item: Id,
+        type: Type.Union([Id, Type.Null()]),
+        base: Strict({ type: Type.Union([Id, Type.Null()]) }),
+        updatedAt: UpdatedAt,
+    },
+    "Since changeset@2.1: sets the item's type to one of the input's types (by its id), or clears it (null).",
+);
+
+const FieldOpValue = Type.Union([Type.String(), Type.Number(), Type.Array(Type.String()), Type.Null()]);
+
+/** Since changeset@2.1 (#82): sets one of an item's field values, as the input holds them, or clears it. */
 export const SetField = Strict(
     {
         op: Type.Literal("setField"),
         item: Id,
         field: Id,
-        value: Type.Union([Type.String(), Type.Number(), Type.Array(Type.String()), Type.Null()]),
-        base: Strict({ value: Type.Union([Type.String(), Type.Number(), Type.Array(Type.String()), Type.Null()]) }),
+        value: FieldOpValue,
+        base: Strict({ value: FieldOpValue }),
         updatedAt: UpdatedAt,
     },
-    "Reserved: not accepted in changeset@2.0.",
+    "Since changeset@2.1: sets the item's value of one of the input's fields (by its id), as the input writes values (an option's id, option ids, a date, a number, text), or clears it (null).",
 );
 
 /** Each op's schema, by its `op` name. */
@@ -87,15 +101,19 @@ export const OPS = {
     addBlocker: AddBlocker,
     removeBlocker: RemoveBlocker,
     setStatus: SetStatus,
+    setType: SetType,
     setField: SetField,
 } as const;
 
 export type OpName = keyof typeof OPS;
 
-/** The ops changeset@2.0 refuses, though the schema gives their shape. */
-export const RESERVED_OPS: readonly OpName[] = ["setStatus", "setField"];
+/**
+ * The minor version each op came in at, where it's later than 2.0: a document naming an older
+ * minor refuses it, since a reader of that minor wouldn't know it (#82).
+ */
+export const OP_SINCE: Partial<Record<OpName, number>> = { setStatus: 1, setType: 1, setField: 1 };
 
-export const Op = Type.Union([SetTitle, SetBody, SetParent, AddBlocker, RemoveBlocker, SetStatus, SetField]);
+export const Op = Type.Union([SetTitle, SetBody, SetParent, AddBlocker, RemoveBlocker, SetStatus, SetType, SetField]);
 
 export const ChangesetSource = Strict(
     {

@@ -13,10 +13,21 @@ import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import type { ExternalLink } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
-import { ancestors, label, waitingOn } from "../core/model.ts";
-import { ItemChip, StatusChip } from "./chips.tsx";
-import { BlockersEditor, BodyEditor, ParentEditor, TitleEditor } from "./Editors.tsx";
-import { fieldValues, names } from "./describe.ts";
+import { label, waitingOn } from "../core/model.ts";
+import { ItemChip } from "./chips.tsx";
+import {
+    BlockersEditor,
+    BlocksEditor,
+    BodyEditor,
+    ChildrenEditor,
+    FieldEditor,
+    ParentEditor,
+    Part,
+    StatusEditor,
+    TitleEditor,
+    TypeEditor,
+} from "./Editors.tsx";
+import { names } from "./describe.ts";
 import { Glyph } from "./glyph.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
@@ -26,8 +37,19 @@ const EXPAND = "M9.5 3.5 5 8l4.5 4.5";
 /** The empty dock's picture: a card, and a pointer clicking it. */
 const PICK = "M1.5 2.5h10v6.5h-10z M8.5 7.5l1.6 6 1.2-2.3 2.4 2.4 1-1-2.4-2.4 2.3-1.2z";
 
-/** What's selected, as the panel shows it: the details' heading, and its body (null with nothing selected). */
-function useSelection(): { heading: string; body: ReactNode; clear: () => void } | null {
+/**
+ * What's selected, as the panel shows it (null with nothing selected): its title bar's heading
+ * ("Details" for an item, #82, whose title is its first part; "#a blocks #b" for an arrow), what
+ * sits beside it (an item's link at the source), its body, and `name`, what's selected in words, for
+ * the collapsed strip's accessible name.
+ */
+function useSelection(): {
+    heading: string;
+    beside: ReactNode;
+    name: string;
+    body: ReactNode;
+    clear: () => void;
+} | null {
     const analysis = useGraph((s) => s.analysis);
     const selected = useGraph((s) => s.selected);
     const select = useGraph((s) => s.select);
@@ -38,13 +60,24 @@ function useSelection(): { heading: string; body: ReactNode; clear: () => void }
     if (arrow !== null)
         return {
             heading: arrowHeading(analysis, arrow),
+            beside: null,
+            name: arrowHeading(analysis, arrow),
             body: <ArrowDetails analysis={analysis} arrow={arrow} />,
             clear: () => selectArrow(null),
         };
     // Nothing selected, or a selection the input no longer holds (gone after a Refresh).
     if (item === undefined) return null;
+    const key = label(analysis.model, item.id);
     return {
-        heading: `${label(analysis.model, item.id)} ${item.title}`,
+        heading: "Details",
+        // The link beside the heading (#82; #57 had it as the details' first line).
+        beside:
+            item.url === undefined ? null : (
+                <Link className="source-link" href={item.url} target="_blank" rel="noreferrer" noWrap>
+                    Open {key} at the source ↗
+                </Link>
+            ),
+        name: `${key} ${item.title}`,
         body: <ItemDetails analysis={analysis} id={item.id} />,
         clear: () => select(null),
     };
@@ -68,6 +101,7 @@ export function Panel() {
                 <Typography variant="subtitle1" component="h2" id="panel-title" title={shown.heading} noWrap>
                     {shown.heading}
                 </Typography>
+                {shown.beside}
                 <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
                     ×
                 </IconButton>
@@ -108,7 +142,7 @@ export function DockedPanel({
 }) {
     const shown = useSelection();
     if (collapsed) {
-        const expand = shown === null ? "Expand the details panel" : `Expand the details panel: ${shown.heading}`;
+        const expand = shown === null ? "Expand the details panel" : `Expand the details panel: ${shown.name}`;
         return (
             <aside className="dock-panel dock-strip" aria-label="Details (collapsed)">
                 <ButtonBase
@@ -132,6 +166,7 @@ export function DockedPanel({
                 <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
                     {heading}
                 </Typography>
+                {shown?.beside ?? null}
                 {shown === null ? null : (
                     <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
                         ×
@@ -158,31 +193,6 @@ export function DockedPanel({
                 </div>
             )}
         </aside>
-    );
-}
-
-function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
-    return (
-        <section className="psec">
-            <Typography variant="subtitle2" component="h3" className="psec-h">
-                {title}
-                {count === undefined ? null : <span className="n"> ({count})</span>}
-            </Typography>
-            {children}
-        </section>
-    );
-}
-
-function Chips({ ids, empty = "None" }: { ids: readonly string[]; empty?: string }) {
-    if (ids.length === 0) return <Typography className="none">{empty}</Typography>;
-    return (
-        <ul className="chips">
-            {ids.map((id) => (
-                <li key={id}>
-                    <ItemChip id={id} withTitle />
-                </li>
-            ))}
-        </ul>
     );
 }
 
@@ -281,14 +291,17 @@ function moveHint(grips: SelectedArrow["grips"]): string {
     }
 }
 
-/** The selected item: its link at the source, its status, type, fields, where it sits, its links, its waits and its children. */
+/**
+ * The selected item, every part a heading with its value or controls under it (#82), in order: its
+ * title, status, type, parent, each of the input's fields, labels, assignees, blocked by, blocks, the
+ * waits it inherits, children, "Outside this graph" (its `external` links as text, #24) and its body.
+ * Its link at the source sits in the panel's title bar.
+ */
 export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }) {
     const input = useGraph((s) => s.input);
     const { model } = analysis;
     const item = model.items.get(id);
     if (item === undefined || input === null) return null;
-    const type = input.meta.types?.find((t) => t.id === item.type);
-    const under = ancestors(model, id).toReversed();
     const inherited = waitingOn(model, id).filter((w) => w.who !== id);
     const labels = names(input.meta.labels, item.labels);
     const people = names(input.meta.people, item.assignees);
@@ -296,64 +309,38 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
     const outsideParent = external.find((x) => x.rel === "parent");
     return (
         <div className="details">
-            {/* The link first, under the header (#57), not after a body that can run for pages. */}
-            {item.url === undefined ? null : (
-                <Typography className="source-link">
-                    <Link href={item.url} target="_blank" rel="noreferrer">
-                        Open {label(model, id)} at the source ↗
-                    </Link>
-                </Typography>
-            )}
             <TitleEditor key={`title:${id}`} id={id} title={item.title} />
-            <p className="state-line">
-                <StatusChip id={id} />
-                {type === undefined ? null : <span className="tag">{type.name}</span>}
-            </p>
-            <ParentEditor key={`parent:${id}`} analysis={analysis} id={id}>
-                <p className="under">
-                    Under:{" "}
-                    {under.length === 0 && outsideParent !== undefined ? (
-                        <span className="muted">
+            <StatusEditor analysis={analysis} id={id} />
+            <TypeEditor analysis={analysis} id={id} />
+            <ParentEditor
+                key={`parent:${id}`}
+                analysis={analysis}
+                id={id}
+                outside={
+                    outsideParent === undefined ? undefined : (
+                        <>
                             <External link={outsideParent} />, outside this graph
-                        </span>
-                    ) : under.length === 0 ? (
-                        <span className="muted">the top level</span>
-                    ) : (
-                        under.map((a, i) => (
-                            <span key={a}>
-                                {i > 0 ? " › " : ""}
-                                <ItemChip id={a} />
-                            </span>
-                        ))
-                    )}
-                </p>
-            </ParentEditor>
-            <dl className="fields">
-                {fieldValues(input, item).map((f) => (
-                    <div key={f.name}>
-                        <dt>{f.name}</dt>
-                        <dd>{f.value}</dd>
-                    </div>
-                ))}
-                {labels.length > 0 ? (
-                    <div>
-                        <dt>Labels</dt>
-                        <dd>{labels.join(", ")}</dd>
-                    </div>
-                ) : null}
-                {people.length > 0 ? (
-                    <div>
-                        <dt>Assignees</dt>
-                        <dd>{people.join(", ")}</dd>
-                    </div>
-                ) : null}
-            </dl>
+                        </>
+                    )
+                }
+            />
+            {(input.meta.fields ?? []).map((f) => (
+                <FieldEditor key={`field:${id}:${f.id}`} id={id} field={f} value={item.fields?.[f.id]} />
+            ))}
+            {labels.length > 0 ? (
+                <Part title="Labels">
+                    <Typography className="value">{labels.join(", ")}</Typography>
+                </Part>
+            ) : null}
+            {people.length > 0 ? (
+                <Part title="Assignees">
+                    <Typography className="value">{people.join(", ")}</Typography>
+                </Part>
+            ) : null}
             <BlockersEditor key={`blockers:${id}`} analysis={analysis} id={id} />
-            <Section title="Blocks" count={model.blocks.get(id)?.length ?? 0}>
-                <Chips ids={model.blocks.get(id) ?? []} />
-            </Section>
+            <BlocksEditor key={`blocks:${id}`} analysis={analysis} id={id} />
             {inherited.length > 0 ? (
-                <Section title="Waits through its parents" count={inherited.length}>
+                <Part title="Waits through its parents" count={inherited.length}>
                     <ul className="lines">
                         {inherited.map((w) => (
                             <li key={`${w.who}<${w.blocker}`}>
@@ -361,15 +348,11 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                             </li>
                         ))}
                     </ul>
-                </Section>
+                </Part>
             ) : null}
-            {(model.children.get(id)?.length ?? 0) > 0 ? (
-                <Section title="Children" count={model.children.get(id)?.length ?? 0}>
-                    <Chips ids={model.children.get(id) ?? []} />
-                </Section>
-            ) : null}
+            <ChildrenEditor key={`children:${id}`} analysis={analysis} id={id} />
             {external.length > 0 ? (
-                <Section title="Outside this graph" count={external.length}>
+                <Part title="Outside this graph" count={external.length}>
                     <ul className="lines external">
                         {external.map((x) => (
                             <li key={`${x.rel}:${x.key}`}>
@@ -377,7 +360,7 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                             </li>
                         ))}
                     </ul>
-                </Section>
+                </Part>
             ) : null}
             <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
         </div>

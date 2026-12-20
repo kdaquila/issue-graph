@@ -6,14 +6,14 @@
     ],
     "changeset-bad-op.json": ["$.ops[0].base: Required, but missing.", "$.ops[0].title: Should not be empty."],
     "changeset-create.json": [
-        "$.ops[0].op: Unknown op \"create\": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker."
+        "$.ops[0].op: Unknown op \"create\": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker, setStatus, setType, setField."
     ],
     "changeset-no-ops.json": ["$.ops: Required, but missing."],
-    "changeset-reserved-op.json": [
-        "$.ops[0].op: setStatus is reserved for a later version: changeset@2.0 doesn't accept it."
+    "changeset-newer-op.json": [
+        "$.ops[0].op: setStatus came in at changeset@2.1: this document says changeset@2.0, which doesn't have it."
     ],
     "changeset-unknown-op.json": [
-        "$.ops[0].op: Unknown op \"delete\": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker."
+        "$.ops[0].op: Unknown op \"delete\": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker, setStatus, setType, setField."
     ],
     "dangling-blocker.json": [
         "$.items[1].blockedBy[1]: Item \"B\"'s blocker \"Q\" isn't an item in the file. Every reference must resolve: a producer includes everything an included item points at."

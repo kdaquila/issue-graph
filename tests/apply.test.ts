@@ -42,7 +42,9 @@ describe("applyOps", () => {
             { op: "setParent", item: "1", parent: "2", base: { parent: null }, updatedAt: null },
             { op: "addBlocker", item: "1", blocker: "1", base: { blockedBy: [] }, updatedAt: null },
             { op: "addBlocker", item: "1", blocker: "new:4", base: { blockedBy: [] }, updatedAt: null },
-            { op: "setStatus", item: "1", status: "done", base: { status: "todo" }, updatedAt: null },
+            { op: "setStatus", item: "1", status: "nope", base: { status: "todo" }, updatedAt: null },
+            { op: "setType", item: "1", type: "bug", base: { type: null }, updatedAt: null },
+            { op: "setField", item: "1", field: "pri", value: "high", base: { value: null }, updatedAt: null },
         ];
         const out = applyOps(base(), ops);
         expect(out.problems.map((p) => p.path)).toEqual([
@@ -50,10 +52,68 @@ describe("applyOps", () => {
             "$.ops[1].parent",
             "$.ops[2].blocker",
             "$.ops[3].blocker",
-            "$.ops[4].op",
+            "$.ops[4].status",
+            "$.ops[5].type",
+            "$.ops[6].field",
         ]);
         expect(out.problems[1]?.message).toBe("2 is 1 or under it: the parent chain would loop.");
         expect(out.input.items.map((i) => i.id)).toEqual(["1", "2", "3"]);
+    });
+
+    it("sets a status, a type and field values, checking them against the input's metadata (#82)", () => {
+        const input = makeInput(
+            [
+                ["1", "todo", null, [], { type: "bug", fields: { pri: "high", tags: ["a"] } }],
+                ["2", "todo", null],
+            ],
+            {},
+        );
+        input.meta.types = [
+            { id: "bug", name: "Bug" },
+            { id: "task", name: "Task" },
+        ];
+        input.meta.fields = [
+            {
+                id: "pri",
+                name: "Priority",
+                kind: "single",
+                options: [
+                    { id: "high", name: "High" },
+                    { id: "low", name: "Low" },
+                ],
+            },
+            {
+                id: "tags",
+                name: "Tags",
+                kind: "multi",
+                options: [
+                    { id: "a", name: "A" },
+                    { id: "b", name: "B" },
+                ],
+            },
+            { id: "due", name: "Due", kind: "date" },
+            { id: "est", name: "Estimate", kind: "number" },
+        ];
+        const ops: Op[] = [
+            { op: "setStatus", item: "1", status: "done", base: { status: "todo" }, updatedAt: null },
+            { op: "setType", item: "1", type: null, base: { type: "bug" }, updatedAt: null },
+            { op: "setField", item: "1", field: "pri", value: null, base: { value: "high" }, updatedAt: null },
+            { op: "setField", item: "1", field: "tags", value: ["b", "a"], base: { value: ["a"] }, updatedAt: null },
+            { op: "setField", item: "2", field: "due", value: "2027-01-02", base: { value: null }, updatedAt: null },
+            { op: "setField", item: "2", field: "est", value: 3, base: { value: 2 }, updatedAt: null },
+            { op: "setField", item: "2", field: "pri", value: "urgent", base: { value: null }, updatedAt: null },
+            { op: "setType", item: "2", type: "task", base: { type: null }, updatedAt: null },
+        ];
+        const out = applyOps(input, ops);
+        expect(out.problems.map((p) => [p.path, p.message])).toEqual([
+            ["$.ops[6].value", 'The value doesn\'t fit: field "Priority" has no option "urgent".'],
+        ]);
+        expect(out.stale.map((p) => p.path)).toEqual(["$.ops[5]"]); // the estimate was none, not 2
+        const [one, two] = out.input.items;
+        expect(one).toMatchObject({ status: "done", type: null, fields: { tags: ["b", "a"] } });
+        expect(one?.fields?.["pri"]).toBeUndefined();
+        expect(two).toMatchObject({ type: "task", fields: { due: "2027-01-02", est: 3 } });
+        expect(analyse(out.input).model.status.get("1")?.category).toBe("closed");
     });
 
     it("applies an op over a changed value, and says so", () => {
