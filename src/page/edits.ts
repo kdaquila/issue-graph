@@ -224,23 +224,31 @@ export function judge(
     return { errors, warnings };
 }
 
-/** An op in words, for the Changes list. */
+/** An op in words, naming its item: the Changes dialog's line for an item the input no longer holds. */
 export function describeOp(op: Op, name: (id: string) => string): string {
+    return `${name(op.item)}: ${describeChange(op, name)}`;
+}
+
+/**
+ * What an op does to its item, without naming the item: the Changes dialog (#70) shows the item as
+ * its chip beside these words, so its number is said once.
+ */
+export function describeChange(op: Op, name: (id: string) => string): string {
     switch (op.op) {
         case "setTitle":
-            return `${name(op.item)}: title “${op.base.title}” → “${op.title}”`;
+            return `title “${op.base.title}” → “${op.title}”`;
         case "setBody":
-            return `${name(op.item)}: body edited`;
+            return "body edited";
         case "setParent":
-            return `${name(op.item)}: parent ${op.base.parent === null ? "none (top level)" : name(op.base.parent)} → ${
+            return `parent ${op.base.parent === null ? "none (top level)" : name(op.base.parent)} → ${
                 op.parent === null ? "none (top level)" : name(op.parent)
             }`;
         case "addBlocker":
-            return `${name(op.item)}: now blocked by ${name(op.blocker)}`;
+            return `now blocked by ${name(op.blocker)}`;
         case "removeBlocker":
-            return `${name(op.item)}: no longer blocked by ${name(op.blocker)}`;
+            return `no longer blocked by ${name(op.blocker)}`;
         default:
-            return `${op.op} ${op.item}`;
+            return op.op;
     }
 }
 
