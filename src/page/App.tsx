@@ -9,6 +9,7 @@ import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
+import Divider from "@mui/material/Divider";
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
@@ -23,7 +24,7 @@ import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
 import { ChangesButton } from "./EditControls.tsx";
-import { Filters, FilterStatus } from "./Filters.tsx";
+import { FilterNote, Filters } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { Logo } from "./Logo.tsx";
@@ -552,8 +553,10 @@ function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
                     <Toolbar>
                         <ViewMenu />
                         <Filters />
+                        {/* File Explorer's rule before its ⋯ (#94). */}
+                        <Divider orientation="vertical" component="div" className="bar-sep" />
                         <MoreMenu imports={imports} />
-                        <FilterStatus />
+                        <FilterNote />
                     </Toolbar>
                     <Main engine={engine} />
                 </>
