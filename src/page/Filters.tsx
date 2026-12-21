@@ -1,4 +1,4 @@
-// The filters in the bar (#360, #21): one Filters button, marked with how many are set, opening a
+// The filters in the bar (#360, #21): one Filters button, opening a
 // menu of rows, one per filter the input's metadata offers (each facet, each date and number range,
 // filters.ts) whose field Manage fields, in the View menu, hasn't turned off (#92; Manage filters,
 // #77, before it), each saying what it's set to; a row opens that filter in a submenu beside the
@@ -6,7 +6,8 @@
 // searchable checklist, or a range's from and to. Closed items are hidden by Status's default, open
 // and active statuses picked, which counts as set (#77). The menu is held to the window's height
 // below its button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the ⋯
-// menu (#72), `FilterStatus`: a count of what they keep, and the filters' one note. Nothing here
+// menu (#72), `ClearFilters`: how many are set away from the default, and × to clear them (#115,
+// in place of the button's count badge); and the filters' one note. Nothing here
 // names a field: another source's types, statuses and fields just work (.claude/rules/filters.md).
 // The controls are MUI's (#394); the button's funnel is a drawn glyph (#62), the button a
 // command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Card chip (menus.tsx).
@@ -27,7 +28,7 @@ import { filterView } from "./filter-store.ts";
 import { BarButton } from "./Toolbar.tsx";
 import {
     active,
-    activeCount,
+    changedCount,
     counts,
     cssColor,
     pickSummary,
@@ -37,7 +38,8 @@ import {
     type Range,
     type RangeFilter,
 } from "./filters.ts";
-import { FUNNEL } from "./glyph.tsx";
+import Tooltip from "@mui/material/Tooltip";
+import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 
@@ -133,8 +135,6 @@ export function Filters() {
               ],
     );
     const ranges = allRanges.filter((r) => !hidden.has(r.id));
-    // Status's default counts (#77): it hides closed items, and the button says so.
-    const n = activeCount(filters);
 
     const close = () => {
         setAnchor(null);
@@ -254,20 +254,14 @@ export function Filters() {
     return (
         <Box className="filters" role="group" aria-label="The filters">
             <BarButton
-                className={`filters-btn${n > 0 ? " on" : ""}`}
-                color={n > 0 ? "primary" : "inherit"}
+                className="filters-btn"
+                color="inherit"
                 icon={FUNNEL}
                 open={anchor !== null}
                 aria-haspopup="dialog"
-                aria-label={n > 0 ? `Filters, ${n} set` : "Filters"}
                 onClick={(e) => setAnchor(e.currentTarget)}
             >
                 Filters
-                {n > 0 ? (
-                    <span className="filters-n" aria-hidden="true">
-                        {n}
-                    </span>
-                ) : null}
             </BarButton>
             <Popover
                 open={anchor !== null}
@@ -287,6 +281,37 @@ export function Filters() {
                 {body}
             </Popover>
         </Box>
+    );
+}
+
+/**
+ * The clear-filters button (#115), after ⋯ as File Explorer puts its own after the rule: × and how
+ * many filters are set away from the source's default ("× 2 filters"), doing what Clear filters in
+ * the menu does. Hidden at the default, so it shows only when there's something to clear.
+ */
+export function ClearFilters() {
+    const ready = useGraph((s) => s.analysis !== null);
+    const filters = useGraph((s) => s.filters);
+    const byDefault = useGraph((s) => s.defaultFilters);
+    const clearFilters = useGraph((s) => s.clearFilters);
+    const n = changedCount(filters, byDefault);
+    if (!ready || n === 0) return null;
+    const what = `${n} filter${n === 1 ? "" : "s"}`;
+    return (
+        <Tooltip title="Clear filters">
+            <Button
+                className="clear-filters"
+                variant="outlined"
+                color="inherit"
+                size="small"
+                disableFocusRipple
+                startIcon={<Glyph d={CROSS} size={12} />}
+                aria-label={`Clear ${what}`}
+                onClick={clearFilters}
+            >
+                {what}
+            </Button>
+        </Tooltip>
     );
 }
 

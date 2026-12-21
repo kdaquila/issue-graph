@@ -30,8 +30,6 @@ export function Glyph({
 
 /** The bar's ⌄ (#72), after the label of a button that opens a menu: drawn 12 px, centred in its box. */
 export const DROPDOWN = "M4 6 8 10 12 6";
-/** Up one level (#36). */
-export const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
 /** A ›: turned a quarter down while its menu is open. */
 export const CHEVRON = "M6 3.5 10.5 8 6 12.5";
 /** Refresh: an arc turning clockwise, its head at the top right. */
@@ -55,6 +53,8 @@ export const DROP = "M8 1.8C6.5 4 3.5 7.2 3.5 10A4.5 4.5 0 0 0 12.5 10C12.5 7.2 
 /** Manage fields (#92): a switch, its knob on. */
 export const SWITCH =
     "M5.5 4.5H10.5A3.5 3.5 0 0 1 10.5 11.5H5.5A3.5 3.5 0 0 1 5.5 4.5ZM12 8A1.5 1.5 0 1 1 9 8A1.5 1.5 0 1 1 12 8Z";
+/** The clear-filters button's × (#115). */
+export const CROSS = "M4 4 12 12M12 4 4 12";
 /** The ⋯ menu: three dots, zero-length strokes the round caps make round (`.glyph-dots` thickens them). */
 export const DOTS = "M3 8H3M8 8H8M13 8H13";
 /** Import from file: a page with its corner folded, an arrow coming down into it. */

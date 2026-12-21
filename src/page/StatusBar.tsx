@@ -1,7 +1,7 @@
 // The status bar (#94): a thin bar along the bottom of the graph's pane, not under the Details panel,
 // as File Explorer has its "N items" bar; the filters' match count at its left, and at its right end
-// the source and its age (#103, from the header row it replaced): "<name>, from the local server, as
-// of 22 h ago", warning when the snapshot is over a day old, or a session plan's title, links and
+// the source and its age (#103, from the header row it replaced): "From the local server, as of 22 h
+// ago", without the source's name, which the address bar shows (#115), warning when the snapshot is over a day old, or a session plan's title, links and
 // last update. It sits below the canvas rather than over it, so neither the graph nor its controls
 // are ever under it, and the canvas is that much shorter.
 import Box from "@mui/material/Box";
@@ -79,7 +79,7 @@ export function SourceLine({ now }: { now: () => number }) {
     ) : (
         <Typography component="span" className="source" aria-live="off">
             <span className="source-text">
-                <strong>{input.source.name ?? input.source.kind ?? "Input"}</strong>, from {from}, as of {when}
+                From {from}, as of {when}
             </span>
             {a.stale ? (
                 <span className="stale" role="note">

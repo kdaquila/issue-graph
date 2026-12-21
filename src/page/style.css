@@ -449,17 +449,22 @@ code {
     align-items: center;
     gap: 14px 12px;
 }
-.filters-n {
-    margin-left: 6px;
-    min-width: 20px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--acc);
-    color: var(--panel);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 20px;
-    text-align: center;
+/* The clear-filters button after ⋯ (#115): outlined and compact, × and how many are set, in the
+   ink; shorter than the bar's 32 px buttons, centred on them, a ring on keyboard focus as theirs. */
+.clear-filters {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border-color: var(--rule);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.clear-filters .MuiButton-startIcon {
+    margin: 0 6px 0 0;
+}
+.clear-filters.Mui-focusVisible {
+    outline: 2px solid var(--acc);
+    outline-offset: 1px;
 }
 .fm {
     width: 320px;

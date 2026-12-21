@@ -115,7 +115,7 @@ describe("a session plan on the page", () => {
         expect(card("design").classList.contains("c-closed")).toBe(true);
         expect(card("api-db").classList.contains("c-active")).toBe(true);
         // Shown by default, so not counted as a filter set (#33): a plan's default sets no Status, so it opens whole (#77).
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
+        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/ })).toBeNull();
         expect(screen.queryByText(/is the session still working/)).toBeNull();
         expect(await screen.findByRole("combobox", { name: "Showing" })).toBeTruthy();
     });

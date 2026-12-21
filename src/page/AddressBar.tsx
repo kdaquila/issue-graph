@@ -1,6 +1,6 @@
 // The address row (#36), the page's first row since #103 folded the header into it: the mark and
 // the name at its left (and, while the server has plans, the Showing picker), then an address bar in the manner of a file
-// explorer's (Up one level, Refresh, then the selection's path: the source, each ancestor and the
+// explorer's (Refresh, then the selection's path: the source, each ancestor and the
 // selected item, with a › after each node that lists its children), and Search at its right end.
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
 // filter that hides it is cleared with a note); the source's button clears the selection. When the
@@ -22,7 +22,7 @@ import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
-import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyph.tsx";
+import { CHEVRON, Glyph, LENS, REFRESH } from "./glyph.tsx";
 import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";
 
@@ -295,7 +295,6 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
     const rootName = plan?.title ?? input.source.name ?? input.source.kind ?? "Input";
     const folded = Math.min(step, middle);
     const compact = step > middle;
-    const parent = path.length >= 2 ? path[path.length - 2]! : null;
 
     const nodes = [ROOT, ...path];
     // The folded nodes are path[0 .. folded), nodes[1 .. folded].
@@ -306,11 +305,6 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
         setMenu(null);
         if (node === ROOT) select(null);
         else jump(node);
-    };
-    const up = () => {
-        if (selected === null) return;
-        if (parent === null) select(null);
-        else jump(parent);
     };
     const nameOf = (node: string) => (node === ROOT ? rootName : label(model, node));
     const chevron = (node: string) => {
@@ -342,22 +336,6 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
 
     return (
         <Box className={compact ? "address compact" : "address"} role="group" aria-label="Address">
-            <IconButton
-                className="addr-btn"
-                size="small"
-                aria-label="Up one level"
-                title={
-                    selected === null
-                        ? "Up one level: nothing is selected"
-                        : parent === null
-                          ? `Up one level: to ${rootName}`
-                          : `Up one level: to ${label(model, parent)}`
-                }
-                disabled={selected === null}
-                onClick={up}
-            >
-                <Glyph d={UP} />
-            </IconButton>
             <IconButton
                 className="addr-btn"
                 size="small"

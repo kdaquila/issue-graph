@@ -25,7 +25,7 @@ import { AddressRow } from "./AddressBar.tsx";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
 import { useUndoKeys } from "./EditControls.tsx";
-import { FilterNote, Filters } from "./Filters.tsx";
+import { ClearFilters, FilterNote, Filters } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
@@ -471,6 +471,7 @@ function Body({ loaded, engine, now, imports }: BodyProps) {
                         {/* File Explorer's rule before its ⋯ (#94). */}
                         <Divider orientation="vertical" component="div" className="bar-sep" />
                         <MoreMenu imports={imports} />
+                        <ClearFilters />
                         <FilterNote />
                     </Toolbar>
                     <Main engine={engine} now={now} />
