@@ -736,6 +736,38 @@ function statusChecks(): (string | null)[] {
         .map((o) => o.getAttribute("aria-checked"));
 }
 
+/** Opens Manage fields from the View menu (#92), returning its item, which takes the focus back. */
+function openManageFields(): HTMLElement {
+    if (document.querySelector(".vm") === null) fireEvent.click(screen.getByRole("button", { name: "View" }));
+    const item = within(screen.getByRole("dialog", { name: "View" })).getByRole("menuitem", { name: "Manage fields" });
+    // Focused, as a real click or Enter leaves it, so the dialog gives the focus back.
+    act(() => item.focus());
+    fireEvent.click(item);
+    return item;
+}
+
+/** Manage fields' switches, in order. */
+function fieldSwitches(): HTMLElement[] {
+    return within(screen.getByRole("dialog", { name: "Manage fields" })).getAllByRole("switch");
+}
+
+/** A field's switch in Manage fields, by the field's name. */
+function fieldSwitch(name: string): HTMLElement {
+    return within(screen.getByRole("dialog", { name: "Manage fields" })).getByRole("switch", {
+        name: new RegExp(`^${name}`),
+    });
+}
+
+/** A field's row in Manage fields, by its id. */
+function fieldRow(id: string): HTMLElement {
+    return document.querySelector<HTMLElement>(`.mf [data-field="${id}"]`)!;
+}
+
+/** A part of the docked Details panel, by its heading, or null. */
+function part(name: string): HTMLElement | null {
+    return within(screen.getByRole("complementary")).queryByRole("region", { name });
+}
+
 describe("the filters", () => {
     it("sit behind one Filters button, not in a row under the bar", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
@@ -984,48 +1016,120 @@ describe("the filters", () => {
         expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
     });
 
-    it("list only the filters Manage filters keeps, remembered over a reload (#77)", async () => {
+    it("turn a field off in the Filters menu and Details at once from the View menu's Manage fields (#92)", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        act(() => store.getState().jump("PLAT-4"));
+        await waitFor(() => expect(part("Milestone")?.textContent).toMatch(/Q1/));
+        expect(part("Labels")?.textContent).toMatch(/backend/);
+        const manage = openManageFields();
+        const dialog = screen.getByRole("dialog", { name: "Manage fields" });
+        // The optional fields only, in the details' order: the input's fields (a text one too), then the rest.
+        expect(fieldSwitches().map((b) => b.closest("[data-field]")?.getAttribute("data-field"))).toEqual([
+            "field:cf-team",
+            "field:cf-plat",
+            "field:cf-points",
+            "field:cf-notes",
+            "milestone",
+            "labels",
+            "assignees",
+            "author",
+        ]);
+        for (const core of ["Title", "Body", "Status", "Type", "Parent", "Blocked by", "Blocks", "Children"])
+            expect(within(dialog).queryByRole("switch", { name: new RegExp(`^${core}`) })).toBeNull();
+        expect(fieldSwitches().every((b) => (b as HTMLInputElement).checked)).toBe(true);
+
+        // Off: gone from the Filters menu and from Details; the core stays in both.
+        fireEvent.click(fieldSwitch("Milestone"));
+        fireEvent.click(fieldSwitch("Story points"));
+        fireEvent.click(fieldSwitch("Notes"));
+        expect((fieldSwitch("Milestone") as HTMLInputElement).checked).toBe(false);
+        // Escape closes the dialog only, the focus back on its item in the View menu.
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
+        expect(document.activeElement).toBe(manage);
+        await closeView();
+        expect(part("Milestone")).toBeNull();
+        expect(part("Story points")).toBeNull();
+        expect(part("Notes")).toBeNull();
+        for (const core of ["Title", "Status", "Type", "Parent", "Blocked by", "Blocks", "Children", "Body"])
+            expect(part(core)).not.toBeNull();
+        expect(part("Team")).not.toBeNull();
+        expect(part("Labels")).not.toBeNull();
+        expect(filterNames()).toEqual(["Type", "Status", "Team", "Platforms", "Labels", "Assignees", "Author"]);
+        expect(rangeNames()).toEqual([]);
+        await closeFilters();
+        cleanup();
+
+        // Remembered per source, over a reload.
+        const again = createGraphStore(localStorage);
+        render(createElement(App, { engine, store: again, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(filterNames()).toEqual(["Type", "Status", "Team", "Platforms", "Labels", "Assignees", "Author"]);
+        await closeFilters();
+        act(() => again.getState().jump("PLAT-4"));
+        await waitFor(() => expect(part("Labels")).not.toBeNull());
+        expect(part("Milestone")).toBeNull();
+
+        // On again: back in both.
+        openManageFields();
+        fireEvent.click(fieldSwitch("Milestone"));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
+        await closeView();
+        expect(part("Milestone")?.textContent).toMatch(/Q1/);
+        expect(filterNames()).toEqual([
+            "Type",
+            "Status",
+            "Team",
+            "Platforms",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
+        expect(summary("milestone")).toBe("Any");
+    });
+
+    it("clear a field's filter as it's turned off, saying so first (#92)", async () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         pick("labels", "backend");
         await waitFor(() =>
             expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set"),
         );
-        openFilters();
-        // Focused, as a real click or Enter leaves it, so the dialog gives the focus back.
-        const manage = screen.getByRole("button", { name: "Manage filters" });
-        act(() => manage.focus());
-        fireEvent.click(manage);
-        const dialog = screen.getByRole("dialog", { name: "Manage filters" });
-        const box = (name: string) => within(dialog).getByRole("checkbox", { name: new RegExp(`^${name}`) });
-        expect(within(dialog).getAllByRole("checkbox")).toHaveLength(6);
-        // Status always stays; a set filter says hiding it clears it.
-        expect((box("Status") as HTMLInputElement).disabled).toBe(true);
-        expect(within(dialog).getByText("Set: taking it out clears it")).toBeTruthy();
-        fireEvent.click(box("Labels"));
-        fireEvent.click(box("Author"));
-        expect((box("Labels") as HTMLInputElement).checked).toBe(false);
+        await closeFilters();
+        openManageFields();
+        expect(fieldRow("labels").textContent).toMatch(/Filtered: turning it off clears its filter/);
+        expect(fieldRow("milestone").textContent).not.toMatch(/Filtered/);
+        fireEvent.click(fieldSwitch("Labels"));
+        // Nothing filters the graph from a field that's off: its filter went with it.
         expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
-        // Escape closes the dialog only; the menu behind it shows the rows left.
-        fireEvent.keyDown(dialog, { key: "Escape" });
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage filters" })).toBeNull());
-        // Focus back on Manage filters, in the menu.
-        expect(document.activeElement).toBe(manage);
+        expect(fieldRow("labels").textContent).not.toMatch(/Filtered/);
+        fireEvent.click(fieldSwitch("Labels"));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
+        await closeView();
+        expect(summary("labels")).toBe("Any");
+    });
+
+    it("read what Manage filters saved, Type back in the menu (#92)", async () => {
+        // #77's save: Type could be taken out of the menu then; it's core now, and always listed.
+        localStorage.setItem(
+            "issue-graph:filter-menu:1:synthetic:PLAT",
+            JSON.stringify({ hidden: ["type", "status", "labels", "author", "gone"] }),
+        );
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        expect([...store.getState().hiddenFields].toSorted()).toEqual(["author", "labels"]);
         expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Assignees"]);
         await closeFilters();
-        cleanup();
-
-        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
-        await waitFor(() => card("PLAT-12"));
-        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Assignees"]);
-        fireEvent.click(screen.getByRole("button", { name: "Manage filters" }));
-        fireEvent.click(
-            within(screen.getByRole("dialog", { name: "Manage filters" })).getByRole("checkbox", { name: /^Labels/ }),
-        );
-        fireEvent.click(screen.getByRole("button", { name: "Done" }));
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage filters" })).toBeNull());
-        expect(filterNames()).toEqual(["Type", "Status", "Milestone", "Labels", "Assignees"]);
-        expect(summary("labels")).toBe("Any");
+        // A core field can't be turned off.
+        act(() => store.getState().setFieldShown("type", false));
+        act(() => store.getState().setFieldShown("status", false));
+        expect([...store.getState().hiddenFields].toSorted()).toEqual(["author", "labels"]);
     });
 
     it("hold the menu to the window's height under its button, the foot kept in view (#77)", async () => {
@@ -1052,7 +1156,8 @@ describe("the filters", () => {
             within(paper.querySelector<HTMLElement>(".fm-foot")!)
                 .getAllByRole("button")
                 .map((b) => b.textContent),
-        ).toEqual(["Manage filters", "Clear filters"]);
+        ).toEqual(["Clear filters"]);
+        expect(within(paper).queryByRole("button", { name: /Manage/ })).toBeNull();
     });
 
     it("keep a range, either end open, cleared by its ×, and saved across a reload", async () => {
@@ -1398,6 +1503,7 @@ describe("the bar and the header (#62)", () => {
             "Collapse all",
             "Reset view",
             "Color by",
+            "Manage fields",
         ]);
         for (const item of items) expect(item.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
         expect(document.activeElement).toBe(items[0]);

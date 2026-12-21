@@ -480,7 +480,7 @@ code {
     gap: 8px;
     padding: 8px 12px;
 }
-/* Manage filters (#77): a checkbox per filter, a note under a set one or Status. */
+/* Manage fields (#92; Manage filters, #77, before it): a switch per field, a note under a filtered one. */
 .mf-lede {
     margin-bottom: 8px;
     color: var(--mut);
@@ -490,13 +490,17 @@ code {
     align-items: flex-start;
     margin-right: 0;
 }
-.mf-row .MuiCheckbox-root {
-    padding-top: 6px;
+.mf-row .MuiSwitch-root {
+    flex: none;
+    margin: 4px 4px 0 0;
 }
 .mf-row .MuiFormControlLabel-label {
     display: flex;
     flex-direction: column;
-    padding-top: 7px;
+    padding-top: 5px;
+}
+.mf-empty {
+    color: var(--mut);
 }
 .mf-name {
     font-size: 15px;
