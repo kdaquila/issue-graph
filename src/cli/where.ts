@@ -1,10 +1,10 @@
 // `issue-graph where <data folder>` (#10): the folder, inside the plugin's own data folder, that
-// holds the project's snapshot (`input.json`) and its session plans (`plans/`), so the plugin writes
+// holds the project's snapshot (`input.json`), so the plugin writes
 // nothing into a project (.claude/rules/plugin.md). The project is the GitHub repository `gh` sees
 // from here, `github/<owner>/<name>`; with none, the git repository (or the folder) it's run in,
 // `local/<name>-<hash of its path>`. Worktrees of one repository get the same folder either way.
 // A repository with a GitHub remote that `gh` can't name (offline, signed out) is refused, rather
-// than keyed as local, so its plans never split between two folders.
+// than keyed as local, so its snapshot never splits between two folders.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, resolve } from "node:path";
@@ -59,4 +59,4 @@ export function runWhere(
     return { out: join(resolve(cwd, data), ...key), code: 0 };
 }
 
-export const WHERE_USAGE = "       issue-graph where <data folder>   (the project's folder in it: snapshot and plans)";
+export const WHERE_USAGE = "       issue-graph where <data folder>   (the project's folder in it, for its snapshot)";

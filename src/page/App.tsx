@@ -14,13 +14,11 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
-import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { formatProblem, type Problem } from "../core/problems.ts";
-import { planInfo } from "../plan/plan.ts";
 import { AddressRow } from "./AddressBar.tsx";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
@@ -29,7 +27,7 @@ import { ClearFilters, FilterNote, Filters } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
-import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
+import { loadInput, readInput } from "./load.ts";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -44,14 +42,9 @@ export interface AppProps {
     fetcher?: typeof fetch;
     /** The clock, for the data's age (tests pass their own). */
     now?: () => number;
-    /** How often a plan is read again, in ms (#1); tests pass a short one. */
-    pollMs?: number;
 }
 
-/** A plan is read again this often while it's shown, so the page follows the agent. */
-export const POLL_MS = 2000;
-
-export function App({ engine, store, fetcher, now = Date.now, pollMs = POLL_MS }: AppProps) {
+export function App({ engine, store, fetcher, now = Date.now }: AppProps) {
     const graphStore = useMemo(() => store ?? createGraphStore(), [store]);
     const layout = useMemo(() => engine ?? workerEngine(), [engine]);
     return (
@@ -59,7 +52,7 @@ export function App({ engine, store, fetcher, now = Date.now, pollMs = POLL_MS }
             <ThemeProvider theme={theme}>
                 <CssBaseline />
                 <GraphStoreContext.Provider value={graphStore}>
-                    <Page engine={layout} fetcher={fetcher ?? fetch} now={now} pollMs={pollMs} />
+                    <Page engine={layout} fetcher={fetcher ?? fetch} now={now} />
                 </GraphStoreContext.Provider>
             </ThemeProvider>
         </StyledEngineProvider>
@@ -70,114 +63,35 @@ interface PageProps {
     engine: LayoutEngine;
     fetcher: typeof fetch;
     now: () => number;
-    pollMs: number;
 }
 
-function Page({ engine, fetcher, now, pollMs }: PageProps) {
+function Page({ engine, fetcher, now }: PageProps) {
     const loaded = useGraph((s) => s.loaded);
     const setLoaded = useGraph((s) => s.setLoaded);
-    const refresh = useGraph((s) => s.refresh);
     const select = useGraph((s) => s.select);
-    const isPlan = useGraph((s) => s.input !== null && planInfo(s.input) !== null);
     const [dragging, setDragging] = useState(false);
     useUndoKeys();
-    // The input or a plan, as the address names it (`?plan=<file>`); the plan picker changes it.
-    const [source, setSource] = useState<PageSource>(() => sourceFromSearch(globalThis.location?.search ?? ""));
-    // Why a plan's newer copy was refused, while the last good one stays.
-    const [liveProblem, setLiveProblem] = useState<string | null>(null);
 
     // Set once a file is opened, dropped or pasted: the server's answer, if it comes later, is dropped.
     const userLoaded = useRef(false);
     useEffect(() => {
-        userLoaded.current = false;
         let stopped = false;
-        let last: string | null = null;
-        // Whether a good copy is on screen yet: until one is, each new copy loads as a first one, so a
-        // plan that wasn't there (or didn't validate) when the page opened shows once it's written.
-        let good = false;
-        // One read at a time, so an older answer can never land after a newer one.
-        let busy = false;
-        const origin: Origin = source.kind === "plan" ? { kind: "plan", file: source.file } : { kind: "server" };
-        const read = async (first: boolean) => {
-            let got: Awaited<ReturnType<typeof fetchSource>>;
-            try {
-                got = await fetchSource(fetcher, source);
-            } catch (e) {
-                if (first && !stopped && !userLoaded.current)
+        void loadInput(fetcher).then(
+            (got) => {
+                if (!stopped && !userLoaded.current) setLoaded(got, { kind: "server" });
+            },
+            (e: unknown) => {
+                if (!stopped && !userLoaded.current)
                     setLoaded(
                         { state: "refused", problems: [{ path: "$", message: `Couldn't load: ${String(e)}` }] },
-                        origin,
+                        { kind: "server" },
                     );
-                return;
-            }
-            if (stopped || userLoaded.current) return;
-            if (!("text" in got)) {
-                if (!first) return; // A plan that's gone for a moment keeps its last copy on screen.
-                if (got.status === 404 && source.kind === "input") setLoaded({ state: "missing" }, origin);
-                else
-                    setLoaded(
-                        {
-                            state: "refused",
-                            problems: [
-                                {
-                                    path: "$",
-                                    message:
-                                        got.status === 404 && source.kind === "plan"
-                                            ? `The server has no plan "${source.file}".`
-                                            : `The server answered ${got.status}.`,
-                                },
-                            ],
-                        },
-                        origin,
-                    );
-                return;
-            }
-            if (got.text === last) return;
-            last = got.text;
-            const next = readInput(got.text);
-            if (!good) {
-                setLoaded(next, origin);
-                good = next.state === "ready";
-            } else if (next.state === "ready") {
-                setLiveProblem(null);
-                refresh(next.input);
-            } else if (next.state === "refused") {
-                setLiveProblem(
-                    `The plan's latest copy was refused, so the last good one stays: ${next.problems.map(formatProblem).join("\n")}`,
-                );
-            }
-        };
-        const tick = (first: boolean) => {
-            if (busy) return;
-            busy = true;
-            void read(first).finally(() => {
-                busy = false;
-            });
-        };
-        tick(true);
-        // Only a plan is followed live: a tracker's snapshot changes when it's fetched again.
-        const timer = source.kind === "plan" ? setInterval(() => tick(false), pollMs) : undefined;
+            },
+        );
         return () => {
             stopped = true;
-            if (timer !== undefined) clearInterval(timer);
         };
-    }, [fetcher, setLoaded, refresh, source, pollMs]);
-
-    // Back and Forward move between the sources picked, as the address says.
-    useEffect(() => {
-        const onPop = () => {
-            setLiveProblem(null);
-            setSource(sourceFromSearch(globalThis.location?.search ?? ""));
-        };
-        addEventListener("popstate", onPop);
-        return () => removeEventListener("popstate", onPop);
-    }, []);
-
-    const pick = (next: PageSource) => {
-        globalThis.history?.pushState(null, "", `${globalThis.location?.pathname ?? "/"}${searchFor(next)}`);
-        setLiveProblem(null);
-        setSource(next);
-    };
+    }, [fetcher, setLoaded]);
 
     // Escape clears the selection (an open list or dialog takes it first, and stops it there).
     useEffect(() => {
@@ -189,7 +103,6 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
     }, [select]);
 
     const loadText = (text: string, origin: Origin) => {
-        setLiveProblem(null);
         userLoaded.current = true;
         setLoaded(readInput(text), origin);
     };
@@ -234,7 +147,7 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
     };
     return (
         <div
-            className={isPlan ? "page plan" : "page"}
+            className="page"
             data-dragging={dragging ? "" : undefined}
             onDragOver={(e) => {
                 if (e.dataTransfer.types.includes("Files")) {
@@ -253,7 +166,7 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
             }}
         >
-            <AddressRow picker={<PlanPicker fetcher={fetcher} source={source} onPick={pick} />} />
+            <AddressRow />
             <input
                 ref={fileRef}
                 type="file"
@@ -278,53 +191,8 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                     }}
                 />
             )}
-            {liveProblem === null ? null : (
-                <p className="live-problem" role="alert">
-                    ⚠ {liveProblem}
-                </p>
-            )}
             <Body loaded={loaded} engine={engine} now={now} imports={imports} />
         </div>
-    );
-}
-
-/**
- * Switches between the server's input and its session plans (#1), newest first, in the address row
- * after the name (#103; the header's until then), so it's there with a refused or missing source too. Shown only when the
- * server has a plan; the list is read again whenever the picker opens, so a new plan shows up.
- */
-function PlanPicker({
-    fetcher,
-    source,
-    onPick,
-}: {
-    fetcher: typeof fetch;
-    source: PageSource;
-    onPick: (s: PageSource) => void;
-}) {
-    const [plans, setPlans] = useState<readonly string[]>([]);
-    const refreshList = () => void listPlans(fetcher).then((list) => setPlans(list.map((p) => p.file)));
-    useEffect(refreshList, [fetcher]);
-    const current = source.kind === "plan" ? source.file : "";
-    const files = current !== "" && !plans.includes(current) ? [current, ...plans] : plans;
-    if (files.length === 0) return null;
-    return (
-        <TextField
-            select
-            size="small"
-            className="plan-pick"
-            label="Showing"
-            value={current}
-            onChange={(e) => onPick(e.target.value === "" ? { kind: "input" } : { kind: "plan", file: e.target.value })}
-            slotProps={{ select: { onOpen: refreshList } }}
-        >
-            <MenuItem value="">The issues</MenuItem>
-            {files.map((f) => (
-                <MenuItem key={f} value={f}>
-                    Plan: {f.replace(/\.json$/i, "")}
-                </MenuItem>
-            ))}
-        </TextField>
     );
 }
 

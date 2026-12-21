@@ -217,7 +217,7 @@ describe("matching", () => {
     });
 
     it("the default sets Status to the open and active statuses, hiding closed items, and counts as set (#77)", () => {
-        const byDefault = defaultFilters(fielded, false);
+        const byDefault = defaultFilters(fielded);
         expect(byDefault).toEqual({ picks: { status: ["10000", "10001"] }, ranges: {} });
         // Against nothing it's one set; against itself, nothing to clear (#115).
         expect(changedCount(byDefault)).toBe(1);
@@ -226,15 +226,14 @@ describe("matching", () => {
         expect(v.showDone).toBe(false);
         expect(v.matches?.has("PLAT-8")).toBe(false); // Done
         expect(v.matches?.has("PLAT-7")).toBe(true);
-        // A plan opens whole (#1); a source with no closed status has nothing to hide.
-        expect(defaultFilters(fielded, true)).toEqual(NO_FILTERS);
+        // A source with no closed status has nothing to hide.
         const allOpen = structuredClone(fielded);
         allOpen.meta.statuses = allOpen.meta.statuses.filter((st) => st.category !== "closed");
-        expect(defaultFilters(allOpen, false)).toEqual(NO_FILTERS);
+        expect(defaultFilters(allOpen)).toEqual(NO_FILTERS);
     });
 
     it("tells filters that pick the same apart from those that don't", () => {
-        const byDefault = defaultFilters(fielded, false);
+        const byDefault = defaultFilters(fielded);
         expect(sameFilters(byDefault, { picks: { status: ["10001", "10000"] }, ranges: {} })).toBe(true);
         expect(sameFilters(byDefault, { picks: { status: ["10000"] }, ranges: {} })).toBe(false);
         expect(sameFilters(NO_FILTERS, { picks: { labels: [] }, ranges: { x: { from: null, to: null } } })).toBe(true);
@@ -349,7 +348,7 @@ describe("saving the default (#77)", () => {
             setItem: (k: string, v: string) => void store.set(k, v),
             removeItem: (k: string) => void store.delete(k),
         } as unknown as Storage;
-        const byDefault = defaultFilters(fielded, false);
+        const byDefault = defaultFilters(fielded);
         saveFilters(storage, fielded, { picks: { status: ["10001", "10000"], labels: ["ux"] }, ranges: {} }, byDefault);
         expect(JSON.parse(store.get(filtersKey(fielded))!).picks).toEqual({ labels: ["ux"] });
         // Any (every status) is saved as such.
@@ -359,7 +358,7 @@ describe("saving the default (#77)", () => {
         saveFilters(storage, fielded, byDefault, byDefault);
         const next = structuredClone(fielded);
         next.meta.statuses.push({ id: "s-blocked", name: "Blocked", category: "active" });
-        const r = restoreFilters(storage, analyse(next).model, false);
+        const r = restoreFilters(storage, analyse(next).model);
         expect(r.filters.picks["status"]).toEqual(["10000", "10001", "s-blocked"]);
     });
 });

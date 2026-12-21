@@ -9,9 +9,6 @@ export function names(list: readonly { id: string; name: string }[] | undefined,
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A session plan (#1) is stale once nothing has changed in it for this long. */
-export const PLAN_STALE_MS = 15 * 60 * 1000;
-
 /** How old the data is, in words, and whether it's past `staleMs` (a day, unless said). */
 export function age(asOf: string, now: number, staleMs = DAY_MS): { text: string; stale: boolean } {
     const ms = now - Date.parse(asOf);

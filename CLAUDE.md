@@ -1,6 +1,6 @@
 # Issue Graph: notes for AI agents
 
-A general-purpose, local web app: it reads issues in its own input format (`issue-graph/input@2`), shows their graph, and writes edits out as a changeset (`issue-graph/changeset@2`) for an agent to carry out. It knows no tracker's API and handles no tokens. The repository is also a Claude Code plugin, and its own marketplace, whose skills fetch a project's issues, and serve the app, and keep an agent's session plan as a live step graph. What it is and how to install it: [README.md](README.md).
+A general-purpose, local web app: it reads issues in its own input format (`issue-graph/input@2`), shows their graph, and writes edits out as a changeset (`issue-graph/changeset@2`) for an agent to carry out. It knows no tracker's API and handles no tokens. The repository is also a Claude Code plugin, and its own marketplace, whose skill fetches a project's issues and serves the app. What it is and how to install it: [README.md](README.md).
 
 **History.** The app was built inside [kdaquila/open-grand-piano](https://github.com/kdaquila/open-grand-piano) and moved here with its history (`git subtree split`) for `v0.1.0`. Issue numbers in the rules, the code's comments and the commits up to `v0.1.0` (#354 to #397) are that repository's issues, where the decisions were made; from `v0.1.0` on, numbers are this repository's.
 
@@ -13,7 +13,6 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 - [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the selection, search, the panel, loading, and the seams the filters and editing build on.
 - [.claude/rules/mui.md](.claude/rules/mui.md): the interface is MUI: the one theme (light and dark, following the system), MUI's styles in `@layer mui`, the cards kept as plain classes, and which MUI piece draws what.
 - [.claude/rules/filters.md](.claude/rules/filters.md): the filters, discovered from the input's metadata, how they match and show, and the saved view per source.
-- [.claude/rules/plans.md](.claude/rules/plans.md): session plans: a plan as an input file, the `plan` command line, how the server serves plans and how the page follows one live.
 - [.claude/rules/github-recipe.md](.claude/rules/github-recipe.md): the GitHub fetch script, and the contracts in `docs/`: [producing an input](docs/producing-input.md) and [the changeset format](docs/applying-changesets.md).
 
 Each rule has a `paths:` frontmatter, so it loads only when its files are touched. A decision goes in the rule that holds its topic, with its source in the rule's _Why and sources_; how to use the app is the plugin's skill, [skills/issue-graph/SKILL.md](skills/issue-graph/SKILL.md).
@@ -36,6 +35,5 @@ A change to how the page looks also gets a visual check before its review: serve
 - `npm run fetch:github -- [options]`: reads a GitHub repository's issues through the user's `gh`, read-only, into `.data/input.json`; prints counts only. Its options are in [docs/producing-input.md](docs/producing-input.md).
 - `npm run issue-graph -- report [--only <section>]... <input>`: the analysis as text (critical, cycles, checks), `#n [Status] title` lines.
 - `npm run issue-graph -- check <input>`: the checks, one per line; exits 1 on an error.
-- `npm run issue-graph -- plan <init|add|status|note|edit|link|show> …`: a session's plan, in the folder `--dir` names, else `.data/plans/` ([.claude/rules/plans.md](.claude/rules/plans.md)); `plan` alone prints its usage.
-- `npm run issue-graph -- where <data folder>`: the project's folder in the plugin's data folder, which holds its snapshot and plans ([.claude/rules/plugin.md](.claude/rules/plugin.md)).
+- `npm run issue-graph -- where <data folder>`: the project's folder in the plugin's data folder, which holds its snapshot ([.claude/rules/plugin.md](.claude/rules/plugin.md)).
 - `npm run schema`: regenerates `schema/*.schema.json` after a change to their TypeBox sources.

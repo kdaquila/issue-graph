@@ -30,19 +30,7 @@ claude plugin install issue-graph@issue-graph
 
 Claude Code honours a project's settings once the folder is trusted, but doesn't load a plugin a project enables until it's installed. So each person installs it once, at user scope: `claude plugin marketplace add "kdaquila/issue-graph#v0.2.0"` if the marketplace isn't known yet, then `claude plugin install issue-graph@issue-graph` (a project-scope install is recorded for one folder, so each worktree would need its own). Moving to a new release is changing `ref`.
 
-Then ask Claude to **"open the issue graph"**. The first run installs the app's dependencies into the plugin's folder (`npm ci`, no install scripts). Nothing is written into the project: each repository's snapshot (and its session plans) lives in the plugin's own data folder, `~/.claude/plugins/data/issue-graph-issue-graph/github/<owner>/<name>/`, shared by the repository's worktrees and kept across plugin updates (`claude plugin uninstall` deletes it unless given `--keep-data`).
-
-## Session plans
-
-An agent can lay out its own plan as a graph of steps (what waits on what) and mark each step as it works, while you watch the session's progress live on the page, with or without a tracker. Ask Claude to **"make a plan and let me watch it"**, or it uses the plugin's `plan` skill at the start of multi-step work on its own. Each session's plan is a small `input@2` file in the project's `plans/` in the plugin's data folder, kept as the record of how the work was done, and written only through the command line so every change is checked:
-
-```
-npm run issue-graph -- plan init --title "Prototype login" [--issue <url>] [--pr <url>] [--dir <d>]   # prints the plan's path
-npm run issue-graph -- plan add <plan> api --title "Build the endpoint" --after design
-npm run issue-graph -- plan status <plan> api "In progress"
-```
-
-The statuses are the tracker's (Draft, Backlog, Todo, In progress, In review, Done, Not planned, Duplicate), plain labels the agent sets; what a step waits on is its links. The page opens one at `/?plan=<file>`, re-reads it every 2 seconds without losing the view, and switches between the project's plans and its issues. The whole command line: `npm run issue-graph -- plan`.
+Then ask Claude to **"open the issue graph"**. The first run installs the app's dependencies into the plugin's folder (`npm ci`, no install scripts). Nothing is written into the project: each repository's snapshot lives in the plugin's own data folder, `~/.claude/plugins/data/issue-graph-issue-graph/github/<owner>/<name>/`, shared by the repository's worktrees and kept across plugin updates (`claude plugin uninstall` deletes it unless given `--keep-data`).
 
 ## Produce an input from another tracker
 

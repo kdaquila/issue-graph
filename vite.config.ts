@@ -3,26 +3,18 @@
 // snapshot shows on reload, and it never goes into the build. The file is `.data/input.json` beside
 // the app unless `ISSUE_GRAPH_INPUT` names another (relative to the folder npm was run from): the
 // plugin's skill names the project's own, in the plugin's data folder (.claude/rules/plugin.md).
-// Session plans (#1) are served read-only under /data/plans/ from the plans folder: the one
-// `ISSUE_GRAPH_PLANS` names, else `plans/` beside the input.
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { servePlans } from "./src/plan/serve.ts";
 
 /** Where the page asks for the input (src/page/load.ts), and where the file is. */
 const INPUT_URL = "/data/input.json";
 const INPUT_FILE = process.env.ISSUE_GRAPH_INPUT
     ? resolve(process.env.INIT_CWD ?? process.cwd(), process.env.ISSUE_GRAPH_INPUT)
     : fileURLToPath(new URL(".data/input.json", import.meta.url));
-
-const PLANS_DIR = process.env.ISSUE_GRAPH_PLANS
-    ? resolve(process.env.INIT_CWD ?? process.cwd(), process.env.ISSUE_GRAPH_PLANS)
-    : resolve(dirname(INPUT_FILE), "plans");
-const plans: Connect.NextHandleFunction = servePlans(PLANS_DIR);
 
 const serveInput: Connect.NextHandleFunction = (req, res, next) => {
     if (req.url?.split("?")[0] !== INPUT_URL) {
@@ -46,11 +38,9 @@ function localInput(): Plugin {
         name: "issue-graph-local-input",
         configureServer(server) {
             server.middlewares.use(serveInput);
-            server.middlewares.use(plans);
         },
         configurePreviewServer(server) {
             server.middlewares.use(serveInput);
-            server.middlewares.use(plans);
         },
     };
 }
