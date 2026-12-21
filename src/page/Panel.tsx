@@ -1,20 +1,28 @@
-// The panel: the selected item's or arrow's details (#54: no overview, #52: no tabs; the pending edits
-// are the Changes dialog's, opened from the bar). Always docked at the graph's right since #73 (#55
-// added docking beside a floating panel; the owner dropped floating): a resizable, collapsible side
-// panel (`Dock.tsx` lays it out), which stays with nothing selected and then says how to fill it, and
-// collapses to a strip reading "Details". Under 900px it's drawn below the graph, only while something
-// is selected (style.css). MUI's Paper and buttons (#394); the dock's glyphs are the address row's `Glyph`.
+// The side panel: two views under one title bar (#103), switched by its two headings, MUI `Tabs`:
+// **Details**, the selected item's or arrow's details (#54: no overview), and **Changes (n)**, the
+// pending edits (`Changes.tsx`; a dialog from #52 until #103), ⚠ in the error colour while errors
+// block export. Selecting a card or an arrow switches it to Details (the store's `select`,
+// `selectArrow` and `jump`); an item revealed from the Changes list keeps it on Changes. Always
+// docked at the graph's right since #73 (#55 added docking beside a floating panel; the owner
+// dropped floating): a resizable, collapsible side panel (`Dock.tsx` lays it out), which stays with
+// nothing selected and then says how to fill it, and collapses to a strip holding both views' words,
+// each a button opening the panel on its view. Under 900px it's drawn below the graph (style.css),
+// folding to its title bar. MUI's Paper and buttons (#394); the dock's glyphs are the address row's `Glyph`.
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import IconButton from "@mui/material/IconButton";
 import Link from "@mui/material/Link";
 import Paper from "@mui/material/Paper";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import type { ExternalLink } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { label, waitingOn } from "../core/model.ts";
+import { Changes } from "./Changes.tsx";
 import { ItemChip } from "./chips.tsx";
+import type { PanelView } from "./dock-slice.ts";
 import {
     BlockersEditor,
     BlocksEditor,
@@ -38,8 +46,11 @@ const EXPAND = "M9.5 3.5 5 8l4.5 4.5";
 /** The empty dock's picture: a card, and a pointer clicking it. */
 const PICK = "M1.5 2.5h10v6.5h-10z M8.5 7.5l1.6 6 1.2-2.3 2.4 2.4 1-1-2.4-2.4 2.3-1.2z";
 
+/** Each view's tab, by id, for the body's `aria-labelledby`. */
+const TAB_ID: Record<PanelView, string> = { details: "panel-tab-details", changes: "panel-tab-changes" };
+
 /**
- * What's selected, as the panel shows it (null with nothing selected): its title bar's heading
+ * What's selected, as the panel shows it (null with nothing selected): its Details heading
  * ("Details" for an item, #82, whose title is its first part; "#a blocks #b" for an arrow), what
  * sits beside it (an item's link at the source), its body, and `name`, what's selected in words, for
  * the collapsed strip's accessible name.
@@ -84,28 +95,124 @@ function useSelection(): {
     };
 }
 
-/** The panel under 900px, below the graph: only with a selection; the graph has the room otherwise. */
+/** The pending edits' count and the errors blocking their export, for Changes (n) and its ⚠. */
+function useChangeCount(): { count: number; errors: number; words: string } {
+    const count = useGraph((s) => s.edits.length);
+    const errors = useGraph((s) => s.verdict.errors.length);
+    return {
+        count,
+        errors,
+        words: errors > 0 ? `${errors} error${errors === 1 ? "" : "s"} block export` : "",
+    };
+}
+
+/** "Changes (n)", and ⚠ in the error colour while errors block export (as the old button was). */
+function ChangesWord({ count, errors }: { count: number; errors: number }) {
+    return (
+        <>
+            Changes ({count}){errors > 0 ? <span className="changes-warn"> ⚠</span> : null}
+        </>
+    );
+}
+
+/**
+ * The title bar's two headings (#103), a switch between the views: Details (an arrow's "#a blocks
+ * #b" while one is selected) and Changes (n).
+ */
+function ViewTabs({ heading }: { heading: string }) {
+    const view = useGraph((s) => s.panelView);
+    const showPanel = useGraph((s) => s.showPanel);
+    const { count, errors, words } = useChangeCount();
+    return (
+        <Tabs
+            value={view}
+            onChange={(_, v: PanelView) => showPanel(v)}
+            className="panel-tabs"
+            aria-label="The side panel's views"
+            textColor="inherit"
+        >
+            <Tab
+                value="details"
+                id={TAB_ID.details}
+                aria-controls="panel-body"
+                className="panel-tab"
+                title={heading}
+                label={<span className="panel-tab-text">{heading}</span>}
+            />
+            <Tab
+                value="changes"
+                id={TAB_ID.changes}
+                aria-controls="panel-body"
+                className="panel-tab"
+                title={words === "" ? undefined : words}
+                label={
+                    <span className="panel-tab-text">
+                        <ChangesWord count={count} errors={errors} />
+                    </span>
+                }
+            />
+        </Tabs>
+    );
+}
+
+/** The panel's body for its view: the details (or the placeholder), or the Changes list. */
+function ViewBody({ shown }: { shown: ReturnType<typeof useSelection> }) {
+    const view = useGraph((s) => s.panelView);
+    if (view === "changes")
+        return (
+            <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={TAB_ID.changes}>
+                <Changes />
+            </div>
+        );
+    if (shown === null)
+        return (
+            <div className="dock-empty" id="panel-body" role="tabpanel" aria-labelledby={TAB_ID.details}>
+                <Glyph d={PICK} size={48} />
+                <Typography color="text.secondary">Select a card or an arrow to see its details</Typography>
+            </div>
+        );
+    return (
+        <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={TAB_ID.details}>
+            {shown.body}
+        </div>
+    );
+}
+
+/** What sits after the headings on Details: the item's link at the source and × to clear the selection. */
+function Beside({ shown }: { shown: ReturnType<typeof useSelection> }) {
+    const view = useGraph((s) => s.panelView);
+    if (view !== "details" || shown === null) return <span className="panel-hd-fill" />;
+    return (
+        <>
+            {shown.beside ?? <span className="panel-hd-fill" />}
+            <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
+                ×
+            </IconButton>
+        </>
+    );
+}
+
+/**
+ * The panel under 900px, below the graph (#103: always, now that it holds Changes too), folding to
+ * its title bar (▾, the store's `panelOpen`).
+ */
 export function Panel() {
+    const ready = useGraph((s) => s.analysis !== null);
     const open = useGraph((s) => s.panelOpen);
     const setOpen = useGraph((s) => s.setPanelOpen);
     const shown = useSelection();
-    if (shown === null) return null;
+    if (!ready) return null;
     return (
         <Paper
             component="aside"
             elevation={6}
             className="panel"
             data-open={open ? "" : undefined}
-            aria-labelledby="panel-title"
+            aria-label="Side panel"
         >
             <header className="panel-hd">
-                <Typography variant="subtitle1" component="h2" id="panel-title" title={shown.heading} noWrap>
-                    {shown.heading}
-                </Typography>
-                {shown.beside}
-                <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
-                    ×
-                </IconButton>
+                <ViewTabs heading={shown?.heading ?? "Details"} />
+                <Beside shown={shown} />
                 <IconButton
                     size="small"
                     aria-expanded={open}
@@ -116,21 +223,17 @@ export function Panel() {
                     {open ? "▾" : "▴"}
                 </IconButton>
             </header>
-            {open ? (
-                <div className="panel-body" id="panel-body">
-                    {shown.body}
-                </div>
-            ) : null}
+            {open ? <ViewBody shown={shown} /> : null}
         </Paper>
     );
 }
 
 /**
- * The docked panel (#55), filling the side panel `Dock.tsx` sizes: the details, or with nothing
- * selected a picture and a line saying how to fill it. Collapsed (#73), a strip that is one button:
- * the ‹ and the word "Details" turned to read bottom to top, a dot under it while something is
- * selected (a selection opens the panel, so that's one collapsed after selecting), and a click
- * anywhere on it expands the panel.
+ * The docked panel (#55), filling the side panel `Dock.tsx` sizes: the title bar's two views
+ * (#103), then the details (with nothing selected a picture and a line saying how to fill it) or
+ * the Changes list. Collapsed (#73), a strip of two buttons, one per view (#103): the ‹ and the word
+ * "Details" turned to read bottom to top, a dot under it while something is selected, then
+ * "Changes (n)" the same way; a click on either expands the panel on that view.
  */
 export function DockedPanel({
     collapsed,
@@ -142,57 +245,58 @@ export function DockedPanel({
     onExpand: () => void;
 }) {
     const shown = useSelection();
+    const showPanel = useGraph((s) => s.showPanel);
+    const { count, errors, words } = useChangeCount();
     if (collapsed) {
         const expand = shown === null ? "Expand the details panel" : `Expand the details panel: ${shown.name}`;
+        const changes = `Expand the panel on Changes (${count})${words === "" ? "" : `: ${words}`}`;
+        const open = (view: PanelView) => () => {
+            showPanel(view);
+            onExpand();
+        };
         return (
-            <aside className="dock-panel dock-strip" aria-label="Details (collapsed)">
+            <aside className="dock-panel dock-strip" aria-label="Side panel (collapsed)">
                 <ButtonBase
                     className="dock-strip-btn"
                     aria-expanded={false}
                     aria-label={expand}
                     title={expand}
-                    onClick={onExpand}
+                    onClick={open("details")}
                 >
                     <Glyph d={EXPAND} />
                     <span className="dock-strip-word">Details</span>
                     {shown === null ? null : <span className="dock-strip-dot" />}
                 </ButtonBase>
+                <ButtonBase
+                    className="dock-strip-btn dock-strip-changes"
+                    aria-expanded={false}
+                    aria-label={changes}
+                    title={changes}
+                    onClick={open("changes")}
+                >
+                    <span className="dock-strip-word">
+                        <ChangesWord count={count} errors={errors} />
+                    </span>
+                </ButtonBase>
             </aside>
         );
     }
-    const heading = shown?.heading ?? "Details";
     return (
-        <aside className="dock-panel" aria-labelledby="panel-title">
+        <aside className="dock-panel" aria-label="Side panel">
             <header className="panel-hd">
-                <Typography variant="subtitle1" component="h2" id="panel-title" title={heading} noWrap>
-                    {heading}
-                </Typography>
-                {shown?.beside ?? null}
-                {shown === null ? null : (
-                    <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
-                        ×
-                    </IconButton>
-                )}
+                <ViewTabs heading={shown?.heading ?? "Details"} />
+                <Beside shown={shown} />
                 <IconButton
                     size="small"
                     aria-expanded={true}
-                    aria-label="Collapse the details panel"
-                    title="Collapse the details panel"
+                    aria-label="Collapse the side panel"
+                    title="Collapse the side panel"
                     onClick={onCollapse}
                 >
                     <Glyph d={COLLAPSE} />
                 </IconButton>
             </header>
-            {shown === null ? (
-                <div className="dock-empty">
-                    <Glyph d={PICK} size={48} />
-                    <Typography color="text.secondary">Select a card or an arrow to see its details</Typography>
-                </div>
-            ) : (
-                <div className="panel-body" id="panel-body">
-                    {shown.body}
-                </div>
-            )}
+            <ViewBody shown={shown} />
         </aside>
     );
 }

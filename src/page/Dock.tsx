@@ -2,9 +2,10 @@
 // graph sits in the first pane of a react-resizable-panels `Group`, a splitter and a second pane
 // holding the details (`DockedPanel`) beside it, its width set by dragging the splitter or by its
 // arrow keys, collapsible to a strip by its button or by dragging it narrow, both remembered
-// (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it while
-// something is selected. The graph's pane holds the status bar under the canvas (#94). The graph is always the group's first pane, so crossing 900px never mounts
-// it again and the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
+// (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it
+// (#103: always, as it holds Changes too). The graph's pane holds the status bar under the canvas
+// (#94). The graph is always the group's first pane, so crossing 900px never mounts it again and
+// the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useEffect, useRef } from "react";
 import { Group, Panel as Pane, Separator, usePanelRef } from "react-resizable-panels";
@@ -21,7 +22,7 @@ export const NARROW = "(max-width: 899.98px)";
 /** A pane clips rather than scrolls: the graph pans itself, and the panel scrolls its own body. */
 const CLIP = { overflow: "hidden" } as const;
 
-export function Main({ engine }: { engine: LayoutEngine }) {
+export function Main({ engine, now }: { engine: LayoutEngine; now: () => number }) {
     const width = useGraph((s) => s.dockWidth);
     const collapsed = useGraph((s) => s.dockCollapsed);
     const setDockSize = useGraph((s) => s.setDockSize);
@@ -62,7 +63,7 @@ export function Main({ engine }: { engine: LayoutEngine }) {
             >
                 <Pane id="graph" minSize="30%" className="dock-graph" style={CLIP}>
                     <Graph engine={engine} />
-                    <StatusBar />
+                    <StatusBar now={now} />
                 </Pane>
                 {narrow ? null : (
                     <>

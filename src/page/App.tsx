@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
 // The page: loads the input (the local server's, or one imported from a file or the clipboard, or a
-// file dropped), then shows the header (Changes at its top right, #62), the address row (#36), the bar, the graph and the panel; a refused input shows its problems instead.
+// file dropped), then shows the address row (#36; the mark and the name at its left since #103, which
+// removed the header row), the bar, the graph with its status bar (the source and its age at its
+// right end, #103) and the side panel (Details and Changes, #103); a refused input shows its
+// problems instead, under the address row.
 // Everything sits in the app's one MUI theme (theme.ts, #394), MUI's styles in `@layer mui` so
 // style.css's plain rules override them without a fight over specificity.
 import Button from "@mui/material/Button";
@@ -11,7 +14,6 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
-import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
@@ -20,14 +22,12 @@ import type { StoreApi } from "zustand";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { planInfo } from "../plan/plan.ts";
 import { AddressRow } from "./AddressBar.tsx";
-import { age, PLAN_STALE_MS } from "./describe.ts";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
-import { ChangesButton } from "./EditControls.tsx";
+import { useUndoKeys } from "./EditControls.tsx";
 import { FilterNote, Filters } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
-import { Logo } from "./Logo.tsx";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
 import { fetchSource, listPlans, readInput, searchFor, sourceFromSearch, type PageSource } from "./load.ts";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState, type Origin } from "./store.ts";
@@ -80,6 +80,7 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
     const select = useGraph((s) => s.select);
     const isPlan = useGraph((s) => s.input !== null && planInfo(s.input) !== null);
     const [dragging, setDragging] = useState(false);
+    useUndoKeys();
     // The input or a plan, as the address names it (`?plan=<file>`); the plan picker changes it.
     const [source, setSource] = useState<PageSource>(() => sourceFromSearch(globalThis.location?.search ?? ""));
     // Why a newer copy (a plan's, or one Refresh read) was refused, while the last good one stays.
@@ -297,7 +298,11 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
             }}
         >
-            <Header now={now} fetcher={fetcher} source={source} onPick={pick} />
+            <AddressRow
+                onRefresh={fromServer ? () => void reread() : null}
+                refreshing={refreshing}
+                picker={<PlanPicker fetcher={fetcher} source={source} onPick={pick} />}
+            />
             <input
                 ref={fileRef}
                 type="file"
@@ -327,103 +332,14 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                     ⚠ {liveProblem}
                 </p>
             )}
-            <Body
-                loaded={loaded}
-                engine={engine}
-                onRefresh={fromServer ? () => void reread() : null}
-                refreshing={refreshing}
-                imports={imports}
-            />
+            <Body loaded={loaded} engine={engine} now={now} imports={imports} />
         </div>
     );
 }
 
-interface HeaderProps {
-    now: () => number;
-    fetcher: typeof fetch;
-    source: PageSource;
-    onPick: (source: PageSource) => void;
-}
-
-function Header({ now, fetcher, source, onPick }: HeaderProps) {
-    const input = useGraph((s) => s.input);
-    const origin = useGraph((s) => s.origin);
-    const plan = input === null ? null : planInfo(input);
-    // A plan's age is shown live, so it ticks while nothing changes.
-    const [, tick] = useState(0);
-    useEffect(() => {
-        if (plan === null) return;
-        const timer = setInterval(() => tick((n) => n + 1), 30_000);
-        return () => clearInterval(timer);
-    }, [plan]);
-    const a = input === null ? null : age(input.source.asOf, now(), plan === null ? undefined : PLAN_STALE_MS);
-    const from =
-        origin.kind === "server" || origin.kind === "plan"
-            ? "the local server"
-            : origin.kind === "file"
-              ? origin.name
-              : "pasted text";
-    return (
-        <header className="top">
-            <div className="brand">
-                <Logo />
-                <Typography variant="h6" component="h1">
-                    Issue Graph
-                </Typography>
-            </div>
-            <PlanPicker fetcher={fetcher} source={source} onPick={onPick} />
-            {input === null ? null : plan !== null ? (
-                <p className="source plan-head">
-                    Plan: <strong>{plan.title}</strong>
-                    {plan.links.map((l) => (
-                        <Link
-                            key={l.rel}
-                            className="plan-link"
-                            href={l.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title={l.rel === "pr" ? "The pull request" : "The issue it serves"}
-                        >
-                            {l.label}
-                        </Link>
-                    ))}{" "}
-                    · updated{" "}
-                    <time dateTime={input.source.asOf} title={input.source.asOf}>
-                        {a?.text}
-                    </time>
-                    {a?.stale === true ? (
-                        <span className="stale" role="note">
-                            {" "}
-                            ⚠ no change for over {Math.round(PLAN_STALE_MS / 60000)} min: is the session still working?
-                        </span>
-                    ) : null}
-                </p>
-            ) : (
-                <p className="source">
-                    <strong>{input.source.name ?? input.source.kind ?? "Input"}</strong>, from {from}, as of{" "}
-                    <time dateTime={input.source.asOf} title={input.source.asOf}>
-                        {a?.text}
-                    </time>
-                    {a?.stale === true ? (
-                        <span className="stale" role="note">
-                            {" "}
-                            ⚠ more than a day old: fetch a fresh snapshot
-                        </span>
-                    ) : null}
-                </p>
-            )}
-            {/* Changes at the top right (#62), while an input is on screen. */}
-            {input === null ? null : (
-                <div className="top-end">
-                    <ChangesButton />
-                </div>
-            )}
-        </header>
-    );
-}
-
 /**
- * Switches between the server's input and its session plans (#1), newest first. Shown only when the
+ * Switches between the server's input and its session plans (#1), newest first, in the address row
+ * after the name (#103; the header's until then), so it's there with a refused or missing source too. Shown only when the
  * server has a plan; the list is read again whenever the picker opens, so a new plan shows up.
  */
 function PlanPicker({
@@ -444,6 +360,7 @@ function PlanPicker({
     return (
         <TextField
             select
+            size="small"
             className="plan-pick"
             label="Showing"
             value={current}
@@ -518,12 +435,11 @@ function PasteDialog({
 interface BodyProps {
     loaded: GraphState["loaded"];
     engine: LayoutEngine;
-    onRefresh: (() => void) | null;
-    refreshing: boolean;
+    now: () => number;
     imports: Imports;
 }
 
-function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
+function Body({ loaded, engine, now, imports }: BodyProps) {
     switch (loaded.state) {
         case "loading":
             return (
@@ -549,7 +465,6 @@ function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
         case "ready":
             return (
                 <>
-                    <AddressRow onRefresh={onRefresh} refreshing={refreshing} />
                     <Toolbar>
                         <ViewMenu />
                         <Filters />
@@ -558,7 +473,7 @@ function Body({ loaded, engine, onRefresh, refreshing, imports }: BodyProps) {
                         <MoreMenu imports={imports} />
                         <FilterNote />
                     </Toolbar>
-                    <Main engine={engine} />
+                    <Main engine={engine} now={now} />
                 </>
             );
     }

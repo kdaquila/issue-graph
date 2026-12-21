@@ -104,7 +104,10 @@ describe("a session plan on the page", () => {
         const { fetcher } = server(JSON.stringify(samplePlan()));
         render(createElement(App, { engine, fetcher, pollMs: 60_000, now: () => T0.getTime() + 60_000 }));
         await waitFor(() => card("api-db"));
-        expect(within(document.querySelector<HTMLElement>("header.top")!).getByText("Sample work")).toBeTruthy();
+        // In the status bar's right end (#103; the header's until then).
+        expect(
+            within(document.querySelector<HTMLElement>(".status-bar .plan-head")!).getByText("Sample work"),
+        ).toBeTruthy();
         expect(screen.getByRole("link", { name: "#1" }).getAttribute("href")).toBe("https://x/issues/1");
         expect(screen.getByRole("link", { name: "PR #2" }).getAttribute("href")).toBe("https://x/pull/2");
         expect(document.querySelector(".page.plan")).not.toBeNull();

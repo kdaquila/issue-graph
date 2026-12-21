@@ -1,4 +1,5 @@
-// The address row (#36), under the header: on its left an address bar in the manner of a file
+// The address row (#36), the page's first row since #103 folded the header into it: the mark and
+// the name at its left (and, while the server has plans, the Showing picker), then an address bar in the manner of a file
 // explorer's (Up one level, Refresh, then the selection's path: the source, each ancestor and the
 // selected item, with a › after each node that lists its children), and Search at its right end.
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
@@ -13,7 +14,8 @@ import IconButton from "@mui/material/IconButton";
 import Popover from "@mui/material/Popover";
 import type { PopperProps } from "@mui/material/Popper";
 import TextField from "@mui/material/TextField";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import Typography from "@mui/material/Typography";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
@@ -21,6 +23,7 @@ import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
 import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyph.tsx";
+import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";
 
 export interface AddressRowProps {
@@ -30,11 +33,28 @@ export interface AddressRowProps {
     refreshing: boolean;
 }
 
-export function AddressRow({ onRefresh, refreshing }: AddressRowProps) {
+/**
+ * The page's top row (#103): the mark and "Issue Graph", `picker` (the plans' Showing, when there
+ * are plans), then, once a graph is on screen, the address bar and Search. Without a graph (loading,
+ * missing, refused) it holds the name and the picker only, so a plan can still be switched away from.
+ */
+export function AddressRow({ onRefresh, refreshing, picker }: AddressRowProps & { picker?: ReactNode }) {
+    const ready = useGraph((s) => s.analysis !== null);
     return (
-        <Box className="address-row">
-            <AddressBar onRefresh={onRefresh} refreshing={refreshing} />
-            <Search />
+        <Box className="address-row" component="header">
+            <div className="brand">
+                <Logo />
+                <Typography variant="h6" component="h1">
+                    Issue Graph
+                </Typography>
+            </div>
+            {picker}
+            {ready ? (
+                <>
+                    <AddressBar onRefresh={onRefresh} refreshing={refreshing} />
+                    <Search />
+                </>
+            ) : null}
         </Box>
     );
 }
@@ -60,7 +80,7 @@ function Search() {
     );
 }
 
-/** The root of every path: the source, named as the header names it (a plan by its title). */
+/** The root of every path: the source, named as the status bar names it (a plan by its title). */
 const ROOT = "";
 
 /**

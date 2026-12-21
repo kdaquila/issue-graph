@@ -1,5 +1,6 @@
-// The Changes dialog (#361, a panel tab until #52, reworked by #70): under its title a line saying what
-// it's for, then one list of the pending ops, each its item's chip, what it does and a trash button
+// The side panel's Changes view (#103; #361's panel tab, a dialog from #52 to #103, reworked by #70):
+// a line saying what it's for, then one list of the pending ops, each its item's chip and title (a
+// click reveals the item on the graph and keeps this view, #103), what it does and a trash button
 // that takes it back; the errors that block export and the warnings that don't; once exported, when
 // and Clear exported edits; and a row of Copy changeset, Download and, at its right end, Discard all….
 // The app never sorts out what landed: the agent the changeset goes to reports that in conversation
@@ -8,12 +9,10 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
+import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Problem } from "../core/problems.ts";
 import { label } from "../core/model.ts";
 import { ItemChip } from "./chips.tsx";
@@ -42,7 +41,7 @@ function fileName(name: string | undefined, at: string): string {
 }
 
 /**
- * Copies the pending edits to the clipboard as a changeset, as the Changes dialog's Copy changeset
+ * Copies the pending edits to the clipboard as a changeset, as the Changes view's Copy changeset
  * and the ⋯ menu's Copy changes to clipboard (#62) do, marking them exported once it lands; it
  * resolves to what to tell the user. `why` says why there's nothing to copy (no edits, or errors
  * blocking export), or is null.
@@ -77,67 +76,6 @@ export function useCopyChanges(now: () => Date = () => new Date()): {
     return { copy, why };
 }
 
-/**
- * The Changes dialog (#52), opened by the header's Changes (n) (#62) and rendered only while open, as Paste…
- * is: the list below, under "Changes (n)". Its ×, Escape or a click outside close it. Opening and
- * closing it change neither the selection nor the view.
- */
-export function ChangesDialog() {
-    const open = useGraph((s) => s.changesOpen);
-    const setOpen = useGraph((s) => s.setChangesOpen);
-    const count = useGraph((s) => s.edits.length);
-    // The dialog takes Escape wherever the focus is, and it goes no further: not to the selection.
-    // Taken on the window before anything else (capture), not by MUI's onKeyDown on the dialog: a
-    // button the list drops (Undo this on the last op, Discard, Clear exported edits) leaves the
-    // focus on the body, outside the dialog, where MUI never sees the key and the page's Escape would
-    // clear the selection (found by hand).
-    useEffect(() => {
-        if (!open) return;
-        // Delete and Backspace stop here too, or a selected arrow's link (#31) would go behind the
-        // dialog: it holds no text field to type them in (found by /code-review).
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Delete" || e.key === "Backspace") {
-                e.stopImmediatePropagation();
-                return;
-            }
-            if (e.key !== "Escape") return;
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            setOpen(false);
-        };
-        addEventListener("keydown", onKey, { capture: true });
-        return () => removeEventListener("keydown", onKey, { capture: true });
-    }, [open, setOpen]);
-    if (!open) return null;
-    const close = () => setOpen(false);
-    return (
-        <Dialog
-            open
-            fullWidth
-            maxWidth="md"
-            scroll="paper"
-            aria-labelledby="changes-title"
-            aria-describedby="changes-sub"
-            onClose={close}
-            // The panel's background, not an elevated paper's: in dark mode MUI lightens a raised paper (#70).
-            slotProps={{ paper: { className: "changes-paper" } }}
-        >
-            <DialogTitle id="changes-title" className="changes-title">
-                <span>Changes ({count})</span>
-                <IconButton size="small" aria-label="Close" onClick={close}>
-                    ×
-                </IconButton>
-            </DialogTitle>
-            <Typography id="changes-sub" variant="body2" className="changes-sub">
-                Give these changes to your AI session to execute
-            </Typography>
-            <DialogContent dividers>
-                <Changes />
-            </DialogContent>
-        </Dialog>
-    );
-}
-
 export function Changes({ now = () => new Date() }: { now?: () => Date }) {
     const base = useGraph((s) => s.base);
     const analysis = useGraph((s) => s.analysis);
@@ -149,6 +87,7 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
     const markExported = useGraph((s) => s.markExported);
     const clearExported = useGraph((s) => s.clearExported);
     const discardAll = useGraph((s) => s.discardAll);
+    const goTo = useGraph((s) => s.goTo);
     const copier = useCopyChanges(now);
     const [said, setSaid] = useState<string | null>(null);
     const [confirming, setConfirming] = useState(false);
@@ -183,6 +122,9 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
 
     return (
         <div className="changes">
+            <Typography variant="body2" className="changes-sub">
+                Give these changes to your AI session to execute
+            </Typography>
             {edits.length === 0 ? (
                 <Typography className="none">
                     No pending edits. Select an item to edit its title, status, type, fields, parent, links, children or
@@ -202,10 +144,33 @@ export function Changes({ now = () => new Date() }: { now?: () => Date }) {
                         ].filter((f) => f !== null);
                         return (
                             <li key={`${i}:${opKey(e.op)}`} data-op={i}>
-                                {/* The item once: its chip (a jump to it) and the words without its number (#70). */}
-                                {known ? <ItemChip id={id} /> : null}
+                                {/* The item once: its chip and title, each revealing it on the graph (#103), and
+                                    the words without its number (#70). */}
+                                {known ? (
+                                    <ItemChip
+                                        id={id}
+                                        onClick={() => goTo(id)}
+                                        title={`Show ${name(id)} on the graph`}
+                                    />
+                                ) : null}
                                 <span className="op-text">
-                                    {known ? describeChange(e.op, name, base.meta) : describeOp(e.op, name, base.meta)}
+                                    {known ? (
+                                        <Link
+                                            component="button"
+                                            className="op-title"
+                                            underline="hover"
+                                            color="inherit"
+                                            title={`Show ${name(id)} on the graph`}
+                                            onClick={() => goTo(id)}
+                                        >
+                                            {analysis.model.items.get(id)?.title}
+                                        </Link>
+                                    ) : null}
+                                    <span className="op-what">
+                                        {known
+                                            ? describeChange(e.op, name, base.meta)
+                                            : describeOp(e.op, name, base.meta)}
+                                    </span>
                                 </span>
                                 {flags.map((f) => (
                                     <Chip

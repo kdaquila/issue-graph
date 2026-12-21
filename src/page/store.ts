@@ -7,7 +7,7 @@ import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
-import { createDockSlice, type DockState } from "./dock-slice.ts";
+import { createDockSlice, type PanelView, type DockState } from "./dock-slice.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
 import { cardChips, type CardChips } from "./card-chip.ts";
 import {
@@ -102,6 +102,11 @@ export interface GraphState extends FilterState, EditState, DockState {
      * enough, the other filters cleared, with a note.
      */
     jump(id: string): void;
+    /**
+     * As `jump`, but the side panel keeps its view (#103): the Changes list's items reveal theirs
+     * this way, so the list stays to walk.
+     */
+    goTo(id: string): void;
     /** Shows a facet (its id) as the cards' chips, or with null no chip. */
     setCardChip(id: string | null): void;
     setPanelOpen(open: boolean): void;
@@ -168,6 +173,46 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         const saveF = () => {
             const { input, filters, defaultFilters } = get();
             if (input !== null) saveFilters(storage, input, filters, defaultFilters);
+        };
+        // A jump (Search, the address bar, a chip) and the Changes list's reveal (#103), `view` the
+        // panel's view after it.
+        const go = (id: string, view: PanelView) => {
+            const { analysis, filters } = get();
+            if (analysis === null || !analysis.model.items.has(id)) return;
+            const model = analysis.model;
+            const expanded = new Set(get().expanded);
+            for (const a of ancestors(model, id)) expanded.add(a);
+            const shows = (f: Filters) => {
+                const { matches, showDone } = filterView({ analysis, filters: f });
+                return matches === null || shownItems(model, showDone, matches).has(id);
+            };
+            // Where Status leaves the item's status out (a closed item under the default, which
+            // the Closed items switch used to show), it's added (#77), as a tick in Status would.
+            const status = model.items.get(id)?.status;
+            const picked = filters.picks[STATUS] ?? [];
+            let next = filters;
+            if (status !== undefined && picked.length > 0 && !picked.includes(status))
+                next = { ...filters, picks: { ...filters.picks, [STATUS]: [...picked, status] } };
+            // Still hidden by another filter: those are cleared, Status kept, with a note.
+            const cleared = !shows(next);
+            if (cleared)
+                next = {
+                    picks: next.picks[STATUS] === undefined ? {} : { [STATUS]: next.picks[STATUS] },
+                    ranges: {},
+                };
+            set({
+                expanded,
+                selected: id,
+                arrow: null,
+                focus: focus(id),
+                panelOpen: true,
+                panelView: view,
+                ...(next === filters ? {} : { filters: next }),
+                ...(cleared ? { filterNote: `Filters cleared to show ${label(model, id)}.` } : {}),
+            });
+            save();
+            if (next !== filters) saveF();
+            get().openDock();
         };
         return {
             ...createEditSlice(set, get, storage),
@@ -274,13 +319,13 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 save();
                 saveF();
             },
-            // A selection opens a collapsed panel (#73); clearing it leaves the panel as it is.
+            // A selection opens a collapsed panel (#73) on Details (#103); clearing it leaves the panel as it is.
             select(id) {
-                set({ selected: id, arrow: null });
+                set(id === null ? { selected: id, arrow: null } : { selected: id, arrow: null, panelView: "details" });
                 if (id !== null) get().openDock();
             },
             selectArrow(arrow) {
-                set(arrow === null ? { arrow } : { arrow, selected: null });
+                set(arrow === null ? { arrow } : { arrow, selected: null, panelView: "details" });
                 if (arrow !== null) get().openDock();
             },
             followArrow(arrow) {
@@ -290,43 +335,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ focus: focus(id) });
             },
             jump(id) {
-                const { analysis, filters } = get();
-                if (analysis === null || !analysis.model.items.has(id)) return;
-                const model = analysis.model;
-                const expanded = new Set(get().expanded);
-                for (const a of ancestors(model, id)) expanded.add(a);
-                const shows = (f: Filters) => {
-                    const { matches, showDone } = filterView({ analysis, filters: f });
-                    return matches === null || shownItems(model, showDone, matches).has(id);
-                };
-                // Where Status leaves the item's status out (a closed item under the default, which
-                // the Closed items switch used to show), it's added (#77), as a tick in Status would.
-                const status = model.items.get(id)?.status;
-                const picked = filters.picks[STATUS] ?? [];
-                let next = filters;
-                if (status !== undefined && picked.length > 0 && !picked.includes(status))
-                    next = { ...filters, picks: { ...filters.picks, [STATUS]: [...picked, status] } };
-                // Still hidden by another filter: those are cleared, Status kept, with a note.
-                const cleared = !shows(next);
-                if (cleared)
-                    next = {
-                        picks: next.picks[STATUS] === undefined ? {} : { [STATUS]: next.picks[STATUS] },
-                        ranges: {},
-                    };
-                set({
-                    expanded,
-                    selected: id,
-                    arrow: null,
-                    focus: focus(id),
-                    panelOpen: true,
-                    // A jump from the Changes dialog (an op's item chip) closes it, to show the item.
-                    changesOpen: false,
-                    ...(next === filters ? {} : { filters: next }),
-                    ...(cleared ? { filterNote: `Filters cleared to show ${label(model, id)}.` } : {}),
-                });
-                save();
-                if (next !== filters) saveF();
-                get().openDock();
+                go(id, "details");
+            },
+            goTo(id) {
+                go(id, get().panelView);
             },
             setCardChip(id) {
                 const { input, hiddenFields } = get();
