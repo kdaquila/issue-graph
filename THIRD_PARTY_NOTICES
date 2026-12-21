@@ -79,6 +79,9 @@ Under the MIT License:
 - react-resizable-panels 4.27.1
   Copyright (c) 2018 Brian Vaughn
   https://github.com/bvaughn/react-resizable-panels
+- react-window 2.5.4
+  Copyright (c) 2018 Brian Vaughn
+  https://github.com/bvaughn/react-window
 
 Under the ISC License:
 - d3-color 3.1.1, d3-dispatch 3.0.2, d3-drag 3.0.1, d3-interpolate 3.0.2, d3-selection 3.0.1,

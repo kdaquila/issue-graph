@@ -1950,6 +1950,19 @@ describe("the address row (#36)", () => {
         expect(document.querySelectorAll(".MuiInputAdornment-root")).toHaveLength(1);
     });
 
+    it("opens Search's whole list on focus, every item and closed ones too, narrowing as you type (#93)", async () => {
+        const store = await openSample();
+        const search = screen.getByRole<HTMLInputElement>("combobox", { name: "Search by key or title" });
+        act(() => search.focus());
+        const list = await screen.findByRole("listbox", { name: "Search by key or title: matches" });
+        const first = within(list).getAllByRole("option")[0]!;
+        expect(first.getAttribute("aria-setsize")).toBe(String(store.getState().analysis!.model.items.size));
+        fireEvent.change(search, { target: { value: "#335" } });
+        await waitFor(() => expect(within(list).getAllByRole("option")[0]!.textContent).toMatch(/^#335/));
+        fireEvent.keyDown(search, { key: "Enter" });
+        expect(store.getState().selected).toBe("335");
+    });
+
     it("follows the selection, and a node's button selects it", async () => {
         const store = await openSample();
         act(() => store.getState().jump("335"));

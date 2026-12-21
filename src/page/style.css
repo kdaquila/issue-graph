@@ -409,6 +409,31 @@ code {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+/* A picker's virtualized list (#93): the rows scroll inside react-window's list, not the listbox,
+   and each row is the fixed height it's laid out at (ROW, or ROW_WHY with a reason), one line each. */
+.picker-popper .MuiAutocomplete-listbox {
+    padding: 0;
+    max-height: none;
+    overflow: visible;
+}
+.picker-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.picker-popper .pick-opt {
+    box-sizing: border-box;
+    min-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    align-content: center;
+    row-gap: 2px;
+}
+.picker-popper .pick-opt .why {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 
 /* The filters (#360, #21): one Filters button in the bar, opening a menu of rows. */
 .filters {

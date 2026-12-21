@@ -18,14 +18,17 @@ import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import Markdown from "react-markdown";
+import type { ListImperativeAPI } from "react-window";
 import type { Field, FieldValue } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { categoryClass, ItemChip, itemClass, statusName } from "./chips.tsx";
+import { categoryClass, ItemChip } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { keepEscape as menuKeepsEscape } from "./menus.tsx";
+import { JudgeQueue, PickerListbox, PickerRowsContext, type Judgement } from "./PickerList.tsx";
 import { useGraph } from "./store.ts";
 
 /** Keeps Escape for the field it's pressed in: it cancels there and never clears the selection. */
@@ -205,12 +208,16 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
 }
 
 /**
- * Picks an item by key or title: MUI's Autocomplete over the analysis' items (the search's matches,
- * `allow` deciding which may be picked), its list shown once something's typed. Enter (on the first
- * match, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
+ * Picks an item by key or title: MUI's Autocomplete over the analysis' items (`allow` deciding
+ * which may be picked). Its list opens as soon as the field is focused or clicked, every item in
+ * the model's order, and narrows to the search's matches as you type (#93); it's virtualized
+ * (`PickerListbox`), so thousands of items open at once. Enter (on the first match once something's
+ * typed, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
  * field, and goes no further. `refuse` gives why a match can't be picked: it's shown, disabled,
- * with the reason under it, so it doesn't just vanish (#2). Also the address row's search, which
- * passes an `icon` for the field's start and a `title` for its tooltip (#51).
+ * with the reason under it, so it doesn't just vanish (#2); judged only for the rows drawn, a few
+ * at a time (`JudgeQueue`), and a pick of one not judged yet goes to `onPick`, whose own judgement
+ * says why. Also the address row's search, which passes an `icon` for the field's start and a
+ * `title` for its tooltip (#51).
  */
 export function Picker({
     analysis,
@@ -232,75 +239,111 @@ export function Picker({
     /** The field's tooltip. */
     title?: string;
     allow?: (id: string) => boolean;
-    refuse?: (id: string) => string | null;
+    refuse?: Judgement;
     onPick: (id: string) => void;
     className?: string;
 }) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
-    const matches = search(analysis, query, 200).filter(allow).slice(0, 12);
+    const listRef = useRef<ListImperativeAPI | null>(null);
+    // The refusals the drawn rows still need, judged a few at a time (#93).
+    const [queue] = useState(() => new JudgeQueue());
+    useEffect(() => () => queue.stop(), [queue]);
+    useSyncExternalStore(queue.subscribe, queue.version);
     const { model } = analysis;
+    const typed = query.trim() !== "";
+    const matches = (typed ? search(analysis, query, Infinity) : [...model.items.keys()]).filter(allow);
     return (
-        <Autocomplete<string, false, false, false>
-            className={`picker ${className ?? ""}`}
-            options={matches}
-            value={null}
-            inputValue={query}
-            open={open && query.trim() !== ""}
-            onOpen={() => setOpen(true)}
-            onClose={() => setOpen(false)}
-            onInputChange={(_, v, reason) => {
-                setQuery(reason === "input" ? v : "");
-                if (reason === "input") setOpen(true);
-            }}
-            onKeyDown={(e) => {
-                // Enter here picks a match, never submits a form round the picker.
-                if (e.key === "Enter") e.preventDefault();
-            }}
-            onChange={(_, id) => {
-                if (id === null) return;
-                onPick(id);
-                setQuery("");
-                setOpen(false);
-            }}
-            filterOptions={(ids) => ids}
-            getOptionDisabled={(id) => (refuse?.(id) ?? null) !== null}
-            getOptionLabel={(id) => `${label(model, id)} ${model.items.get(id)?.title ?? ""}`}
-            autoHighlight
-            clearOnEscape
-            noOptionsText="No match"
-            slotProps={{ listbox: { "aria-label": `${name}: matches` }, popper: { className: "picker-popper" } }}
-            renderOption={(props, id) => {
-                const { key, ...rest } = props;
-                const why = refuse?.(id) ?? null;
-                return (
-                    <li key={key} {...rest} className={`${rest.className ?? ""} pick-opt`}>
-                        <span className="key">{label(model, id)}</span>
-                        <span className="ti">{model.items.get(id)?.title}</span>
-                        <span className={`chip ${itemClass(analysis, id)}`}>{statusName(analysis, id)}</span>
-                        {why !== null ? <span className="why">{why}</span> : null}
-                    </li>
-                );
-            }}
-            renderInput={(params) => (
-                <TextField
-                    {...params}
-                    placeholder={placeholder}
-                    slotProps={{
-                        ...params.slotProps,
-                        input:
-                            icon === undefined
-                                ? params.slotProps.input
-                                : {
-                                      ...params.slotProps.input,
-                                      startAdornment: <InputAdornment position="start">{icon}</InputAdornment>,
-                                  },
-                        htmlInput: { ...params.slotProps.htmlInput, "aria-label": name, title },
-                    }}
-                />
-            )}
-        />
+        <PickerRowsContext value={{ analysis, refuse: refuse ?? null, queue, listRef, query }}>
+            <Autocomplete<string, false, false, false>
+                className={`picker ${className ?? ""}`}
+                options={matches}
+                value={null}
+                inputValue={query}
+                open={open}
+                openOnFocus
+                onOpen={() => setOpen(true)}
+                onClose={() => setOpen(false)}
+                onInputChange={(_, v, reason) => {
+                    setQuery(reason === "input" ? v : "");
+                    if (reason === "input") setOpen(true);
+                }}
+                onKeyDown={(e) => {
+                    // Enter here picks a match, never submits a form round the picker.
+                    if (e.key === "Enter") e.preventDefault();
+                    if (open) drawRowFor(e.key, e.target as HTMLElement, matches.length, listRef.current);
+                }}
+                onHighlightChange={(_, id, reason) => {
+                    // The arrows can reach a row not drawn yet: bring it into view, and it's drawn.
+                    if (reason !== "keyboard" || id === null) return;
+                    const index = matches.indexOf(id);
+                    if (index >= 0) listRef.current?.scrollToRow({ index, align: "auto" });
+                }}
+                onChange={(_, id) => {
+                    if (id === null) return;
+                    onPick(id);
+                    setQuery("");
+                    setOpen(false);
+                }}
+                filterOptions={(ids) => ids}
+                getOptionKey={(id) => id}
+                getOptionLabel={(id) => `${label(model, id)} ${model.items.get(id)?.title ?? ""}`}
+                // Only once something's typed: Enter in a field just clicked picks nothing by chance.
+                autoHighlight={typed}
+                clearOnEscape
+                noOptionsText="No match"
+                renderOption={(props, id) => [props, id] as unknown as ReactNode}
+                slotProps={{
+                    // MUI's own listbox drawn as ours (`component`), not replaced (`slots`): it carries
+                    // the options' styles.
+                    listbox: { component: PickerListbox, "aria-label": `${name}: matches` },
+                    popper: { className: "picker-popper" },
+                }}
+                renderInput={(params) => (
+                    <TextField
+                        {...params}
+                        placeholder={placeholder}
+                        slotProps={{
+                            ...params.slotProps,
+                            input:
+                                icon === undefined
+                                    ? params.slotProps.input
+                                    : {
+                                          ...params.slotProps.input,
+                                          startAdornment: <InputAdornment position="start">{icon}</InputAdornment>,
+                                      },
+                            htmlInput: { ...params.slotProps.htmlInput, "aria-label": name, title },
+                        }}
+                    />
+                )}
+            />
+        </PickerRowsContext>
     );
+}
+
+/**
+ * Draws the row a key is about to move MUI's highlight to, before MUI looks for it (#93): MUI takes
+ * an option missing from the page for a disabled one and moves past it, so End, Home, a page or a
+ * wrap from one end to the other would stop at the last row drawn. The list is scrolled to the row
+ * and its scroll handled at once (`flushSync`), so the row is there when MUI's own handler runs.
+ */
+function drawRowFor(key: string, field: HTMLElement, count: number, list: ListImperativeAPI | null) {
+    if (list === null || count === 0) return;
+    const at = Number(/-option-(\d+)$/.exec(field.getAttribute("aria-activedescendant") ?? "")?.[1] ?? -1);
+    const last = count - 1;
+    const to: Record<string, number> = {
+        Home: 0,
+        End: last,
+        ArrowDown: at >= last ? 0 : at + 1,
+        ArrowUp: at <= 0 ? last : at - 1,
+        PageDown: Math.min(last, at + 5),
+        PageUp: Math.max(0, at - 5),
+    };
+    const index = to[key];
+    if (index === undefined) return;
+    list.scrollToRow({ index, align: "auto" });
+    const element = list.element;
+    if (element !== null) flushSync(() => element.dispatchEvent(new Event("scroll")));
 }
 
 /** The value a select shows for "no value": MUI's Select wants a string, never null. */
@@ -524,11 +567,26 @@ function TypedField({
 
 /** Each pick's reason, judged once per analysis: it's new with every edit list, so they're judged afresh. */
 const reasons = new WeakMap<Analysis, Map<string, string | null>>();
-function judged(analysis: Analysis, key: string, judge: () => string | null): string | null {
-    let known = reasons.get(analysis);
-    if (known === undefined) reasons.set(analysis, (known = new Map()));
-    if (!known.has(key)) known.set(key, judge());
-    return known.get(key) ?? null;
+
+/**
+ * A picker's judgement, kept per analysis under the key `keyOf` gives (naming both ends, so another
+ * selected item is judged afresh): `judge` works a reason out once, `known` reads it if it's kept.
+ */
+function judgement(analysis: Analysis, keyOf: (id: string) => string, judge: (id: string) => string | null): Judgement {
+    const kept = () => {
+        let known = reasons.get(analysis);
+        if (known === undefined) reasons.set(analysis, (known = new Map()));
+        return known;
+    };
+    return {
+        judge: (id) => {
+            const known = kept();
+            const key = keyOf(id);
+            if (!known.has(key)) known.set(key, judge(id));
+            return known.get(key) ?? null;
+        },
+        known: (id) => kept().get(keyOf(id)),
+    };
 }
 
 /**
@@ -570,7 +628,7 @@ function RelationList({
     /** The picker's accessible name, such as "Add a blocker". */
     add: string;
     placeholder: string;
-    refuse: (other: string) => string | null;
+    refuse: Judgement;
     onAdd: (other: string) => string | null;
 }) {
     const [refused, setRefused] = useState<string | null>(null);
@@ -620,8 +678,12 @@ export function BlockersEditor({ analysis, id }: { analysis: Analysis; id: strin
             remove={(b) => `Remove the link: ${label(model, b)} no longer blocks ${label(model, id)}`}
             onRemove={(b) => unlink(b, id)}
             add="Add a blocker"
-            placeholder="Add a blocker: #n or title"
-            refuse={(b) => judged(analysis, `${b}>${id}`, () => linkRefused(b, id))}
+            placeholder="Add a blocker"
+            refuse={judgement(
+                analysis,
+                (b) => `${b}>${id}`,
+                (b) => linkRefused(b, id),
+            )}
             onAdd={(b) => link(b, id)}
         />
     );
@@ -641,8 +703,12 @@ export function BlocksEditor({ analysis, id }: { analysis: Analysis; id: string 
             remove={(o) => `Remove the link: ${label(model, id)} no longer blocks ${label(model, o)}`}
             onRemove={(o) => unlink(id, o)}
             add="Add an item it blocks"
-            placeholder="Add an item it blocks: #n or title"
-            refuse={(o) => judged(analysis, `${id}>${o}`, () => linkRefused(id, o))}
+            placeholder="Add an item it blocks"
+            refuse={judgement(
+                analysis,
+                (o) => `${id}>${o}`,
+                (o) => linkRefused(id, o),
+            )}
             onAdd={(o) => link(id, o)}
         />
     );
@@ -666,8 +732,12 @@ export function ChildrenEditor({ analysis, id }: { analysis: Analysis; id: strin
             remove={(c) => `Remove the child: ${label(model, c)} moves to the top level`}
             onRemove={(c) => edit({ kind: "setParent", item: c, parent: null })}
             add="Add a child"
-            placeholder="Add a child: #n or title"
-            refuse={(c) => judged(analysis, `${c}^${id}`, () => parentRefused(c, id))}
+            placeholder="Add a child"
+            refuse={judgement(
+                analysis,
+                (c) => `${c}^${id}`,
+                (c) => parentRefused(c, id),
+            )}
             onAdd={(c) => reparent(c, id)}
         />
     );
@@ -701,8 +771,12 @@ export function ParentEditor({ analysis, id, outside }: { analysis: Analysis; id
             <Picker
                 analysis={analysis}
                 label="Set the parent"
-                placeholder="Set the parent: #n or title"
-                refuse={(p) => judged(analysis, `${id}^${p}`, () => parentRefused(id, p))}
+                placeholder="Set the parent"
+                refuse={judgement(
+                    analysis,
+                    (p) => `${id}^${p}`,
+                    (p) => parentRefused(id, p),
+                )}
                 onPick={(p) => setRefused(reparent(id, p))}
             />
             {refused !== null ? (
