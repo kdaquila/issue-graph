@@ -1286,7 +1286,7 @@ code {
 /* A status's small chip (#120), the card chip's look a size down: at a row's end, and in the item
    pickers' options; a long name gives way with an ellipsis. */
 .schip {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     min-width: 0;
     max-width: 45%;
     overflow: hidden;
@@ -1367,7 +1367,7 @@ code {
 /* A row's item as a line (#120): the key, then the title cut with an ellipsis, a button that
    jumps to it; then its status's small chip and the row's ×, which always fit. */
 .iline.MuiButtonBase-root {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     display: flex;
     gap: 6px;
