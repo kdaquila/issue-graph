@@ -17,7 +17,7 @@ import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { StoreApi } from "zustand";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { planInfo } from "../plan/plan.ts";
@@ -25,7 +25,7 @@ import { AddressRow } from "./AddressBar.tsx";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
 import { useUndoKeys } from "./EditControls.tsx";
-import { FilterNote, Filters } from "./Filters.tsx";
+import { ClearFilters, FilterNote, Filters } from "./Filters.tsx";
 import { CLIP_IN, FILE_IN, Glyph } from "./glyph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { MoreMenu, type Imports } from "./MoreMenu.tsx";
@@ -83,15 +83,8 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
     useUndoKeys();
     // The input or a plan, as the address names it (`?plan=<file>`); the plan picker changes it.
     const [source, setSource] = useState<PageSource>(() => sourceFromSearch(globalThis.location?.search ?? ""));
-    // Why a newer copy (a plan's, or one Refresh read) was refused, while the last good one stays.
+    // Why a plan's newer copy was refused, while the last good one stays.
     const [liveProblem, setLiveProblem] = useState<string | null>(null);
-    const [refreshing, setRefreshing] = useState(false);
-    const graphStore = useContext(GraphStoreContext);
-    // The source on screen now, so a Refresh answer for one that's been switched away from is dropped.
-    const sourceNow = useRef(source);
-    useEffect(() => {
-        sourceNow.current = source;
-    }, [source]);
 
     // Set once a file is opened, dropped or pasted: the server's answer, if it comes later, is dropped.
     const userLoaded = useRef(false);
@@ -195,44 +188,6 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
         return () => removeEventListener("keydown", onKey);
     }, [select]);
 
-    // Refresh (#36): reads the source again from the local server, in place, as a plan's live copy
-    // is (`refresh`): what's open, the selection, the filters, the zoom and the pending edits stay.
-    // A copy of another source loads as a new one; a refused copy leaves the one on screen.
-    const reread = async () => {
-        if (graphStore === null) return;
-        setRefreshing(true);
-        try {
-            const got = await fetchSource(fetcher, source);
-            if (userLoaded.current || sourceNow.current !== source) return;
-            if (!("text" in got)) {
-                setLiveProblem(`Refresh: the server answered ${got.status}, so the copy on screen stays.`);
-                return;
-            }
-            const next = readInput(got.text);
-            if (next.state !== "ready") {
-                setLiveProblem(
-                    next.state === "refused"
-                        ? `Refresh: the server's copy was refused, so the one on screen stays: ${next.problems.map(formatProblem).join("\n")}`
-                        : "Refresh: the server has no input now, so the copy on screen stays.",
-                );
-                return;
-            }
-            setLiveProblem(null);
-            const { base, origin } = graphStore.getState();
-            const same =
-                base !== null &&
-                base.source.kind === next.input.source.kind &&
-                (base.source.name ?? "") === (next.input.source.name ?? "");
-            if (same) graphStore.getState().refresh(next.input);
-            else setLoaded(next, origin);
-        } catch (e) {
-            setLiveProblem(`Refresh: couldn't read the server (${String(e)}), so the copy on screen stays.`);
-        } finally {
-            setRefreshing(false);
-        }
-    };
-    const fromServer = useGraph((s) => s.origin.kind === "server" || s.origin.kind === "plan");
-
     const loadText = (text: string, origin: Origin) => {
         setLiveProblem(null);
         userLoaded.current = true;
@@ -298,11 +253,7 @@ function Page({ engine, fetcher, now, pollMs }: PageProps) {
                 void file.text().then((t) => loadText(t, { kind: "file", name: file.name }));
             }}
         >
-            <AddressRow
-                onRefresh={fromServer ? () => void reread() : null}
-                refreshing={refreshing}
-                picker={<PlanPicker fetcher={fetcher} source={source} onPick={pick} />}
-            />
+            <AddressRow picker={<PlanPicker fetcher={fetcher} source={source} onPick={pick} />} />
             <input
                 ref={fileRef}
                 type="file"
@@ -471,6 +422,7 @@ function Body({ loaded, engine, now, imports }: BodyProps) {
                         {/* File Explorer's rule before its ⋯ (#94). */}
                         <Divider orientation="vertical" component="div" className="bar-sep" />
                         <MoreMenu imports={imports} />
+                        <ClearFilters />
                         <FilterNote />
                     </Toolbar>
                     <Main engine={engine} now={now} />

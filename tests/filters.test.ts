@@ -7,7 +7,7 @@ import { analyse } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
 import { filtersKey, filterView, restoreFilters, saveFilters } from "../src/page/filter-store.ts";
 import {
-    activeCount,
+    changedCount,
     counts,
     cssColor,
     defaultFilters,
@@ -219,7 +219,9 @@ describe("matching", () => {
     it("the default sets Status to the open and active statuses, hiding closed items, and counts as set (#77)", () => {
         const byDefault = defaultFilters(fielded, false);
         expect(byDefault).toEqual({ picks: { status: ["10000", "10001"] }, ranges: {} });
-        expect(activeCount(byDefault)).toBe(1);
+        // Against nothing it's one set; against itself, nothing to clear (#115).
+        expect(changedCount(byDefault)).toBe(1);
+        expect(changedCount(byDefault, byDefault)).toBe(0);
         const v = filterView({ analysis: analyse(fielded), filters: byDefault });
         expect(v.showDone).toBe(false);
         expect(v.matches?.has("PLAT-8")).toBe(false); // Done
@@ -374,9 +376,9 @@ describe("colours", () => {
 
 describe("the Filters button and its menu's rows (#21)", () => {
     it("count each filter that's set once: a facet with picks, a range with an end", () => {
-        expect(activeCount(NO_FILTERS)).toBe(0);
+        expect(changedCount(NO_FILTERS)).toBe(0);
         expect(
-            activeCount({
+            changedCount({
                 picks: { status: ["10000", "10001"], labels: [], milestone: [NO_VALUE] },
                 ranges: { "field:a": { from: "2", to: null }, "field:b": { from: null, to: null } },
             }),
