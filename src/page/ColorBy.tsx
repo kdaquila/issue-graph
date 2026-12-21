@@ -1,6 +1,7 @@
 // Color by (#39), the View menu's submenu since #62 (ViewMenu.tsx): None, then each facet the
-// Filters menu lists as a checklist, one picked at a time; under them, while one is picked, its
-// legend (each option's colour and how many items carry it). Nothing here names a field
+// Filters menu lists as a checklist whose field Manage fields leaves on (#107), one picked at a
+// time; under them, while one is picked, its legend (each option's colour and how many items carry
+// it). Nothing here names a field
 // (.claude/rules/filters.md, page.md). MUI's.
 import Divider from "@mui/material/Divider";
 import MenuItem from "@mui/material/MenuItem";
@@ -27,6 +28,7 @@ export function ColorByChoices({ inPlace, onBack }: { readonly inPlace: boolean;
     const analysis = useGraph((s) => s.analysis);
     const colorBy = useGraph((s) => s.colorBy);
     const setColorBy = useGraph((s) => s.setColorBy);
+    const hidden = useGraph((s) => s.hiddenFields);
     const coloring = useGraph(coloringOf);
     const { facets, showDone } = useGraph(filterView);
     const model = analysis?.model ?? null;
@@ -35,7 +37,9 @@ export function ColorByChoices({ inPlace, onBack }: { readonly inPlace: boolean;
         [model, coloring, showDone],
     );
     if (analysis === null) return null;
-    const choices = [{ id: null, name: "None" }, ...facets.map((f) => ({ id: f.id, name: f.name }))];
+    // A field Manage fields turned off isn't offered (#107); Type and Status never are off.
+    const shown = facets.filter((f) => !hidden.has(f.id));
+    const choices = [{ id: null, name: "None" }, ...shown.map((f) => ({ id: f.id, name: f.name }))];
     return (
         <div className="cbm">
             <Head name="Color by" onBack={inPlace ? onBack : undefined} backLabel="Back to the View menu" />
