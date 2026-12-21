@@ -8,6 +8,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { App } from "../src/page/App.tsx";
+import { textOn } from "../src/page/card-chip.ts";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
@@ -70,11 +71,11 @@ async function viewItem(name: string) {
     await waitFor(() => expect(document.querySelector(".vm")).toBeNull());
 }
 
-/** The View menu's Color by row, stepping back to the rows if Color by took their place. */
-function colorByRow(): HTMLElement {
+/** The View menu's Card chip row, stepping back to the rows if Card chip took their place. */
+function cardChipRow(): HTMLElement {
     const back = screen.queryByRole("button", { name: "Back to the View menu" });
     if (back !== null) fireEvent.click(back);
-    return screen.getByRole("menuitem", { name: /^Color by/ });
+    return screen.getByRole("menuitem", { name: /^Card chip/ });
 }
 
 /** Import from clipboard (#62): the ⋯ menu's item, or the button shown while there's no graph. */
@@ -218,7 +219,7 @@ describe("the graph", () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-2"));
 
-        fireEvent.click(screen.getByRole("button", { name: "Close PLAT-1" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Close PLAT-1 / }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
         await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
@@ -242,16 +243,15 @@ describe("the graph", () => {
         expect(placeholderOnly()).toBe(true);
     });
 
-    it("shows each card's status as its plain name, coloured by category, and a parent's leaves by status", async () => {
+    it("shows each card's status as its plain name in its own colour, and no leaves' bar (#110)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        expect(within(card("PLAT-1")).getByText("In Progress").classList.contains("chip")).toBe(true);
+        expect(within(card("PLAT-1")).getByText("In Progress").classList.contains("cchip")).toBe(true);
         expect(card("PLAT-1").classList.contains("c-active")).toBe(true);
         expect(within(card("PLAT-12")).getByText("To Do")).toBeTruthy();
         expect(card("PLAT-12").classList.contains("c-open")).toBe(true);
-        expect(within(card("PLAT-1")).getByRole("img").getAttribute("aria-label")).toBe(
-            "Leaves: 3 To Do, 1 In Progress, 2 Done, 1 Won't Do",
-        );
+        expect(document.querySelector(".leafbar")).toBeNull();
+        expect(within(card("PLAT-1")).queryByRole("img")).toBeNull();
         // No Ready, In flight or holding-up sections in an item's details.
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         const panel = screen.getByRole("complementary");
@@ -525,7 +525,7 @@ describe("the graph", () => {
         const at = toggleOnScreen("PLAT-3");
         const top = onScreen("PLAT-3");
 
-        fireEvent.click(screen.getByRole("button", { name: "Close PLAT-3" }));
+        fireEvent.click(screen.getByRole("button", { name: /^Close PLAT-3 / }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-10"]')).toBeNull());
         await settled();
         expect(viewport().zoom).toBe(before.zoom);
@@ -553,7 +553,7 @@ describe("the graph", () => {
         await waitFor(() => card("PLAT-2"));
         await settled();
         const before = viewport();
-        const close = screen.getByRole("button", { name: "Close PLAT-1" });
+        const close = screen.getByRole("button", { name: /^Close PLAT-1 / });
         expect(close.classList.contains("nopan")).toBe(true);
         wobblyClick(close);
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
@@ -576,7 +576,7 @@ describe("the graph", () => {
         await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
-        const close = screen.getByRole("button", { name: "Close PLAT-1" });
+        const close = screen.getByRole("button", { name: /^Close PLAT-1 / });
         // Zoomed in until PLAT-1's box is wider than the pane (1200 in jsdom), as on a real snapshot.
         act(() => {
             fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
@@ -611,7 +611,7 @@ describe("the graph", () => {
         // Zoomed in on the pane's middle, PLAT-1's box starts off the pane's left side.
         expect(onScreen("PLAT-1").x).toBeLessThan(0);
         fireEvent.keyDown(document.body, { key: "Tab" });
-        act(() => screen.getByRole("button", { name: "Close PLAT-1" }).focus());
+        act(() => screen.getByRole("button", { name: /^Close PLAT-1 / }).focus());
         await settled();
         // The header's first 380 is on screen: its left end, where ▾ sits, inside the pane.
         expect(toggleOnScreen("PLAT-1").x).toBeGreaterThan(0);
@@ -1195,12 +1195,13 @@ describe("the filters", () => {
         expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("");
     });
 
-    it("hide what they don't keep, count the matches in a closed box, and say how many are set", async () => {
+    it("hide what they don't keep, with no count on a closed box (#110), and say how many are set", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         pick("assignees", "Grace");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
-        expect(within(card("PLAT-1")).getByText("1 match")).toBeTruthy();
+        expect(within(card("PLAT-1")).queryByText(/match|inside/)).toBeNull();
+        expect(card("PLAT-1").querySelector(".count")).toBeNull();
         expect(card("PLAT-1").classList.contains("ctx")).toBe(true);
         expect(screen.getByText("1 of 14 match")).toBeTruthy();
 
@@ -1286,13 +1287,13 @@ describe("the filters", () => {
     });
 });
 
-/** Color by's submenu: opened from the View menu's Color by row (#62). */
-function openColorBy(): HTMLElement {
+/** Card chip's submenu: opened from the View menu's Card chip row (#62, #110). */
+function openCardChip(): HTMLElement {
     if (document.querySelector(".cbm") === null) {
         if (document.querySelector(".vm") === null) fireEvent.click(screen.getByRole("button", { name: "View" }));
-        fireEvent.click(screen.getByRole("menuitem", { name: /^Color by/ }));
+        fireEvent.click(screen.getByRole("menuitem", { name: /^Card chip/ }));
     }
-    // Beside the menu (a group named Color by) or, where the window has no room (jsdom's, since every
+    // Beside the menu (a group named Card chip) or, where the window has no room (jsdom's, since every
     // element is 1200 wide there), in its place.
     return document.querySelector<HTMLElement>(".cbm")!;
 }
@@ -1309,17 +1310,23 @@ async function closeView() {
     }
 }
 
-/** Color by's choices, by name, opening its submenu. */
-const colorByChoices = (): (string | null)[] =>
-    within(openColorBy())
+/** Card chip's choices, by name, opening its submenu. */
+const cardChipChoices = (): (string | null)[] =>
+    within(openCardChip())
         .getAllByRole("menuitemradio")
         .map((r) => r.textContent);
 
-/** The colour Color by gave a card or box, or null with none. */
-function cardColor(id: string): string | null {
-    const el = card(id);
-    return el.classList.contains("cb") ? el.style.getPropertyValue("--cb") : null;
+/** A card's or box's chips (#110), each its text and its colour, "+n" with none. */
+function cardChips(id: string): [string, string][] {
+    const own = card(id).querySelector(":scope .hd, :scope > .box-hd .hd")!;
+    return [...own.querySelectorAll<HTMLElement>(".cchip")].map((c) => [
+        c.textContent ?? "",
+        c.style.getPropertyValue("--cc"),
+    ]);
 }
+
+/** The names of a card's chips (#110). */
+const chipNames = (id: string): string[] => cardChips(id).map(([name]) => name);
 
 /** The classes of a header's two lines, in order: the title, then what the second line holds. */
 function headerLines(main: Element): string[][] {
@@ -1336,18 +1343,21 @@ describe("cards and boxes (#64)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts ▸ or ▾ first, at the left, then the title on the first line, the key, status, count and bar on the second (#95)", async () => {
+    it("puts ▸ or ▾ first, at the left, with its child count, then the title on the first line, the key and the chip on the second (#95, #110)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const main = card("PLAT-1").querySelector(".card-main")!;
-        expect(headerLines(main)).toEqual([["ti"], ["key", "chip", "count", "leafbar"]]);
+        expect(headerLines(main)).toEqual([["ti"], ["key", "cchips"]]);
         expect(main.querySelector(".ti")!.textContent).toBe("Self-service onboarding");
-        // The bar describes the card's button, which it now sits in.
-        expect(main.getAttribute("aria-describedby")).toBe(main.querySelector(".leafbar")!.id);
+        expect(main.getAttribute("aria-describedby")).toBeNull();
+        expect(main.getAttribute("aria-label")).toBe("PLAT-1 Self-service onboarding, In Progress");
         // ▸ is the card's first button, before its main button, 11 in from the left (10 inside the
-        // 1 px border) as ▾ is on a header, and the title starts 8 after it.
+        // 1 px border) as ▾ is on a header, and the title starts 8 after it. It carries the child
+        // count as a badge, which its name already says.
         const buttons = [...card("PLAT-1").querySelectorAll("button")];
         expect(buttons[0]!.getAttribute("aria-label")).toBe("Open PLAT-1 (3 inside)");
+        expect(buttons[0]!.querySelector(".kids")?.textContent).toBe("3");
+        expect(buttons[0]!.querySelector(".kids")?.getAttribute("aria-hidden")).toBe("true");
         expect(buttons[0]!.nextElementSibling!.contains(main)).toBe(true);
         expect(getComputedStyle(buttons[0]!).marginLeft).toBe("10px");
         expect(getComputedStyle(main).paddingLeft).toBe("8px");
@@ -1355,12 +1365,13 @@ describe("cards and boxes (#64)", () => {
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
         // A leaf has a title and a second line, and no ▸.
-        expect(headerLines(card("PLAT-14").querySelector(".card-main")!)).toEqual([["ti"], ["key", "chip"]]);
+        expect(headerLines(card("PLAT-14").querySelector(".card-main")!)).toEqual([["ti"], ["key", "cchips"]]);
         expect(card("PLAT-14").querySelector(".toggle")).toBeNull();
         expect(getComputedStyle(card("PLAT-14").querySelector(".card-main")!).paddingLeft).not.toBe("8px");
         const header = card("PLAT-1").querySelector(".box-hd")!;
-        expect(headerLines(header.querySelector(".box-main")!)).toEqual([["ti"], ["key", "chip", "count", "leafbar"]]);
-        expect(header.firstElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1");
+        expect(headerLines(header.querySelector(".box-main")!)).toEqual([["ti"], ["key", "cchips"]]);
+        expect(header.firstElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1 (3 inside)");
+        expect(header.firstElementChild!.querySelector(".kids")?.textContent).toBe("3");
         expect(header.firstElementChild!.nextElementSibling!.querySelector(".box-main")).not.toBeNull();
     });
 
@@ -1412,16 +1423,15 @@ describe("cards and boxes (#64)", () => {
         expect(css.getPropertyValue("--bw").trim()).toBe("3px");
     });
 
-    it("draws the clicked box's one border in the ink with Color by on too", async () => {
+    it("draws the clicked box's one border in the ink with Card chip on Type too", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Type" }));
         await closeView();
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
         fireEvent.click(within(card("PLAT-1")).getByRole("button", { name: /^PLAT-1 Self-service/ }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("m-selected")).toBe(true));
-        expect(card("PLAT-1").classList.contains("cb")).toBe(true);
         const ink = document.createElement("span");
         ink.style.color = "var(--ink)";
         card("PLAT-1").append(ink);
@@ -1560,14 +1570,14 @@ describe("the bar and the header (#62)", () => {
             "Expand all",
             "Collapse all",
             "Reset view",
-            "Color by",
+            "Card chip",
             "Manage fields",
         ]);
         for (const item of items) expect(item.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
         expect(document.activeElement).toBe(items[0]);
         expect(store.getState().expanded).toBe(before);
-        // Color by says what it's set to.
-        expect(items[3]!.querySelector(".fm-set")?.textContent).toBe("None");
+        // Card chip says what it's set to: Status by default (#110).
+        expect(items[3]!.querySelector(".fm-set")?.textContent).toBe("Status");
         await closeView();
         // An item runs and closes the menu.
         await viewItem("Expand all");
@@ -1575,18 +1585,18 @@ describe("the bar and the header (#62)", () => {
         expect(document.querySelector(".vm")).toBeNull();
     });
 
-    it("opens Color by beside the menu by → and goes back by ←, or in its place on a narrow window", async () => {
+    it("opens Card chip beside the menu by → and goes back by ←, or in its place on a narrow window", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         // Wide enough for the submenu beside the menu (every element is 1200 wide here).
         await withWindowWidth(1600, async () => {
             fireEvent.click(screen.getByRole("button", { name: "View" }));
-            const row = screen.getByRole("menuitem", { name: /^Color by/ });
+            const row = screen.getByRole("menuitem", { name: /^Card chip/ });
             fireEvent.keyDown(row, { key: "ArrowRight" });
-            const sub = screen.getByRole("group", { name: "Color by" });
+            const sub = screen.getByRole("group", { name: "Card chip" });
             expect(row.getAttribute("aria-expanded")).toBe("true");
             // The current choice takes the focus; ← goes back to the row.
-            expect(document.activeElement).toBe(within(sub).getByRole("menuitemradio", { name: "None" }));
+            expect(document.activeElement).toBe(within(sub).getByRole("menuitemradio", { name: "Status" }));
             fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
             expect(document.querySelector(".cbm")).toBeNull();
             expect(document.activeElement).toBe(row);
@@ -1596,13 +1606,13 @@ describe("the bar and the header (#62)", () => {
         });
         await withWindowWidth(500, async () => {
             fireEvent.click(screen.getByRole("button", { name: "View" }));
-            fireEvent.click(screen.getByRole("menuitem", { name: /^Color by/ }));
+            fireEvent.click(screen.getByRole("menuitem", { name: /^Card chip/ }));
             // In the menu's place: the rows are gone, ‹ goes back to them.
             expect(screen.queryByRole("menuitem", { name: "Expand all" })).toBeNull();
             fireEvent.click(screen.getByRole("button", { name: "Back to the View menu" }));
             expect(screen.getByRole("menuitem", { name: "Expand all" })).toBeTruthy();
             await waitFor(() =>
-                expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Color by/ })),
+                expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Card chip/ })),
             );
         });
     });
@@ -1701,66 +1711,106 @@ describe("the bar and the header (#62)", () => {
     });
 });
 
-describe("Color by (#39)", () => {
-    it("sits in the View menu and lists None and every facet the Filters menu lists", async () => {
+/** jsdom's widths stubbed for the card chip's fit (#110): the set 60 wide holding 200, each chip 40. */
+const stubWidth = (el: HTMLElement, k: string): number =>
+    el.classList.contains("cchips") ? (k === "scrollWidth" ? 200 : 60) : el.classList.contains("cchip") ? 40 : 0;
+
+describe("Card chip (#110; Color by, #39, before it)", () => {
+    it("sits in the View menu and lists None and every facet the Filters menu lists, Status picked", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        const menu = openColorBy();
+        const menu = openCardChip();
         expect(
             within(menu)
                 .getAllByRole("menuitemradio")
                 .map((r) => r.textContent),
         ).toEqual(["None", "Type", "Status", "Team", "Platforms", "Milestone", "Labels", "Assignees", "Author"]);
-        expect(within(menu).getByRole("menuitemradio", { name: "None" }).getAttribute("aria-checked")).toBe("true");
+        expect(within(menu).getByRole("menuitemradio", { name: "Status" }).getAttribute("aria-checked")).toBe("true");
+        // No legend: the chips say their names.
+        expect(document.querySelector(".cbm-legend")).toBeNull();
     });
 
-    it("colours the cards by the field picked, shows its legend, None restores them, and the choice is saved", async () => {
+    it("shows Status by default, each status in its palette colour with readable text, and tints no card", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        expect(cardColor("PLAT-12")).toBeNull();
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Team" }));
-        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
-        // PLAT-12 has no team: the neutral colour. The submenu stays open, with the legend.
-        expect(cardColor("PLAT-12")).toBe("var(--mut)");
-        const legend = [...document.querySelectorAll(".cbm-legend li")].map((li) => [
-            li.querySelector(".nm")!.textContent,
-            (li.querySelector(".cb-swatch") as HTMLElement).style.background,
-        ]);
-        expect(legend.map(([name]) => name)).toEqual(["No Team", "Core", "Growth"]);
+        // The fixture's statuses have no colour: To Do takes the palette's first, In Progress its second.
+        expect(cardChips("PLAT-12")).toEqual([["To Do", "#4e79a7"]]);
+        expect(cardChips("PLAT-1")).toEqual([["In Progress", "#f28e2b"]]);
+        const chip = card("PLAT-12").querySelector<HTMLElement>(".cchip")!;
+        expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#4e79a7"));
+        // Nothing of the field reaches the card itself: no class, no variable, no inline colour.
+        for (const el of document.querySelectorAll<HTMLElement>(".card, .box")) {
+            expect(el.classList.contains("cb")).toBe(false);
+            expect(el.getAttribute("style")).toBeNull();
+        }
+    });
+
+    it("shows the field picked as chips in its options' colours, None shows none, and the choice is saved", async () => {
+        render(createElement(App, { engine, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        await viewItem("Expand all");
+        await waitFor(() => card("PLAT-6"));
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Team" }));
+        await waitFor(() => expect(chipNames("PLAT-6")).toEqual(["Core"]));
+        expect(cardChips("PLAT-6")).toEqual([["Core", "#0969da"]]);
+        // PLAT-12 has no team: no chip, rather than "No Team".
+        expect(chipNames("PLAT-12")).toEqual([]);
+        // The card's name says the field's values beside its status.
+        expect(card("PLAT-6").querySelector(":is(.card-main, .box-main)")!.getAttribute("aria-label")).toMatch(
+            /, Team: Core$/,
+        );
         // The row says what it's set to.
-        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("Team");
+        expect(cardChipRow().querySelector(".fm-set")?.textContent).toBe("Team");
         cleanup();
 
         // A reload keeps it.
         render(createElement(App, { engine, fetcher: serve(fielded) }));
-        await waitFor(() => expect(cardColor("PLAT-12")).toBe("var(--mut)"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "None" }));
-        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
-        expect(document.querySelectorAll(".card.cb, .box.cb")).toHaveLength(0);
-        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("None");
-    });
-
-    it("colours by the palette where the input gives no colour", async () => {
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual([]));
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "None" }));
+        await waitFor(() => expect(document.querySelectorAll(".cchip")).toHaveLength(0));
+        expect(cardChipRow().querySelector(".fm-set")?.textContent).toBe("None");
+        cleanup();
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Status" }));
-        await waitFor(() => expect(cardColor("PLAT-1")).not.toBeNull());
-        // The fixture's statuses have no colour: To Do takes the palette's first, In Progress its second.
-        expect(cardColor("PLAT-12")).toBe("#4e79a7");
-        expect(cardColor("PLAT-1")).toBe("#f28e2b");
+        expect(document.querySelectorAll(".cchip")).toHaveLength(0);
     });
 
-    it("keeps the selected and unselected states with Color by on", async () => {
+    it("shows each value of a multi-value field in the options' order, then +n past what fits", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
+        await viewItem("Expand all");
+        await waitFor(() => card("PLAT-7"));
+        // jsdom lays nothing out, so everything fits: PLAT-7 is iOS and Android, in the options' order.
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Platforms" }));
+        await waitFor(() => expect(chipNames("PLAT-7")).toEqual(["iOS", "Android"]));
         await closeView();
-        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
-        expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
-        expect(card("PLAT-1").classList.contains("cb")).toBe(true);
-        // Everything else, what waits on PLAT-12 included, is plain: nothing faded.
-        expect(document.querySelectorAll(".m-down, .m-faded")).toHaveLength(0);
+        // Stubbed widths: the set 60 wide holding 200, each chip 40, so one chip fits beside "+n".
+        const proto = HTMLElement.prototype;
+        const saved = (["scrollWidth", "clientWidth", "offsetWidth"] as const).map(
+            (k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const,
+        );
+        for (const [k] of saved)
+            Object.defineProperty(proto, k, {
+                configurable: true,
+                get(this: HTMLElement) {
+                    return stubWidth(this, k);
+                },
+            });
+        try {
+            fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Team" }));
+            await waitFor(() => expect(chipNames("PLAT-7")).toEqual(["Growth"]));
+            fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Platforms" }));
+            await waitFor(() => expect(chipNames("PLAT-7")).toEqual(["iOS", "+1"]));
+            const more = card("PLAT-7").querySelector<HTMLElement>(".cchip.more")!;
+            expect(more.title).toBe("Android");
+            // A single value never shows "+n".
+            expect(chipNames("PLAT-6")).toEqual(["Web"]);
+        } finally {
+            for (const [k, d] of saved) {
+                if (d === undefined) delete (proto as unknown as Record<string, unknown>)[k];
+                else Object.defineProperty(proto, k, d);
+            }
+        }
     });
 
     it("leaves out a field Manage fields turned off, Type and Status always listed (#107)", async () => {
@@ -1768,12 +1818,12 @@ describe("Color by (#39)", () => {
         render(createElement(App, { engine, store, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         await closeView();
-        // By hand, through the dialog: Milestone off is gone from Color by.
+        // By hand, through the dialog: Milestone off is gone from Card chip.
         openManageFields();
         fireEvent.click(fieldSwitch("Milestone"));
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
-        expect(colorByChoices()).toEqual([
+        expect(cardChipChoices()).toEqual([
             "None",
             "Type",
             "Status",
@@ -1788,63 +1838,72 @@ describe("Color by (#39)", () => {
         for (const id of ["field:cf-team", "field:cf-plat", "field:cf-points", "field:cf-notes", "labels", "assignees"])
             act(() => store.getState().setFieldShown(id, false));
         act(() => store.getState().setFieldShown("author", false));
-        expect(colorByChoices()).toEqual(["None", "Type", "Status"]);
+        expect(cardChipChoices()).toEqual(["None", "Type", "Status"]);
         await closeView();
-        // A hidden field can't be picked another way either.
-        act(() => store.getState().setColorBy("milestone"));
-        expect(store.getState().colorBy).toBeNull();
+        // A hidden field can't be picked another way either: it's Status.
+        act(() => store.getState().setCardChip(null));
+        act(() => store.getState().setCardChip("milestone"));
+        expect(store.getState().cardChip).toBe("status");
     });
 
-    it("goes back to None when the field it's set to is turned off, and stays None over a reload (#107)", async () => {
+    it("goes back to Status when the field it's set to is turned off, and stays so over a reload (#107)", async () => {
         const store = createGraphStore(localStorage);
         render(createElement(App, { engine, store, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Team" }));
-        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Team" }));
+        await waitFor(() => expect(chipNames("PLAT-12")).toEqual([]));
         await closeView();
         // Another field off leaves it.
         act(() => store.getState().setFieldShown("milestone", false));
-        expect(store.getState().colorBy).toBe("field:cf-team");
+        expect(store.getState().cardChip).toBe("field:cf-team");
         openManageFields();
         fireEvent.click(fieldSwitch("Team"));
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
-        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
-        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("None");
+        await waitFor(() => expect(chipNames("PLAT-12")).toEqual(["To Do"]));
+        expect(cardChipRow().querySelector(".fm-set")?.textContent).toBe("Status");
         await closeView();
-        // Turned on again, Color by stays None: the switch shows the field, it doesn't pick it.
+        // Turned on again, the chip stays Status: the switch shows the field, it doesn't pick it.
         act(() => store.getState().setFieldShown("field:cf-team", true));
-        expect(store.getState().colorBy).toBeNull();
+        expect(store.getState().cardChip).toBe("status");
         cleanup();
         const again = createGraphStore(localStorage);
         render(createElement(App, { engine, store: again, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        expect(again.getState().colorBy).toBeNull();
+        expect(again.getState().cardChip).toBe("status");
     });
 
-    it("drops a saved Color by whose field is off on load (#107)", async () => {
+    it("shows Status for a saved chip whose field is off, and ignores Color by's old save (#107)", async () => {
         localStorage.setItem(
             "issue-graph:view:1:synthetic:PLAT",
-            JSON.stringify({ expanded: [], colorBy: "field:cf-team" }),
+            JSON.stringify({ expanded: [], cardChip: "field:cf-team", colorBy: "type" }),
         );
         localStorage.setItem("issue-graph:filter-menu:1:synthetic:PLAT", JSON.stringify({ hidden: ["field:cf-team"] }));
         const store = createGraphStore(localStorage);
         render(createElement(App, { engine, store, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        // The view's key is the filter menu's beside it, which loaded: the saved Team was dropped.
+        // The view's key is the filter menu's beside it, which loaded: the saved Team gave way to Status.
         expect(store.getState().hiddenFields.has("field:cf-team")).toBe(true);
-        expect(store.getState().colorBy).toBeNull();
-        expect(cardColor("PLAT-12")).toBeNull();
+        expect(store.getState().cardChip).toBe("status");
+        expect(chipNames("PLAT-12")).toEqual(["To Do"]);
+        cleanup();
+        // A view saved by Color by alone (#39) shows Status: its colorBy meant a tint.
+        localStorage.clear();
+        localStorage.setItem("issue-graph:view:1:synthetic:PLAT", JSON.stringify({ expanded: [], colorBy: "type" }));
+        const old = createGraphStore(localStorage);
+        render(createElement(App, { engine, store: old, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(old.getState().cardChip).toBe("status");
     });
 
-    it("is cleared by Reset view", async () => {
+    it("goes back to Status on Reset view", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Type" }));
-        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "None" }));
+        await waitFor(() => expect(chipNames("PLAT-12")).toEqual([]));
         await closeView();
         await viewItem("Reset view");
-        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
+        await waitFor(() => expect(chipNames("PLAT-12")).toEqual(["To Do"]));
     });
 });
 
