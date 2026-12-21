@@ -10,7 +10,7 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 - [.claude/rules/plugin.md](.claude/rules/plugin.md): the plugin: its manifest and marketplace entry, the skill, how it runs the app from its own pinned copy, where a project's input lives, why the skill reads no project note and has no changeset procedure, and releasing.
 - [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
 - [.claude/rules/analysis.md](.claude/rules/analysis.md): the core's analysis (the item graph, the critical path, cycles; no status interpreted), its checks, `applyOps`, and the report.
-- [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the trace, highlights, search, the panel, loading, and the seams the filters and editing build on.
+- [.claude/rules/page.md](.claude/rules/page.md): the graph page: boxes that open, stand-ins and merged links, the ELK layout in a worker, the selection, search, the panel, loading, and the seams the filters and editing build on.
 - [.claude/rules/mui.md](.claude/rules/mui.md): the interface is MUI: the one theme (light and dark, following the system), MUI's styles in `@layer mui`, the cards kept as plain classes, and which MUI piece draws what.
 - [.claude/rules/filters.md](.claude/rules/filters.md): the filters, discovered from the input's metadata, how they match and show, and the saved view per source.
 - [.claude/rules/plans.md](.claude/rules/plans.md): session plans: a plan as an input file, the `plan` command line, how the server serves plans and how the page follows one live.

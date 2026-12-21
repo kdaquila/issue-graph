@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The page's components in jsdom: loading (and refusing) an input, opening and closing a box, the
-// trace, Escape, and what's remembered per source. Layout runs on ELK itself, without a worker.
+// selection, Escape, and what's remembered per source. Layout runs on ELK itself, without a worker.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -162,6 +162,11 @@ function card(id: string): HTMLElement {
     return el;
 }
 
+/** Every link's classes, in order: what a selection must leave as it is (#117). */
+function linkClasses(): (string | null)[] {
+    return [...document.querySelectorAll(".link")].map((l) => l.getAttribute("class"));
+}
+
 describe("loading", () => {
     it("loads from the local server, and says when there's no file", async () => {
         expect(((await loadInput(serve(other))) as { state: string }).state).toBe("ready");
@@ -244,7 +249,7 @@ describe("the graph", () => {
         expect(within(bar).queryByLabelText(/Highlight/)).toBeNull();
         expect(within(bar).queryByRole("combobox")).toBeNull();
         // Nothing is marked until something is selected, and the panel shows its placeholder (#54, #73).
-        expect(document.querySelector(":is(.card, .box, .link):is(.m-selected, .m-up, .m-lit)")).toBeNull();
+        expect(document.querySelector(":is(.card, .box):is(.m-selected)")).toBeNull();
         expect(placeholderOnly()).toBe(true);
     });
 
@@ -448,12 +453,16 @@ describe("the graph", () => {
         });
     });
 
-    it("traces a click, shows the item in the panel, and Escape clears it", async () => {
+    it("marks only the clicked card, shows the item in the panel, and Escape clears it (#117)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
+        const before = linkClasses();
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
-        expect(card("PLAT-1").classList.contains("m-up")).toBe(true);
+        // No trace: PLAT-1, which PLAT-12 waits on, is as it was, as is every other card and link.
+        expect([...document.querySelectorAll(".m-selected")]).toEqual([card("PLAT-12")]);
+        expect(card("PLAT-1").getAttribute("class")).not.toMatch(/\bm-/);
+        expect(linkClasses()).toEqual(before);
         const panel = screen.getByRole("complementary");
         expect(within(panel).getByText("Billing", { selector: ".title-text" })).toBeTruthy();
         expect(within(panel).getByText("Blocked by")).toBeTruthy();
@@ -1417,13 +1426,13 @@ describe("cards and boxes (#64)", () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
-        await waitFor(() => expect(card("PLAT-1").classList.contains("m-up")).toBe(true));
-        for (const id of ["PLAT-12", "PLAT-1"]) {
-            const css = getComputedStyle(card(id));
-            expect(css.boxShadow).not.toMatch(/\dpx/);
-            expect(css.outlineStyle === "" || css.outlineStyle === "none").toBe(true);
-            expect(css.getPropertyValue("--bw").trim()).toBe("3px");
-        }
+        await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
+        const cardCss = getComputedStyle(card("PLAT-12"));
+        expect(cardCss.boxShadow).not.toMatch(/\dpx/);
+        expect(cardCss.outlineStyle === "" || cardCss.outlineStyle === "none").toBe(true);
+        expect(cardCss.getPropertyValue("--bw").trim()).toBe("3px");
+        // What it waits on keeps its own border (#117).
+        expect(getComputedStyle(card("PLAT-1")).getPropertyValue("--bw").trim()).not.toBe("3px");
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));

@@ -53,18 +53,18 @@ import {
 } from "./layout.ts";
 import { typing } from "./EditControls.tsx";
 import { cardChipsOf, GraphStoreContext, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
-import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
 import { STATUS, type Facet } from "./filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP, Glyph } from "./glyph.tsx";
-import { buildView, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
+import { buildView, selectedNode, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
 
 /**
- * `children`: its shown children (the toggle's badge, #110); `context`: with a filter on, a node that
- * holds kept items but isn't kept itself, drawn quieter.
+ * `selected`: the selected item's node, it or the closed box standing for it (#117: the only one a
+ * selection changes); `children`: its shown children (the toggle's badge, #110); `context`: with a
+ * filter on, a node that holds kept items but isn't kept itself, drawn quieter.
  */
 type ItemData = {
-    mark: NodeMark;
+    selected: boolean;
     children: number;
     open: boolean;
     context: boolean;
@@ -80,7 +80,6 @@ type BoxNode = Node<ItemData, "box">;
 type LinkData = {
     points: readonly Point[];
     edge: ViewEdge;
-    mark: EdgeMark;
     selected: boolean;
     editable: boolean;
     grips: Grips;
@@ -180,20 +179,23 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
 
     const pending = laid === null || laid.view !== view;
     const shown = laid?.view ?? null;
-    const m = useMemo(
-        () => (analysis === null || shown === null ? null : marks(analysis, shown, selected)),
-        [analysis, shown, selected],
-    );
     const nodes = useMemo((): AnyNode[] => {
-        if (laid === null || m === null) return [];
-        const out: AnyNode[] = toNodes(laid.view, laid.layout, m.nodes, matches, arrow, dangling?.node ?? null);
+        if (laid === null) return [];
+        const out: AnyNode[] = toNodes(
+            laid.view,
+            laid.layout,
+            selectedNode(laid.view, selected),
+            matches,
+            arrow,
+            dangling?.node ?? null,
+        );
         return dangling === null ? out : [...out, ghostNode(dangling)];
-    }, [laid, m, matches, arrow, dangling]);
+    }, [laid, selected, matches, arrow, dangling]);
     const edges = useMemo((): AnyEdge[] => {
-        if (laid === null || m === null) return [];
-        const out: AnyEdge[] = toEdges(laid.view, laid.layout, m.edges, arrow?.id ?? null);
+        if (laid === null) return [];
+        const out: AnyEdge[] = toEdges(laid.view, laid.layout, arrow?.id ?? null);
         return dangling === null ? out : [...out, danglingEdge(dangling)];
-    }, [laid, m, arrow, dangling]);
+    }, [laid, arrow, dangling]);
 
     // The dangling arrow is the selection (#63): selecting an item or an arrow discards it, as do a
     // new snapshot and an edit list other than the one its removal made (an undo brings the link
@@ -556,7 +558,8 @@ const GHOST_SIZE = 12;
 function toNodes(
     view: View,
     layout: Layout,
-    nodeMarks: ReadonlyMap<string, NodeMark>,
+    /** The node drawn selected: the selected item's, or the closed box standing for it. */
+    picked: string | null,
     matches: ReadonlySet<string> | null,
     arrow: SelectedArrow | null,
     /** A dangling arrow's fixed end (#63), outlined as an arrow's end is. */
@@ -566,7 +569,6 @@ function toNodes(
     for (const n of view.nodes) {
         const box = layout.nodes.get(n.id);
         if (box === undefined) continue;
-        const mark = nodeMarks.get(n.id) ?? "plain";
         const node = {
             id: n.id,
             type: n.kind,
@@ -574,7 +576,7 @@ function toNodes(
             width: box.width,
             height: box.height,
             data: {
-                mark,
+                selected: n.id === picked,
                 children: n.children.length,
                 open: n.kind === "box",
                 context: matches !== null && !matches.has(n.id),
@@ -592,12 +594,7 @@ function toNodes(
     return out;
 }
 
-function toEdges(
-    view: View,
-    layout: Layout,
-    edgeMarks: ReadonlyMap<string, EdgeMark>,
-    selected: string | null,
-): LinkEdge[] {
+function toEdges(view: View, layout: Layout, selected: string | null): LinkEdge[] {
     const out: LinkEdge[] = [];
     for (const e of view.edges) {
         const points = layout.edges.get(e.id);
@@ -610,7 +607,7 @@ function toEdges(
             source: e.source,
             target: e.target,
             type: "link",
-            data: { points, edge: e, mark: edgeMarks.get(e.id) ?? "plain", selected: sel, editable, grips: ends },
+            data: { points, edge: e, selected: sel, editable, grips: ends },
             selectable: false,
             focusable: false,
             // Only the selected arrow, if it stands for one link, has ends to drag: those on cards.
@@ -722,7 +719,7 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
     const key = label(analysis.model, id);
     return (
         <div
-            className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
+            className={`card ${itemClass(analysis, id)}${data.selected ? " m-selected" : ""}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
             }`}
             data-item={id}
@@ -906,7 +903,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
     const key = label(analysis.model, id);
     return (
         <div
-            className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
+            className={`box ${itemClass(analysis, id)}${data.selected ? " m-selected" : ""}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
             }`}
             data-item={id}
@@ -966,13 +963,13 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     // CSS can't recolour from the line's hover, so the hover is state, and picks the hover marker.
     const [hover, setHover] = useState(false);
     if (data === undefined || analysis === null) return null;
-    const { points, edge, mark, selected, grips: ends } = data;
+    const { points, edge, selected, grips: ends } = data;
     const d = pathOf(points);
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
         .join("\n");
     const mid = middle(points);
-    const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${selected ? " sel" : ""}${
+    const cls = `link${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${selected ? " sel" : ""}${
         hover ? " hover" : ""
     }`;
     const first = points[0];
@@ -985,7 +982,7 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                 <path
                     className="link-line"
                     d={pathOf(trimEnd(points, LINE_INSET))}
-                    markerEnd={`url(#ig-arrow-${selected ? "sel" : hover ? "hover" : mark})`}
+                    markerEnd={`url(#ig-arrow-${selected ? "sel" : hover ? "hover" : "plain"})`}
                 />
                 {/* A dot at each end of the selected arrow that has no grip to drag. */}
                 {selected && first !== undefined && ends !== true && ends !== "source" ? (
@@ -998,7 +995,7 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
             {edge.links.length > 1 ? (
                 <EdgeLabelRenderer>
                     <span
-                        className={`link-count m-${mark}${selected ? " sel" : ""}`}
+                        className={`link-count${selected ? " sel" : ""}`}
                         style={{
                             // A selected arrow's pill sits just above its line, clear of its grips.
                             transform: selected
@@ -1099,9 +1096,9 @@ export const ARROWHEAD = 10.5;
  */
 export const LINE_INSET = ARROWHEAD * 0.4;
 
-/** The arrowheads, one per edge mark, and the hovered and selected ones (#63), coloured by CSS. */
+/** The arrowheads: the plain one, and the hovered and selected ones (#63), coloured by CSS. */
 function Markers() {
-    const ids: (EdgeMark | "hover" | "sel")[] = ["plain", "up", "hover", "sel"];
+    const ids = ["plain", "hover", "sel"] as const;
     return (
         <svg className="markers" aria-hidden="true" width="0" height="0">
             <defs>
