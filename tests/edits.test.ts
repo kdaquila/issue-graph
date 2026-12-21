@@ -8,10 +8,8 @@ import { analyse } from "../src/core/analyse.ts";
 import { applyOps } from "../src/core/apply.ts";
 import { validateChangeset, validateInput } from "../src/core/validate.ts";
 import {
-    changeMarks,
     clearEdits,
     describeChange,
-    editsInside,
     fold,
     judge,
     linkRefusal,
@@ -236,13 +234,6 @@ describe("taking edits back", () => {
             "setBody",
         ]);
     });
-
-    it("marks edited items, added and removed links", () => {
-        const m = changeMarks(fold(base, edits, { kind: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" }));
-        expect([...m.items]).toEqual(["PLAT-11", "PLAT-13", "PLAT-3", "PLAT-12"]);
-        expect([...m.added]).toEqual(["PLAT-14>PLAT-13"]);
-        expect(m.removed).toEqual([{ blocker: "PLAT-1", item: "PLAT-12" }]);
-    });
 });
 
 describe("the changeset", () => {
@@ -412,19 +403,5 @@ describe("drag to link (#376)", () => {
         expect(
             newErrors({ errors: [dangling], warnings: [] }, { errors: [dangling, dangling], warnings: [] }),
         ).toHaveLength(1);
-    });
-
-    it("counts the pending edits under a parent, at any depth", () => {
-        const edits = run(
-            { kind: "setTitle", item: "PLAT-10", title: "Deeper" },
-            { kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" },
-        );
-        const marks = changeMarks(edits);
-        // PLAT-10 is under PLAT-3, under PLAT-1; PLAT-13 is under PLAT-12.
-        expect(editsInside(model, marks, "PLAT-1")).toBe(1);
-        expect(editsInside(model, marks, "PLAT-3")).toBe(1);
-        expect(editsInside(model, marks, "PLAT-12")).toBe(1);
-        expect(editsInside(model, marks, "PLAT-10")).toBe(0);
-        expect(editsInside(model, changeMarks([]), "PLAT-1")).toBe(0);
     });
 });

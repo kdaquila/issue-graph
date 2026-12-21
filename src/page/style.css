@@ -1259,32 +1259,12 @@ code {
     color: var(--mui-palette-warning-main);
 }
 
-/* Editing (#361): pending edits on the graph, the editors, the Changes dialog (#52). */
-.chip.change {
-    background: transparent;
-    color: var(--prog-bg);
-    border: 1.5px solid var(--prog-bg);
-    line-height: 15px;
-    font-weight: 700;
-}
-.link.added .link-line {
-    stroke: var(--prog-bg);
-    stroke-width: 2.5;
-    stroke-dasharray: 3 3;
-}
-.link.removed .link-line {
-    stroke-dasharray: 2 5;
-    opacity: 0.3;
-}
+/* Editing (#361): the editors, the Changes dialog (#52). The graph marks no pending edit (#102). */
 /* A hovered arrow (the edge's `hover` state, #63): its line and its head (the hover marker) in the
    accent together, whatever kind of link it is. */
 .link.hover .link-line {
     stroke: var(--acc);
     stroke-width: 3;
-}
-.link-count.added {
-    border-color: var(--prog-bg);
-    color: var(--prog-bg);
 }
 .title-sec .title-text {
     margin: 0;
@@ -1439,9 +1419,7 @@ ol.ops .op-undo {
    accent, on top, its ends marked and its cards bordered in the accent (#64); the rest of the graph stays as it is. Its
    grips, where it's one link between two cards, are React Flow's reconnect anchors, shown. */
 .link.sel .link-line,
-.link.sel.hover .link-line,
-.link.sel.added .link-line,
-.link.sel.removed .link-line {
+.link.sel.hover .link-line {
     stroke: var(--acc);
     stroke-width: 4;
     opacity: 1;
