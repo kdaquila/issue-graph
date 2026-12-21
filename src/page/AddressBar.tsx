@@ -240,7 +240,7 @@ function NodeMenu({
                         {...params}
                         autoFocus
                         size="small"
-                        placeholder="Type to narrow: #n or title"
+                        placeholder="Type to narrow"
                         slotProps={{
                             ...params.slotProps,
                             htmlInput: { ...params.slotProps.htmlInput, "aria-label": `${name}: narrow` },
