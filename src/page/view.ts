@@ -138,13 +138,3 @@ export function coverMap(view: View): Map<string, string[]> {
     }
     return map;
 }
-
-/**
- * With a filter on, each visible node's count of the kept items it stands for (itself included), so
- * a closed box says "n match"; a node kept only for what's inside it counts 0 of its own.
- */
-export function matchCounts(view: View, matches: ReadonlySet<string>): Map<string, number> {
-    const out = new Map<string, number>();
-    for (const [item, s] of view.standIn) if (matches.has(item)) out.set(s, (out.get(s) ?? 0) + 1);
-    return out;
-}

@@ -81,7 +81,9 @@ function linkFor(blocker: string, item: string): Element | null {
 /** No pending edit is marked on the graph or in the panel (#102): no chip, no marked link, no note. */
 function expectNoMarkers() {
     expect(document.querySelector(".chip.change, .link.added, .link.removed, .link-count.added")).toBeNull();
-    expect(document.querySelector(".graph")?.textContent ?? "").not.toMatch(/\bEdited\b|\bedited\b|\+/);
+    expect(document.querySelector(".graph")?.textContent ?? "").not.toMatch(/\bedited\b/i);
+    // The card chip's own "+n" (#110) is no marker; a link's pill carries only its count.
+    for (const pill of document.querySelectorAll(".link-count")) expect(pill.textContent).toMatch(/^\d+$/);
     expect(document.body.textContent ?? "").not.toMatch(/by a pending edit/);
 }
 

@@ -1,7 +1,7 @@
 // The bar's menus' shared pieces (#30, #62): where a row's submenu opens (beside the menu on the
 // right, else on the left, else in the menu's place on a narrow window), the submenu itself (a
 // `Popper` inside the menu's paper), and an open submenu's heading with ‹ back. The Filters menu
-// (Filters.tsx) and the View menu's Color by (ViewMenu.tsx) both use them. MUI's.
+// (Filters.tsx) and the View menu's Card chip (ViewMenu.tsx) both use them. MUI's.
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
