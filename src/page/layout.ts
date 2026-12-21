@@ -7,8 +7,10 @@ import type { View } from "./view.ts";
 
 /** A card's size, in the graph's units (CSS pixels at zoom 1): its two-line header (#64). */
 export const CARD = { width: 248, height: 62 } as const;
-/** The room a box keeps round what's in it: its two-line header (56, #64) and a gap of 8 on top. */
-export const BOX_PADDING = { top: 64, left: 20, bottom: 20, right: 20 } as const;
+/** An open box's two-line header's height (#64): `.box-hd` in `style.css`, its border included. */
+export const BOX_HEADER = 56;
+/** The room a box keeps round what's in it: its header and a gap of 8 on top. */
+export const BOX_PADDING = { top: BOX_HEADER + 8, left: 20, bottom: 20, right: 20 } as const;
 
 const SHARED: LayoutOptions = {
     "elk.algorithm": "layered",
@@ -206,9 +208,12 @@ export interface Viewport {
 }
 
 /**
- * The viewport that leaves `id`'s top left corner (a card's, or an open box's header's) at the same
- * place on screen in the picture `after` as it had in `before`, at the same zoom (#26): opening or
- * closing a box moves what's beside it, never the view. Unchanged when the item isn't in both.
+ * The viewport that leaves `id`'s ▸ or ▾ at the same place on screen in the picture `after` as it
+ * had in `before`, at the same zoom (#26, #95): opening or closing a box moves what's beside it,
+ * never the view, nor the toggle under the pointer. The toggle sits at the left end of a card or an
+ * open box's header, the same distance in from the left (`style.css`), centred on its height: a
+ * card's 62, a header's 56, so a card that opens keeps its top left 3 higher. Unchanged when the
+ * item isn't in both.
  */
 export function keepInPlace(
     id: string,
@@ -220,7 +225,13 @@ export function keepInPlace(
     const now = absolute(after.layout, after.view, id);
     if (was === undefined || now === undefined) return viewport;
     const { zoom } = viewport;
-    return { x: viewport.x + (was.x - now.x) * zoom, y: viewport.y + (was.y - now.y) * zoom, zoom };
+    const dy = toggleMiddle(before.view, id) - toggleMiddle(after.view, id);
+    return { x: viewport.x + (was.x - now.x) * zoom, y: viewport.y + (was.y - now.y + dy) * zoom, zoom };
+}
+
+/** How far down from a node's top its ▸ or ▾ is centred: a card's middle, or its box's header's. */
+export function toggleMiddle(view: View, id: string): number {
+    return view.byId.get(id)?.kind === "box" ? BOX_HEADER / 2 : CARD.height / 2;
 }
 
 /** Anything that lays an ELK graph out: the page's worker, or ELK itself in the tests. */
