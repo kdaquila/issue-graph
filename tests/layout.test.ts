@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { analyse, type Analysis } from "../src/core/analyse.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { absolute, CARD, fromElk, keepInPlace, layOut, toElk, type Layout } from "../src/page/layout.ts";
+import { absolute, CARD, fromElk, keepInPlace, layOut, toElk, toggleMiddle, type Layout } from "../src/page/layout.ts";
 import { buildView, openable, type View } from "../src/page/view.ts";
 import { makeInput } from "./build.ts";
 import { readJson } from "./helpers.ts";
@@ -241,7 +241,7 @@ describe("the layout", () => {
         expect(laid.width).toBeLessThanOrEqual(at("W").width + 2 * left + 0.5);
     });
 
-    it("keeps a box's top left on screen when it's opened or closed, wherever the layout moves it (#26)", async () => {
+    it("keeps a box's ▸ or ▾ on screen when it's opened or closed, wherever the layout moves it (#26, #95)", async () => {
         // Every box open, then each nested one closed and opened again: closing a box inside a box
         // moves it in the new layout, and the view pans by as much, at the same zoom.
         const all = openable(sample.model, true);
@@ -250,10 +250,12 @@ describe("the layout", () => {
         const open = buildView(sample, { expanded: all, showDone: true });
         const openLaid = { view: open, layout: await lay(open) };
         const viewport = { x: 40, y: -30, zoom: 0.37 };
+        // The toggle's middle: the same way in from the left on a card and a box, halfway down a
+        // card (62) or a box's header (56).
         const screen = (laid: typeof openLaid, vp: typeof viewport, id: string) => {
             const b = absolute(laid.layout, laid.view, id);
             if (b === undefined) throw new Error(id);
-            return { x: vp.x + b.x * vp.zoom, y: vp.y + b.y * vp.zoom };
+            return { x: vp.x + b.x * vp.zoom, y: vp.y + (b.y + toggleMiddle(laid.view, id)) * vp.zoom };
         };
         let moved = 0;
         for (const id of nested) {
@@ -263,6 +265,10 @@ describe("the layout", () => {
             expect(shut.zoom).toBe(viewport.zoom);
             expect(screen(closedLaid, shut, id).x).toBeCloseTo(screen(openLaid, viewport, id).x, 6);
             expect(screen(closedLaid, shut, id).y).toBeCloseTo(screen(openLaid, viewport, id).y, 6);
+            // Closed, its card's top left sits 3 higher than the box's did, its ▸ where ▾ was.
+            const top = (laid: typeof openLaid, vp: typeof viewport) =>
+                vp.y + (absolute(laid.layout, laid.view, id)?.y ?? Number.NaN) * vp.zoom;
+            expect(top(closedLaid, shut)).toBeCloseTo(top(openLaid, viewport) - 3 * viewport.zoom, 6);
             const again = keepInPlace(id, closedLaid, openLaid, shut);
             expect(again.x).toBeCloseTo(viewport.x, 6);
             expect(again.y).toBeCloseTo(viewport.y, 6);
