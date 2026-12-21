@@ -1200,15 +1200,15 @@ code {
 .changes-warn {
     color: var(--bad);
 }
-/* What takes the title bar's room when there's no link at the source beside the headings. */
+/* What takes the title bar's room between the headings and ×. */
 .panel-hd-fill {
     flex: 1;
 }
-/* An item's title bar: Details, then its link at the source beside it (#82). */
-.panel-hd .source-link {
-    flex: 1;
-    min-width: 0;
-    margin-left: 10px;
+/* An item's link at the source, the details' first line, above Title (#120; the title bar's from
+   #82): one line, cut with an ellipsis. */
+.details > .source-link {
+    display: block;
+    margin-top: 10px;
     font-size: 14px;
 }
 .panel-body {

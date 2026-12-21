@@ -1834,17 +1834,24 @@ describe("the details' link and scroll (#57)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts the link at the source beside the panel's 'Details' heading, and the body has no scroll box of its own", async () => {
+    it("puts the link at the source at the top of the Details tab, above Title, and the body has no scroll box of its own", async () => {
         await open("PLAT-3", withLongBody());
         const details = panel().querySelector(".details")!;
         const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
         expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
-        // In the title bar after the headings, "Details" and "Changes (0)" (#82, #103), before the details themselves.
+        // The details' first line, above Title, inside the body that scrolls (#120); not in the
+        // title bar, which holds the headings, "Details" and "Changes (0)" (#103), and × alone.
         const bar = panel().querySelector<HTMLElement>(".panel-hd")!;
-        expect(bar.contains(link)).toBe(true);
-        expect(within(bar).getAllByRole("tab")[0]!.textContent).toBe("Details");
-        expect(link.previousElementSibling?.classList.contains("panel-tabs")).toBe(true);
-        expect(details.contains(link)).toBe(false);
+        expect(bar.contains(link)).toBe(false);
+        expect(
+            within(bar)
+                .getAllByRole("tab")
+                .map((t) => t.textContent),
+        ).toEqual(["Details", "Changes (0)"]);
+        expect(within(bar).queryByRole("link")).toBeNull();
+        expect(details.firstElementChild).toBe(link);
+        expect(link.nextElementSibling?.getAttribute("aria-label")).toBe("Title");
+        expect(panel().querySelector(".panel-body")!.contains(link)).toBe(true);
         const md = details.querySelector(".md")!;
         expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(md.querySelectorAll("p")).toHaveLength(80);
