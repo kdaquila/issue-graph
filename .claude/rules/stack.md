@@ -20,6 +20,7 @@ paths:
 - **Pin every dependency exactly, each version at least two weeks old when pinned,** installed without install scripts (`.npmrc`). A bundled dependency is listed in `THIRD_PARTY_NOTICES` with its licence (elkjs is EPL-2.0 OR GPL-3.0-or-later, used under EPL-2.0).
 - **Lint with oxlint, format with Prettier** (`printWidth` 120, the repository's `.editorconfig` for the rest). Not ESLint: typescript-eslint can't run on TypeScript 7.
 - **The gate is `npm run check`:** Prettier, oxlint, `tsc --noEmit`, `vitest run`, `npm run schema:check`, then `vite build`. It's offline and must pass before a PR.
+- **A visual check before review, for any change to how the page looks** (a card, a bar, the panel, a colour, a spacing, a new control): the gate can't see a badge sitting oddly, so the agent looks. Serve the built page on the sample fixture or a realistic snapshot (`ISSUE_GRAPH_INPUT=fixtures/sample/input.json npm run serve`, which moves to a free port when 5181 is taken; or `npm run dev`), take screenshots of every changed part in each of its states that applies (open and closed, selected and not, hovered where hover changes it, empty and full, a long title), in light and in dark (the page follows `prefers-color-scheme`, [mui.md](mui.md), so emulate it: the browser tool's colour scheme, or Playwright's `colorScheme`), with whichever browser tool the session has, and look at each one. Fix what looks wrong and look again; then hand it to code review. The PR says what was looked at (the parts, states and schemes) and what was fixed. The screenshots aren't committed, unless a rule already keeps one (like `docs/logo/`).
 
 ## Why and sources
 
@@ -32,4 +33,8 @@ paths:
 - Added by #93 (read 2026-12-20, the same rule): react-window 2.5.4 (2026-11-21; 2.5.5 to 2.5.7 came out after 2026-12-06), MIT, no dependencies, its peers `react` and `react-dom` `^18 || ^19`: the item pickers' virtualized list ([mui.md](mui.md)).
 - oxlint over ESLint (#356): typescript-eslint 8.76 declares `typescript >=4.8.4 <6.1.0`, and TypeScript 7's package exports no compiler API at its root (only `./unstable/*`), so typescript-eslint can't parse with it (read 2026-12-19).
 - Settled on 2026-12-19 (#356).
+- The visual check: the owner, 2026-12-21 (#114), after #110's child-count badge sat oddly under the card's toggle and nothing caught it. Settled while building (#114, the agent's calls in batch mode):
+    - A practice in the rules, over automated visual regression tests (screenshot diffs in the gate): a diff catches a change, not whether it looks right, and the gate stays offline and browser-free; such tests are a possible follow-up.
+    - Any browser tool the session has (Playwright, the in-app browser, Chrome), over adding Playwright as a dependency: the check is the agent's looking, and nothing in the repository runs it.
+    - The sample fixture as the default, over a live snapshot: it's in the repository, so every session sees the same page; a snapshot when the change needs data the sample lacks.
 - The server only serves files: the owner, 2026-12-19, while specifying #376 (no endpoint to save changesets; handing one to the agent stays export, then copy and paste).
