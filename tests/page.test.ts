@@ -800,8 +800,9 @@ describe("the filters", () => {
     it("sit behind one Filters button, not in a row under the bar", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        // Status's default is set, and the button says so (#77).
-        const button = screen.getByRole("button", { name: "Filters, 1 set" });
+        // Status's default is set, but it's the default: no badge, and nothing to clear (#115).
+        const button = screen.getByRole("button", { name: "Filters" });
+        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
         expect(button.getAttribute("aria-expanded")).toBe("false");
         expect(document.querySelector("[data-facet], [data-range]")).toBeNull();
         expect(within(document.querySelector<HTMLElement>(".filters")!).queryAllByRole("combobox")).toHaveLength(0);
@@ -850,7 +851,7 @@ describe("the filters", () => {
         expect(screen.queryByRole("textbox", { name: "Search Status" })).toBeNull();
         expect(summary("status")).toBe("To Do, Won't Do");
         await closeFilters();
-        expect(screen.getByRole("button", { name: "Filters, 1 set" }).getAttribute("aria-expanded")).toBe("false");
+        expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe("false");
         expect(card("PLAT-12").classList.contains("m-selected")).toBe(true);
         expect(summary("status")).toBe("To Do, Won't Do");
     });
@@ -914,7 +915,7 @@ describe("the filters", () => {
             expect(document.activeElement).toBe(typeRow);
             fireEvent.keyDown(typeRow, { key: "Escape" });
             await waitFor(() => expect(document.querySelector(".fm")).toBeNull());
-            expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
         }));
 
     it("open a filter in the menu's place where the window has no room beside it (#30)", async () => {
@@ -1002,7 +1003,8 @@ describe("the filters", () => {
         pick("status", "Done");
         await waitFor(() => card("PLAT-5"));
         expect(summary("status")).toBe("3 selected");
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        // Away from the default: the clear button after ⋯ says so (#115).
+        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true }).textContent).toBe("1 filter");
         // Clear filters goes back to the default, not to everything shown.
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull());
@@ -1012,7 +1014,8 @@ describe("the filters", () => {
         fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /To Do/ }));
         fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /In Progress/ }));
         await waitFor(() => card("PLAT-5"));
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters");
+        // Any is away from the default too: Clear would go back from it.
+        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
         await closeFilters();
         cleanup();
 
@@ -1022,7 +1025,7 @@ describe("the filters", () => {
         await closeFilters();
         // Reset view goes back to the default too.
         await viewItem("Reset view");
-        expect(screen.getByRole("button", { name: "Filters, 1 set" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
         expect(summary("status")).toBe("To Do, In Progress");
     });
 
@@ -1037,7 +1040,8 @@ describe("the filters", () => {
         );
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-2"));
-        expect(screen.getByRole("button", { name: "Filters, 2 set" })).toBeTruthy();
+        // Under is dropped and Status is the default's: Labels alone to clear (#115).
+        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("labels")).toBe("backend");
         expect(screen.queryByText(/saved filter pick/)).toBeNull();
@@ -1124,16 +1128,14 @@ describe("the filters", () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         pick("labels", "backend");
-        await waitFor(() =>
-            expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set"),
-        );
+        await waitFor(() => expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy());
         await closeFilters();
         openManageFields();
         expect(fieldRow("labels").textContent).toMatch(/Filtered: turning it off clears its filter/);
         expect(fieldRow("milestone").textContent).not.toMatch(/Filtered/);
         fireEvent.click(fieldSwitch("Labels"));
-        // Nothing filters the graph from a field that's off: its filter went with it.
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        // Nothing filters the graph from a field that's off: its filter went with it, back to the default.
+        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
         expect(fieldRow("labels").textContent).not.toMatch(/Filtered/);
         fireEvent.click(fieldSwitch("Labels"));
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -1208,7 +1210,7 @@ describe("the filters", () => {
         expect((screen.getByLabelText("Story points from") as HTMLInputElement).value).toBe("");
     });
 
-    it("hide what they don't keep, with no count on a closed box (#110), and say how many are set", async () => {
+    it("hide what they don't keep, with no count on a closed box (#110), and say how many are set (#115)", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         pick("assignees", "Grace");
@@ -1220,16 +1222,17 @@ describe("the filters", () => {
 
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("assignees")).toBe("Grace");
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 2 set");
+        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
         pick("status", "Done");
         expect(summary("status")).toBe("3 selected");
+        expect(screen.getByRole("button", { name: "Clear 2 filters", hidden: true }).textContent).toBe("2 filters");
 
         openFilters();
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => card("PLAT-12"));
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("assignees")).toBe("Any");
-        expect(document.querySelector(".filters-btn")?.getAttribute("aria-label")).toBe("Filters, 1 set");
+        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
     });
 
     it("are saved per source, survive a reload and a renamed field, and drop what's gone with a note", async () => {
@@ -1476,12 +1479,13 @@ describe("the bar and the header (#62)", () => {
     it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88, #90)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        // At the address row's left, before ↑ and ↻ (#103; the header's until then).
+        // At the address row's left, then the path (#103; the header's until then). No ↑ or ↻ since #115.
         const row = document.querySelector<HTMLElement>(".address-row")!;
         const brand = row.querySelector<HTMLElement>(".brand")!;
         expect(row.firstElementChild).toBe(brand);
-        const up = within(row).getByRole("button", { name: /Up one level/ });
-        expect(brand.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const address = within(row).getByRole("group", { name: "Address" });
+        expect(address.firstElementChild?.getAttribute("aria-label")).toBe("The selection's path");
+        expect(within(row).queryByRole("button", { name: /Up one level|Refresh/ })).toBeNull();
         const mark = within(brand).getByRole("img", { name: "Issue Graph" });
         // The build serves logo.svg or inlines it as a data URL, by its size.
         expect(mark.getAttribute("src")).toMatch(/logo\.svg|^data:image\/svg\+xml,/);
@@ -1505,7 +1509,7 @@ describe("the bar and the header (#62)", () => {
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const view = within(bar).getByRole("button", { name: "View" });
-        const filters = within(bar).getByRole("button", { name: /^Filters/ });
+        const filters = within(bar).getByRole("button", { name: "Filters" });
         const more = within(bar).getByRole("button", { name: /^More/ });
         // In that order, nothing between them, and the same look: borderless, one class.
         expect(within(bar).getAllByRole("button")).toEqual([view, filters, more]);
@@ -1536,17 +1540,18 @@ describe("the bar and the header (#62)", () => {
         }
     });
 
-    it("has a separator between Filters and ⋯, and Filters' count inside its button (#72, #94)", async () => {
+    it("has a separator between Filters and ⋯, and the clear-filters button after ⋯, not a badge (#72, #94, #115)", async () => {
         const store = createGraphStore();
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        // At the default (Status's, #77) there's nothing to clear: no button.
+        expect(within(bar).queryByRole("button", { name: /^Clear/ })).toBeNull();
         const facet = filterView(store.getState()).facets[0];
         expect(facet).toBeTruthy();
         act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
-        const bar = screen.getByRole("toolbar", { name: "The view" });
-        // Status's default and the pick (#77).
-        const filters = within(bar).getByRole("button", { name: "Filters, 2 set" });
-        expect(filters.querySelector(".filters-n")?.textContent).toBe("2");
+        const filters = within(bar).getByRole("button", { name: "Filters" });
+        expect(filters.querySelector(".filters-n")).toBeNull();
         const more = within(bar).getByRole("button", { name: /^More/ });
         const sep = within(bar).getByRole("separator");
         expect(sep.getAttribute("aria-orientation")).toBe("vertical");
@@ -1555,6 +1560,18 @@ describe("the bar and the header (#62)", () => {
         // Nothing comes between: the separator is the element after Filters' wrapper, ⋯'s group after it.
         expect(filters.closest(".toolbar > *")!.nextElementSibling).toBe(sep);
         expect(sep.nextElementSibling).toBe(more.closest(".toolbar > *"));
+        // The pick, Status's default not counted: "× 1 filter", outlined, right after ⋯'s group.
+        const clear = within(bar).getByRole("button", { name: "Clear 1 filter" });
+        expect(clear.textContent).toBe("1 filter");
+        expect(clear.classList.contains("MuiButton-outlined")).toBe(true);
+        expect(clear.querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
+        expect(more.closest(".toolbar > *")!.nextElementSibling).toBe(clear);
+        // It clears back to the default, and goes, the focus moving to Filters rather than the page.
+        clear.focus();
+        fireEvent.click(clear);
+        expect(store.getState().filters).toEqual(store.getState().defaultFilters);
+        expect(document.activeElement).toBe(filters);
+        expect(within(bar).queryByRole("button", { name: /^Clear/ })).toBeNull();
     });
 
     it("shows the match count in the status bar under the graph, not in the bar (#94)", async () => {
@@ -1576,7 +1593,9 @@ describe("the bar and the header (#62)", () => {
         const source = status.querySelector(".source")!;
         expect(status.lastElementChild).toBe(source);
         expect(source.getAttribute("aria-live")).toBe("off");
-        expect(source.textContent).toMatch(/^PLAT, from the local server, as of /);
+        // Without the source's name, which the address bar shows (#115).
+        expect(source.textContent).toMatch(/^From the local server, as of /);
+        expect(source.textContent).not.toMatch(/PLAT/);
         expect(within(bar).queryByText(/match/)).toBeNull();
         expect(bar.querySelector(".filter-count")).toBeNull();
         // With no filter set, the items counted, as File Explorer counts a folder's.
@@ -1957,9 +1976,9 @@ describe("the address row (#36)", () => {
         expect(
             within(screen.getByRole("toolbar", { name: "The view" })).queryByRole("combobox", { name: /Search/ }),
         ).toBeNull();
-        // With nothing selected, the path is the source alone, and Up has nowhere to go.
+        // With nothing selected, the path is the source alone; there's no Up button (#115).
         expect(pathNodes()).toEqual(["example-org/sample-app"]);
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Up one level" }).disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: /Up one level/ })).toBeNull();
     });
 
     it("reads 'Search', after a magnifying glass, and its name still says what it searches (#51)", async () => {
@@ -2073,54 +2092,13 @@ describe("the address row (#36)", () => {
         expect(store.getState().selected).toBe("333");
     });
 
-    it("goes up one level, and from the top level clears the selection", async () => {
+    it("goes up through the path's parent node, and the source clears the selection (#115: no Up button)", async () => {
         const store = await openSample();
         act(() => store.getState().jump("334"));
-        const up = screen.getByRole("button", { name: "Up one level" });
-        fireEvent.click(up);
+        fireEvent.click(screen.getByRole("button", { name: /^#333 / }));
         expect(store.getState().selected).toBe("333");
-        fireEvent.click(up);
-        expect(store.getState().selected).toBe("332");
-        fireEvent.click(up);
+        fireEvent.click(screen.getByRole("button", { name: "example-org/sample-app" }));
         expect(store.getState().selected).toBeNull();
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Up one level" }).disabled).toBe(true);
-    });
-
-    it("refreshes the snapshot in place, keeping the view, the selection and pending edits", async () => {
-        let body = sample;
-        const fetcher = (async () => new Response(body)) as typeof fetch;
-        const store = await openSample(createGraphStore(), fetcher);
-        act(() => store.getState().jump("335"));
-        act(() => store.getState().edit({ kind: "setTitle", item: "336", title: "Read JSON, edited" }));
-        const doc = JSON.parse(sample) as { items: { id: string; title: string }[] };
-        doc.items.find((i) => i.id === "337")!.title = "Renamed upstream";
-        body = JSON.stringify(doc);
-        const { expanded: wasOpen, focus } = store.getState();
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-        await waitFor(() =>
-            expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream"),
-        );
-        const s = store.getState();
-        expect(s.selected).toBe("335");
-        expect([...s.expanded]).toEqual([...wasOpen]);
-        expect(s.focus).toBe(focus);
-        expect(s.edits).toHaveLength(1);
-        expect(s.input?.items.find((i) => i.id === "336")?.title).toBe("Read JSON, edited");
-        // A refused copy leaves the one on screen, and says so.
-        body = "{";
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-        expect(await screen.findByText(/Refresh: the server's copy was refused/)).toBeTruthy();
-        expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream");
-    });
-
-    it("has nothing to refresh for a pasted input", async () => {
-        render(createElement(App, { engine, fetcher: serve("", 404) }));
-        await importClipboard();
-        await screen.findByRole("dialog", { name: "Paste an input" });
-        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
-        fireEvent.click(screen.getByRole("button", { name: "Load" }));
-        await waitFor(() => card("PLAT-1"));
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Refresh" }).disabled).toBe(true);
     });
 
     it("folds a long path's middle into …, keeping the source, the parent and the selected item", async () => {
