@@ -230,8 +230,28 @@ describe("the editors", () => {
         expect(store.getState().ops).toEqual([]);
     });
 
-    it("shows a parent under the item disabled with why, and says why under the picker if one is refused (#82)", async () => {
-        const store = await open("PLAT-1");
+    it("gives each picker a short placeholder and opens its list on focus, with nothing typed (#93)", async () => {
+        await open("PLAT-1");
+        const names = ["Set the parent", "Add a blocker", "Add an item it blocks", "Add a child"];
+        for (const name of names) {
+            const box = within(panel()).getByRole<HTMLInputElement>("combobox", { name });
+            expect(box.placeholder).toBe(name);
+            expect(box.placeholder).not.toMatch(/#n|or title/);
+        }
+        const box = within(panel()).getByRole("combobox", { name: "Add a blocker" });
+        act(() => box.focus());
+        const list = await screen.findByRole("listbox", { name: "Add a blocker: matches" });
+        const shown = within(list).getAllByRole("option");
+        expect(shown[0]?.querySelector(".key")?.textContent).toBe("PLAT-1");
+        // The item itself is listed, disabled with why, as a typed match is (#2).
+        expect(shown[0]?.getAttribute("aria-disabled")).toBe("true");
+        expect(shown[0]?.querySelector(".why")?.textContent).toMatch(/can't block itself/);
+        fireEvent.change(box, { target: { value: "Welcome" } });
+        await waitFor(() => expect(within(list).getAllByRole("option")).toHaveLength(1));
+    });
+
+    it("shows a parent under the item disabled with why (#82)", async () => {
+        await open("PLAT-1");
         const box = within(panel()).getByRole("combobox", { name: "Set the parent" });
         act(() => box.focus());
         fireEvent.change(box, { target: { value: "PLAT-3" } });
@@ -241,8 +261,12 @@ describe("the editors", () => {
             .find((o) => o.querySelector(".key")?.textContent === "PLAT-3");
         expect(option?.getAttribute("aria-disabled")).toBe("true");
         expect(option?.querySelector(".why")?.textContent).toBe("PLAT-3 is under PLAT-1: the parent chain would loop.");
-        fireEvent.change(box, { target: { value: "" } });
+    });
+
+    it("says why under the parent picker if a pick is refused all the same (#82)", async () => {
+        const store = await open("PLAT-1");
         // Were one to slip through as allowed, the pick still goes through reparent, which refuses it.
+        // (Stubbed before the list opens: it judges each row it draws, once per edit list.)
         act(() => store.setState({ parentRefused: () => null }));
         pick("Set the parent", "PLAT-2");
         await waitFor(() => expect(within(panel()).getByRole("status").textContent).toMatch(/would loop/));
