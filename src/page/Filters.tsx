@@ -308,14 +308,27 @@ export function Filters() {
 }
 
 /**
- * What the filters keep, and their one note (#72): after the ⋯ menu, apart from the buttons, so ⋯
- * stays put while the count comes and goes.
+ * The filters' one note (#72), after the ⋯ menu, apart from the buttons. Their count is in the
+ * status bar under the graph (#94, `MatchCount`).
  */
-export function FilterStatus() {
-    const analysis = useGraph((s) => s.analysis);
-    const filters = useGraph((s) => s.filters);
+export function FilterNote() {
     const note = useGraph((s) => s.filterNote);
     const dismiss = useGraph((s) => s.dismissFilterNote);
+    if (note === null) return null;
+    return (
+        <Alert severity="info" role="note" className="filter-note" closeText="Dismiss the note" onClose={dismiss}>
+            {note}
+        </Alert>
+    );
+}
+
+/**
+ * What the filters keep (#94), for the status bar: "10 of 14 match" while any filter is set, else
+ * the items counted ("14 items"), as File Explorer counts a folder's.
+ */
+export function MatchCount() {
+    const analysis = useGraph((s) => s.analysis);
+    const filters = useGraph((s) => s.filters);
     const { matches } = useGraph(filterView);
     const model = analysis?.model ?? null;
     if (model === null) return null;
@@ -323,24 +336,9 @@ export function FilterStatus() {
     const total = model.items.size;
     const kept = matches === null ? 0 : matches.size;
     return (
-        <>
-            {active(filters) ? (
-                <Typography component="span" className="filter-count" role="status">
-                    {kept} of {total} match
-                </Typography>
-            ) : null}
-            {note === null ? null : (
-                <Alert
-                    severity="info"
-                    role="note"
-                    className="filter-note"
-                    closeText="Dismiss the note"
-                    onClose={dismiss}
-                >
-                    {note}
-                </Alert>
-            )}
-        </>
+        <Typography component="span" className="filter-count">
+            {active(filters) ? `${kept} of ${total} match` : `${total} item${total === 1 ? "" : "s"}`}
+        </Typography>
     );
 }
 
