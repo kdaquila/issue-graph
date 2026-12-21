@@ -123,9 +123,9 @@ code {
     white-space: pre-wrap;
 }
 /* The step being worked on now stands out: a plan's active cards take a 3px border in its blue
-   (one border, #64), unless they're in the selection's selected state (#39) or a selected arrow's
-   end (#31), which draw their own. */
-.plan .card.c-active:not(.m-selected, .m-up, .arrow-end) {
+   (one border, #64), unless it's the selected card (#117) or a selected arrow's end (#31), which
+   draw their own. */
+.plan .card.c-active:not(.m-selected, .arrow-end) {
     --bw: 3px;
     border-color: var(--prog-bg);
 }
@@ -985,10 +985,10 @@ code {
     inset: -8px;
 }
 
-/* The selection's two states (#39). Unselected is the card as it is; selected (the clicked item,
-   what it waits on: `m-selected`, `m-up`) a tint of the muted ink, a mid-grey, and a 3px border
-   in it (#101: the accent is the ink, whose fill would hide the text). The clicked card's border
-   is the ink instead (#64: one border, no ring). Nothing is faded. No field colours a card or its
+/* The selected card (#117: only it; #39's trace, which marked what it waits on too, is gone). The
+   rest are as they are. Selected (`m-selected`: the clicked item's node, or the closed box standing
+   for it) a tint of the muted ink, a mid-grey, and a 3px border in the ink (#101: the accent is the
+   ink, whose fill would hide the text; #64: one border, no ring). No field colours a card or its
    border (#110: the card chip carries the field's colour). */
 :root {
     --tint-s: 45%;
@@ -998,29 +998,20 @@ code {
         --tint-s: 32%;
     }
 }
-.card,
-.box {
-    --k: var(--mut);
-    --kb: var(--mut);
-}
-.card:is(.m-selected, .m-up),
-.box:is(.m-selected, .m-up) {
-    --bw: 3px;
-    border-color: var(--kb);
-}
-.card:is(.m-selected, .m-up) {
-    background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
-}
 .card.m-selected,
 .box.m-selected {
+    --bw: 3px;
     border-color: var(--ink);
 }
-.box:is(.m-selected, .m-up) > .box-hd {
-    background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
+.card.m-selected {
+    background: color-mix(in srgb, var(--mut) var(--tint-s), var(--panel));
+}
+.box.m-selected > .box-hd {
+    background: color-mix(in srgb, var(--mut) var(--tint-s), var(--panel));
     border-radius: calc(12px - var(--bw)) calc(12px - var(--bw)) 0 0;
 }
 /* Kept only for the filtered items inside it: drawn quieter than what the filters keep. */
-.card.ctx:not(.m-selected, .m-up),
+.card.ctx:not(.m-selected),
 .box.ctx > .box-hd {
     opacity: 0.6;
 }
@@ -1056,17 +1047,12 @@ code {
 .link.met .link-line {
     opacity: 0.45;
 }
-.link.m-up .link-line {
-    stroke: var(--acc);
-    stroke-width: 2.5;
-}
 .markers {
     position: absolute;
 }
 .arrow path {
     fill: var(--mut);
 }
-.arrow.m-up path,
 .arrow.m-hover path {
     fill: var(--acc);
 }
@@ -1080,10 +1066,6 @@ code {
     font-size: 11px;
     font-weight: 700;
     line-height: 16px;
-}
-.link-count.m-up {
-    border-color: var(--acc);
-    color: var(--acc);
 }
 
 /* The panel under 900px (#73: never floating), below the graph while something is selected. */

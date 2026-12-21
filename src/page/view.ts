@@ -128,13 +128,10 @@ export function covers(view: View, id: string): string[] {
     return [...view.standIn].filter(([, s]) => s === id).map(([item]) => item);
 }
 
-/** Each visible node's covered items, for every node at once. */
-export function coverMap(view: View): Map<string, string[]> {
-    const map = new Map<string, string[]>();
-    for (const [item, s] of view.standIn) {
-        const list = map.get(s);
-        if (list === undefined) map.set(s, [item]);
-        else list.push(item);
-    }
-    return map;
+/**
+ * The node a selection draws on (#117: the only one it changes): the selected item's own, or the
+ * closed box standing for it; none with nothing selected or the item not shown.
+ */
+export function selectedNode(view: View, selected: string | null): string | null {
+    return selected === null ? null : (view.standIn.get(selected) ?? null);
 }
