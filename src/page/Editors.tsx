@@ -1,5 +1,5 @@
 // The editors in the panel's item details (#361, #82): each part a heading with its value or
-// controls under it (`Part`). The title in place, the body as Markdown with a preview (never HTML),
+// controls under it (`Part`). The title in place (with Save and Cancel, as the body has, #97), the body as Markdown with a preview (never HTML),
 // the status, type and fields through selects and fields, the parent through a combobox picker with
 // an × to clear it, and Blocked by, Blocks and Children as one kind of list (`RelationList`): a row
 // per item, its chip and an ×, and an "Add …" picker under them. Each edit goes to the store's edit
@@ -65,7 +65,17 @@ export function Part({
     );
 }
 
-/** The title, under its heading with an Edit button; Enter (or leaving the field) saves, Escape cancels. */
+/** A title is one line: a newline typed or pasted into the field becomes a space (#97). */
+export function oneLine(text: string): string {
+    return text.replace(/\r\n|[\r\n]/g, " ");
+}
+
+/**
+ * The title, under its heading with an Edit button. Its edit mode is the Body's (#97): the field,
+ * then Cancel and Save title under it; Enter saves too (the title is one line), Escape cancels, and
+ * clicking away leaves the edit open, as the Body's does. The field wraps a long title rather than
+ * scrolling it, and never holds a newline. An empty title is refused.
+ */
 export function TitleEditor({ id, title }: { id: string; title: string }) {
     const edit = useGraph((s) => s.edit);
     const [draft, setDraft] = useState<string | null>(null);
@@ -93,21 +103,30 @@ export function TitleEditor({ id, title }: { id: string; title: string }) {
     return (
         <Part title="Title" className="title-sec editing">
             <TextField
+                multiline
                 fullWidth
+                minRows={1}
                 value={draft}
                 autoFocus
                 error={empty}
                 helperText={empty ? "A title can't be empty." : undefined}
-                onChange={(e) => setDraft(e.target.value)}
-                onBlur={() => (empty ? undefined : save())}
+                onChange={(e) => setDraft(oneLine(e.target.value))}
                 onKeyDown={(e) => {
                     if (e.key === "Enter") {
+                        // An IME's Enter picks its candidate; it isn't the title's.
+                        if (e.nativeEvent.isComposing) return;
                         e.preventDefault();
                         save();
                     } else keepEscape(e, () => setDraft(null));
                 }}
                 slotProps={{ htmlInput: { "aria-label": "Title" }, formHelperText: { role: "alert" } }}
             />
+            <Box className="actions">
+                <Button onClick={() => setDraft(null)}>Cancel</Button>
+                <Button variant="contained" color="primary" disabled={empty} onClick={save}>
+                    Save title
+                </Button>
+            </Box>
         </Part>
     );
 }
