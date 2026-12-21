@@ -10,6 +10,7 @@ import {
     DARK_TEXT,
     LIGHT_TEXT,
     luminance,
+    optionSwatches,
     PALETTE,
     swatches,
     textOn,
@@ -65,6 +66,20 @@ describe("Card chip", () => {
         expect(plat.chips("PLAT-7")).toBe(plat.chips("PLAT-7"));
         expect(plat.chips("PLAT-13")).toEqual([]);
         expect(names(cardChips(fielded.model, list, "status")!.chips("PLAT-1"))).toEqual(["In Progress"]);
+    });
+
+    it("gives the panel Status's swatches always, another facet's only where its options have colours (#120)", () => {
+        const list = facets(fielded.model.input);
+        const of = (id: string) => optionSwatches(list.find((f) => f.id === id)!);
+        // Status's are its card chips' colours, the palette here, keyed by the status's id.
+        const status = of("status")!;
+        expect([...status.values()]).toEqual(swatches(list.find((f) => f.id === "status")!));
+        expect(status.get("10001")?.name).toBe("In Progress");
+        // Team's options have colours; Platforms', Type's and Milestone's don't.
+        expect(of("field:cf-team")?.get("t-core")?.color).toBe("#0969da");
+        expect(of("field:cf-plat")).toBeNull();
+        expect(of("type")).toBeNull();
+        expect(of("milestone")).toBeNull();
     });
 
     it("reads hex colours, with or without their #", () => {

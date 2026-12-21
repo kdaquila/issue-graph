@@ -14,12 +14,7 @@
     --acc: var(--mui-palette-primary-main);
     --bad: var(--mui-palette-error-main);
     --box: var(--mui-palette-ig-box);
-    --open-bg: var(--mui-palette-ig-openBg);
-    --open-fg: var(--mui-palette-ig-openFg);
     --prog-bg: var(--mui-palette-ig-activeBg);
-    --prog-fg: var(--mui-palette-ig-activeFg);
-    --done-bg: var(--ink);
-    --done-fg: var(--bg);
     /* The page's left and right inset (#94): the header, the address row, the bar and the canvas's
        zoom controls all start here, so their left edges line up at any width. */
     --inset: max(2vw, 16px);
@@ -35,24 +30,15 @@ code {
     font-size: 13px;
 }
 
-/* The status categories (style the chips, the bars, and the item chips): a status is a
-   plain label, coloured only by whether it's open, active or closed (#8). */
-.c-open {
-    --sb: var(--open-bg);
-    --sf: var(--open-fg);
-}
-.c-active {
-    --sb: var(--prog-bg);
-    --sf: var(--prog-fg);
-}
-.c-closed {
-    --sb: var(--done-bg);
-    --sf: var(--done-fg);
-}
+/* A chip: a status's (#120) or a card chip's take their colours from `.cchip`; one without a
+   colour (a status the input lacks) is a plain outline. A card's status category is a class of its
+   own (`c-open`, `c-active`, `c-closed`): it fades a closed card and rings a plan's active step,
+   and colours no chip since #120. */
 .chip {
     display: inline-block;
-    background: var(--sb);
-    color: var(--sf);
+    background: none;
+    color: var(--mut);
+    box-shadow: inset 0 0 0 1px var(--rule);
     border-radius: 999px;
     padding: 0 8px;
     font-size: 12px;
@@ -1284,19 +1270,30 @@ code {
 .chips li {
     min-width: 0;
 }
+/* An item chip (the Changes view's, a selected arrow's ends): its key on a faint ink, no colour of
+   its own (#120). */
 .ichip.MuiChip-root {
-    background: var(--sb);
-    color: var(--sf);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
     border-radius: 6px;
     font-weight: 600;
     max-width: 100%;
     justify-content: flex-start;
 }
 .ichip.MuiChip-root:hover {
-    background: color-mix(in srgb, var(--sb) 82%, var(--ink));
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
 }
-.ichip-title {
-    font-weight: 400;
+/* A status's small chip (#120), the card chip's look a size down: at a row's end, and in the item
+   pickers' options; a long name gives way with an ellipsis. */
+.schip {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 16px;
 }
 .check .lvl {
     font-weight: 700;
@@ -1327,9 +1324,29 @@ code {
 .picker {
     margin-top: 6px;
 }
-/* A part's select (#82): status, type, a select field. The menu's status chips as on the cards. */
-.choice .MuiSelect-select .chip {
+/* A part's select (#82): status, type, a select field, each option after its colour's swatch
+   (#120), as the Filters menu shows them, in the field and in its list. */
+.opt-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
     vertical-align: middle;
+}
+.opt-name .nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.opt-names {
+    display: inline-flex;
+    gap: 14px;
+    max-width: 100%;
+    vertical-align: middle;
+}
+.opt-swatch {
+    margin-right: 10px;
 }
 .actions {
     display: flex;
@@ -1347,8 +1364,35 @@ code {
     align-items: center;
     justify-content: space-between;
 }
-.chips li.removable .ichip {
+/* A row's item as a line (#120): the key, then the title cut with an ellipsis, a button that
+   jumps to it; then its status's small chip and the row's ×, which always fit. */
+.iline.MuiButtonBase-root {
+    flex: 1 1 auto;
     min-width: 0;
+    display: flex;
+    gap: 6px;
+    justify-content: flex-start;
+    padding: 3px 4px;
+    border-radius: 4px;
+    font-size: 14px;
+    text-align: left;
+    color: var(--ink);
+}
+.iline.MuiButtonBase-root:hover {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.iline.Mui-focusVisible {
+    outline: 2px solid var(--acc);
+    outline-offset: -2px;
+}
+.iline .key {
+    flex: none;
+}
+.iline .ti {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 /* Rendered Markdown grows to its full height: the panel's body is the one thing that scrolls (#57). */
 .md {

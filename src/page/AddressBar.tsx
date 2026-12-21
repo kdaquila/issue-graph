@@ -19,7 +19,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEv
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
-import { itemClass, statusName } from "./chips.tsx";
+import { StatusChip } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
 import { CHEVRON, Glyph, LENS, REFRESH, UP } from "./glyph.tsx";
@@ -231,7 +231,7 @@ function NodeMenu({
                         >
                             <span className="key">{label(model, o.id)}</span>
                             <span className="ti">{model.items.get(o.id)?.title}</span>
-                            <span className={`chip ${itemClass(analysis, o.id)}`}>{statusName(analysis, o.id)}</span>
+                            <StatusChip analysis={analysis} id={o.id} />
                         </li>
                     );
                 }}

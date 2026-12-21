@@ -6,7 +6,7 @@ import { createContext, use, useLayoutEffect, type HTMLAttributes, type Ref, typ
 import { List, type ListImperativeAPI, type RowComponentProps } from "react-window";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { itemClass, statusName } from "./chips.tsx";
+import { StatusChip } from "./chips.tsx";
 
 /** A row's height, in px: one line (key, title, status), or two when a refused match says why. */
 export const ROW = 36;
@@ -184,7 +184,7 @@ function Row({ index, style, options, rows }: RowComponentProps<RowData>) {
         >
             <span className="key">{label(model, id)}</span>
             <span className="ti">{model.items.get(id)?.title}</span>
-            <span className={`chip ${itemClass(rows.analysis, id)}`}>{statusName(rows.analysis, id)}</span>
+            <StatusChip analysis={rows.analysis} id={id} />
             {why !== null ? (
                 <span className="why" title={why}>
                     {why}
