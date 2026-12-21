@@ -726,7 +726,7 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
  */
 const GRIP = 11;
 
-/** The item's own card (#64): a two-line header, its title over its key, status and, for a parent, its count and leaves' bar, with ▸ to open it at its right end. */
+/** The item's own card (#64): a two-line header, its title over its key, status and, for a parent, its count and leaves' bar, with ▸ to open it at its left end, so it stays under the pointer as the card opens (#95). */
 function Card({ id, data }: NodeProps<CardNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -753,6 +753,18 @@ function Card({ id, data }: NodeProps<CardNode>) {
                 title={`Drop a link here: ${key} waits on it`}
                 aria-label={`Link into ${key}`}
             />
+            {data.children > 0 ? (
+                <button
+                    type="button"
+                    className="toggle nopan"
+                    aria-expanded="false"
+                    aria-label={`Open ${key} (${data.children} inside)`}
+                    title={`Open ${key}: ${data.children} inside`}
+                    onClick={() => toggle(id)}
+                >
+                    ▸
+                </button>
+            ) : null}
             <TitleTip label={key} title={item?.title ?? ""}>
                 <button
                     type="button"
@@ -780,18 +792,6 @@ function Card({ id, data }: NodeProps<CardNode>) {
                     </span>
                 </button>
             </TitleTip>
-            {data.children > 0 ? (
-                <button
-                    type="button"
-                    className="toggle nopan"
-                    aria-expanded="false"
-                    aria-label={`Open ${key} (${data.children} inside)`}
-                    title={`Open ${key}: ${data.children} inside`}
-                    onClick={() => toggle(id)}
-                >
-                    ▸
-                </button>
-            ) : null}
             <Handle
                 type="source"
                 position={Position.Right}
@@ -907,7 +907,7 @@ function colorStyle(color: string | null): CSSProperties | undefined {
     return color === null ? undefined : ({ "--cb": color } as CSSProperties);
 }
 
-/** An open box: its two-line header (title; key, status, count, leaves' bar) with ▾ to close it at its right end (#64); React Flow draws what's in it. */
+/** An open box: its two-line header (title; key, status, count, leaves' bar) with ▾ to close it at its left end (#64, #95); React Flow draws what's in it. */
 function BoxHeader({ id, data }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -936,6 +936,16 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                 aria-label={`Link into ${key}`}
             />
             <div className="box-hd">
+                <button
+                    type="button"
+                    className="toggle nopan"
+                    aria-expanded="true"
+                    aria-label={`Close ${key}`}
+                    title={`Close ${key}`}
+                    onClick={() => toggle(id)}
+                >
+                    ▾
+                </button>
                 <TitleTip label={key} title={item?.title ?? ""}>
                     <button
                         type="button"
@@ -955,16 +965,6 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                         </span>
                     </button>
                 </TitleTip>
-                <button
-                    type="button"
-                    className="toggle nopan"
-                    aria-expanded="true"
-                    aria-label={`Close ${key}`}
-                    title={`Close ${key}`}
-                    onClick={() => toggle(id)}
-                >
-                    ▾
-                </button>
             </div>
             <Handle
                 type="source"
@@ -1244,7 +1244,7 @@ function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null })
             if (id === null || id === undefined) return;
             const node = absolute(laid.layout, laid.view, id);
             if (node === undefined) return;
-            const box = headerOf(node, e.target instanceof Element && e.target.classList.contains("toggle"));
+            const box = headerOf(node);
             const { x, y, zoom } = flow.getViewport();
             const left = box.x * zoom + x;
             const top = box.y * zoom + y;
@@ -1275,12 +1275,12 @@ function PanToFocused({ laid }: { laid: { view: View; layout: Layout } | null })
 
 /**
  * What keyboard focus needs in view: a card whole; an open box its header's first 380 (its least
- * width), or its last 380 when the focus is on its ▾, which sits at the header's right end (#64).
+ * width), which holds its main button and its ▾, at the header's left end (#95).
  */
-function headerOf(node: Box, end: boolean): Box {
+function headerOf(node: Box): Box {
     const width = Math.min(node.width, BOX_MIN_WIDTH);
     return {
-        x: end ? node.x + node.width - width : node.x,
+        x: node.x,
         y: node.y,
         width,
         height: Math.min(node.height, BOX_PADDING.top),
