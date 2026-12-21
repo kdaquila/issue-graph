@@ -1,13 +1,14 @@
-// The small shared pieces: a status chip, a parent's bar of its leaves' statuses, and an item chip
-// that jumps to the item. A status is a plain label (#8): its chip shows its name, coloured only by
-// its category (open, active or closed). The status chip and the leaves' bar stay plain spans, as
-// the graph's cards draw them hundreds of times; the item chip, a control in the panel, is MUI's
-// Chip (#394).
+// The small shared pieces: a status chip, the cards' chips of the card chip's field (#110), and an
+// item chip that jumps to the item. A status is a plain label (#8): outside the cards its chip shows
+// its name, coloured only by its category (open, active or closed). The status chip and the cards'
+// chips stay plain spans, as the graph's cards draw them hundreds of times; the item chip, a control
+// in the panel, is MUI's Chip (#394).
 import Chip from "@mui/material/Chip";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { StatusCategory } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { leafStatuses } from "./describe.ts";
+import type { Swatch } from "./card-chip.ts";
 import { useGraph } from "./store.ts";
 
 /** The CSS class of a status category's colours (style.css): c-open, c-active, c-closed. */
@@ -32,23 +33,64 @@ export function StatusChip({ id }: { id: string }) {
 }
 
 /**
- * A parent's leaves, as a bar of their statuses in the statuses' order, with the counts in its name.
- * A span, since it sits inside a card's main button (#64), which describes itself by it (`elementId`).
+ * The card chip's chips for an item (#110): one per value of the picked field, in its options'
+ * order, each in its option's colour, as many as fit on the line, then "+n" naming the rest. A span
+ * inside the card's main button, as the old leaves' bar was. It measures before paint: every chip is
+ * drawn, and where they overflow the set, as many as fit beside "+n" stay (at least the first, which
+ * gives way with an ellipsis). `room` says what else decides the room (the node's width, the edit
+ * chips beside it): a change to it measures again.
  */
-export function LeafBar({ id, elementId }: { id: string; elementId?: string }) {
-    const analysis = useGraph((s) => s.analysis);
-    if (analysis === null) return null;
-    const counts = leafStatuses(analysis, id);
-    if (counts.length === 0) return null;
-    const words = counts.map(({ status, n }) => `${n} ${status.name}`).join(", ");
+export function CardChipSet({ chips, room }: { chips: readonly Swatch[]; room: string }) {
+    const key = `${chips.map((c) => c.id).join("\u0000")}|${room}`;
+    return chips.length === 0 ? null : <ChipFit key={key} chips={chips} />;
+}
+
+function ChipFit({ chips }: { chips: readonly Swatch[] }) {
+    const ref = useRef<HTMLSpanElement | null>(null);
+    const [fit, setFit] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (el === null || fit !== null || chips.length < 2) return;
+        if (el.scrollWidth <= el.clientWidth) return;
+        // Room for the chips that fit beside "+n" (its width allowing two digits).
+        const gap = 4;
+        const room = el.clientWidth - MORE_WIDTH - gap;
+        const kids = [...el.children] as HTMLElement[];
+        let used = 0;
+        let n = 0;
+        for (const kid of kids) {
+            const w = kid.offsetWidth + (n === 0 ? 0 : gap);
+            if (used + w > room) break;
+            used += w;
+            n += 1;
+        }
+        setFit(Math.max(1, Math.min(n, chips.length - 1)));
+    }, [chips, fit]);
+    const shown = fit === null ? chips : chips.slice(0, fit);
+    const rest = chips.slice(shown.length);
     return (
-        <span id={elementId} className="leafbar" role="img" aria-label={`Leaves: ${words}`} title={`Leaves: ${words}`}>
-            {counts.map(({ status, n }) => (
-                <span key={status.id} className={categoryClass(status.category)} style={{ flexGrow: n }} />
+        <span ref={ref} className="cchips">
+            {shown.map((c) => (
+                <span
+                    key={c.id}
+                    className="chip cchip"
+                    title={c.name}
+                    style={{ "--cc": c.color, "--ct": c.text } as CSSProperties}
+                >
+                    {c.name}
+                </span>
             ))}
+            {rest.length === 0 ? null : (
+                <span className="chip cchip more" title={rest.map((c) => c.name).join(", ")}>
+                    +{rest.length}
+                </span>
+            )}
         </span>
     );
 }
+
+/** The room kept for "+n" when the chips overflow, in pixels. */
+const MORE_WIDTH = 30;
 
 /**
  * An item as a chip coloured by its status's category; a click jumps to it, or does `onClick` (an

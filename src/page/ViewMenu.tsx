@@ -1,6 +1,6 @@
 // The View menu (#62), first in the bar, left of Filters: a "View" button with an eye and a ⌄ (#72), opening a
-// menu of Expand all, Collapse all and Reset view (each runs and closes the menu), Color by,
-// whose choices and legend open beside the menu as a filter's do in the Filters menu (#30), or in
+// menu of Expand all, Collapse all and Reset view (each runs and closes the menu), Card chip
+// (#110; Color by until then), whose choices open beside the menu as a filter's do in the Filters menu (#30), or in
 // its place on a narrow window, and Manage fields (#92), a dialog over the menu, which stays open
 // behind it. Opening the menu changes nothing in the view. MUI's, in the Filters menu's style; each
 // item an icon and its whole phrase, drawn glyphs (glyph.tsx).
@@ -11,14 +11,14 @@ import MenuItem from "@mui/material/MenuItem";
 import MenuList from "@mui/material/MenuList";
 import Popover from "@mui/material/Popover";
 import { useRef, useState } from "react";
-import { ColorByChoices, useColorByName } from "./ColorBy.tsx";
+import { CardChipChoices, useCardChipName } from "./CardChip.tsx";
 import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET, SWITCH } from "./glyph.tsx";
 import { ManageFields } from "./ManageFields.tsx";
 import { keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 import { BarButton } from "./Toolbar.tsx";
 
-/** Color by's submenu, while it's open: the row it hangs from, and where it shows. */
+/** Card chip's submenu, while it's open: the row it hangs from, and where it shows. */
 type Open = null | { readonly row: HTMLElement; readonly side: Side };
 
 export function ViewMenu() {
@@ -26,10 +26,10 @@ export function ViewMenu() {
     const expandAll = useGraph((s) => s.expandAll);
     const collapseAll = useGraph((s) => s.collapseAll);
     const resetView = useGraph((s) => s.resetView);
-    const colorBy = useColorByName();
+    const cardChip = useCardChipName();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [open, setOpen] = useState<Open>(null);
-    // Back from Color by in the menu's place, its row takes the focus again.
+    // Back from Card chip in the menu's place, its row takes the focus again.
     const [back, setBack] = useState(false);
     const [managing, setManaging] = useState(false);
     const rowsRef = useRef<HTMLUListElement>(null);
@@ -45,13 +45,13 @@ export function ViewMenu() {
         close();
         action();
     };
-    // Back to the rows: the submenu closes and Color by's row takes the focus again.
+    // Back to the rows: the submenu closes and Card chip's row takes the focus again.
     const toRows = () => {
         if (open !== null && open.side !== "place") open.row.focus();
         else setBack(true);
         setOpen(null);
     };
-    const openColorBy = (row: HTMLElement) => {
+    const openCardChip = (row: HTMLElement) => {
         // Already open beside the menu: into it, to its current choice.
         if (open !== null && open.side !== "place") {
             row.closest(".fm")?.querySelector<HTMLElement>(".fm-sub [aria-checked='true']")?.focus();
@@ -59,14 +59,14 @@ export function ViewMenu() {
         }
         setOpen({ row, side: sideOf(rowsRef.current) });
     };
-    // Escape steps back: from Color by to the rows, from the rows out of the menu; a click outside
+    // Escape steps back: from Card chip to the rows, from the rows out of the menu; a click outside
     // the menu and its submenu closes both.
     const onClose = (_: unknown, reason: "backdropClick" | "escapeKeyDown") => {
         if (reason === "escapeKeyDown" && open !== null) toRows();
         else close();
     };
 
-    const choices = <ColorByChoices inPlace={open?.side === "place"} onBack={toRows} />;
+    const choices = <CardChipChoices inPlace={open?.side === "place"} onBack={toRows} />;
     const body =
         open !== null && open.side === "place" ? (
             choices
@@ -87,7 +87,7 @@ export function ViewMenu() {
                     </MenuItem>
                     <MenuItem
                         onClick={run(resetView)}
-                        title="Close every box, hide done items, clear the selection, the filters and Color by"
+                        title="Close every box, hide done items, clear the selection and the filters, and show Status on the cards"
                     >
                         <ListItemIcon>
                             <Glyph d={RESET} />
@@ -95,16 +95,16 @@ export function ViewMenu() {
                         <ListItemText>Reset view</ListItemText>
                     </MenuItem>
                     <MenuItem
-                        className={`vm-colorby${colorBy === null ? "" : " on"}${open === null ? "" : " open"}`}
+                        className={`vm-cardchip${cardChip === null ? "" : " on"}${open === null ? "" : " open"}`}
                         selected={open !== null}
                         aria-haspopup="true"
                         aria-expanded={open !== null}
                         autoFocus={back}
-                        onClick={(e) => openColorBy(e.currentTarget)}
+                        onClick={(e) => openCardChip(e.currentTarget)}
                         onKeyDown={(e) => {
                             if (e.key === "ArrowRight") {
                                 e.preventDefault();
-                                openColorBy(e.currentTarget);
+                                openCardChip(e.currentTarget);
                             }
                         }}
                     >
@@ -112,8 +112,8 @@ export function ViewMenu() {
                             <Glyph d={DROP} />
                         </ListItemIcon>
                         <ListItemText
-                            primary="Color by"
-                            secondary={colorBy ?? "None"}
+                            primary="Card chip"
+                            secondary={cardChip ?? "None"}
                             slotProps={{ primary: { className: "fm-name" }, secondary: { className: "fm-set" } }}
                         />
                         <span className="fm-go" aria-hidden="true">
@@ -135,7 +135,7 @@ export function ViewMenu() {
                     </MenuItem>
                 </MenuList>
                 {open === null || open.side === "place" ? null : (
-                    <Submenu row={open.row} side={open.side} label="Color by">
+                    <Submenu row={open.row} side={open.side} label="Card chip">
                         {choices}
                     </Submenu>
                 )}

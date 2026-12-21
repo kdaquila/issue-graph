@@ -27,7 +27,7 @@ import {
     validEnd,
     type Range,
 } from "../src/page/filters.ts";
-import { buildView, matchCounts, shownItems } from "../src/page/view.ts";
+import { buildView, shownItems } from "../src/page/view.ts";
 import { otherWithFields, readJson } from "./helpers.ts";
 
 function valid(doc: unknown): Input {
@@ -263,12 +263,6 @@ describe("the view under a filter", () => {
         const v = buildView(a, { expanded: new Set(["PLAT-1", "PLAT-2", "PLAT-4"]), showDone: false, matches });
         expect(v.nodes.map((n) => n.id)).toEqual(["PLAT-1", "PLAT-2", "PLAT-4", "PLAT-7"]);
         expect(v.edges).toEqual([]); // PLAT-6, which PLAT-7 waits on, is hidden
-    });
-
-    it("a closed box counts the matches it stands for", () => {
-        const v = buildView(a, { expanded: new Set(), showDone: false, matches });
-        expect(v.nodes.map((n) => n.id)).toEqual(["PLAT-1"]);
-        expect(matchCounts(v, matches).get("PLAT-1")).toBe(1);
     });
 });
 
