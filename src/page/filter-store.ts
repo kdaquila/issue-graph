@@ -20,6 +20,7 @@ import {
     type Range,
     type RangeFilter,
 } from "./filters.ts";
+import { managedFields } from "./fields.ts";
 
 export interface FilterState {
     readonly filters: Filters;
@@ -27,8 +28,11 @@ export interface FilterState {
     readonly defaultFilters: Filters;
     /** One note about the filters: picks a saved view lost, or filters cleared to show an item. */
     readonly filterNote: string | null;
-    /** The filters Manage filters took out of the menu (#77), by id; saved per source. */
-    readonly hiddenFilters: ReadonlySet<string>;
+    /**
+     * The fields Manage fields turned off (#92; Manage filters' list, #77), by id: out of the Filters
+     * menu and the Details panel alike. Saved per source; never a core field (`CORE_FIELDS`).
+     */
+    readonly hiddenFields: ReadonlySet<string>;
 
     /** Sets a facet's picks (an empty list clears it; Status keeps it, as "Any"). */
     setPicks(facet: string, ids: readonly string[]): void;
@@ -37,8 +41,11 @@ export interface FilterState {
     /** Back to the source's default (#77): for an input, Status's open and active statuses. */
     clearFilters(): void;
     dismissFilterNote(): void;
-    /** Lists a filter in the menu or takes it out (Status always stays); taking out a set one clears it. */
-    setFilterShown(id: string, shown: boolean): void;
+    /**
+     * Turns a field on or off in the Filters menu and the Details panel at once (#92); a core field
+     * stays on. Turning off a field whose filter is set clears that filter.
+     */
+    setFieldShown(id: string, shown: boolean): void;
 }
 
 /** What the view needs from the filters, derived from the input on screen and the picks. */
@@ -52,6 +59,7 @@ export interface FilterView {
 }
 
 const FILTERS_KEY = "issue-graph:filters:1:";
+// Manage filters' key (#77), kept for Manage fields (#92): the ids are the same, so nothing migrates.
 const MENU_KEY = "issue-graph:filter-menu:1:";
 
 /** The localStorage key for a source's filters, beside its view's (store.ts). */
@@ -115,13 +123,13 @@ function readJson(storage: Storage | undefined, key: string): unknown {
 /**
  * A source's saved filters, checked against this input, with a note for any picks dropped; with no
  * Status saved (none yet, or a view from before #77), Status takes the source's default. What
- * Manage filters took out of the menu comes with them, and a hidden filter's picks are dropped.
+ * Manage fields turned off comes with them, and a hidden field's picks are dropped.
  */
 export function restoreFilters(
     storage: Storage | undefined,
     model: Model,
     plan: boolean,
-): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFilters"> {
+): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> {
     const input = model.input;
     const byDefault = defaultFilters(input, plan);
     const { filters, dropped } = sanitize(
@@ -130,11 +138,11 @@ export function restoreFilters(
         model,
         rangesOf(input),
     );
-    const hiddenFilters = restoreHidden(storage, input);
+    const hiddenFields = restoreHidden(storage, input);
     const picks = { ...filters.picks };
     const ranges = { ...filters.ranges };
     if (!(STATUS in picks) && byDefault.picks[STATUS] !== undefined) picks[STATUS] = byDefault.picks[STATUS];
-    for (const id of hiddenFilters) {
+    for (const id of hiddenFields) {
         delete picks[id];
         delete ranges[id];
     }
@@ -142,22 +150,25 @@ export function restoreFilters(
         filters: { picks, ranges },
         defaultFilters: byDefault,
         filterNote: droppedNote(dropped),
-        hiddenFilters,
+        hiddenFields,
     };
 }
 
-/** The localStorage key for what a source's Filters menu lists (#77), beside its filters'. */
+/** The localStorage key for the fields a source's Manage fields turned off (#92, #77), beside its filters'. */
 export function filterMenuKey(input: Input): string {
     return `${MENU_KEY}${input.source.kind}:${input.source.name ?? ""}`;
 }
 
-/** The filters Manage filters took out of the menu: ids this input still offers, never Status. */
+/**
+ * The fields Manage fields turned off: ids this input still lists (`managedFields`), so never Status
+ * or Type, which Manage filters let take out of the menu (#77) and which come back now.
+ */
 function restoreHidden(storage: Storage | undefined, input: Input): ReadonlySet<string> {
     const saved = readJson(storage, filterMenuKey(input));
     const hidden = typeof saved === "object" && saved !== null ? (saved as { hidden?: unknown }).hidden : undefined;
     if (!Array.isArray(hidden)) return NOTHING_HIDDEN;
-    const known = new Set([...facetsOf(input), ...rangesOf(input)].map((f) => f.id));
-    return new Set(hidden.filter((id): id is string => typeof id === "string" && id !== STATUS && known.has(id)));
+    const known = new Set(managedFields(input).map((f) => f.id));
+    return new Set(hidden.filter((id): id is string => typeof id === "string" && known.has(id)));
 }
 
 export function saveHidden(storage: Storage | undefined, input: Input, hidden: ReadonlySet<string>): void {
@@ -165,7 +176,7 @@ export function saveHidden(storage: Storage | undefined, input: Input, hidden: R
         if (hidden.size === 0) storage?.removeItem(filterMenuKey(input));
         else storage?.setItem(filterMenuKey(input), JSON.stringify({ hidden: [...hidden] }));
     } catch {
-        // A full or refused store only loses what the menu lists.
+        // A full or refused store only loses which fields are off.
     }
 }
 
@@ -195,9 +206,9 @@ export function saveFilters(storage: Storage | undefined, input: Input, filters:
     }
 }
 
-export const NO_FILTER_STATE: Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFilters"> = {
+export const NO_FILTER_STATE: Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> = {
     filters: NO_FILTERS,
     defaultFilters: NO_FILTERS,
     filterNote: null,
-    hiddenFilters: NOTHING_HIDDEN,
+    hiddenFields: NOTHING_HIDDEN,
 };
