@@ -1,25 +1,20 @@
 // The filters in the bar (#360, #21): one Filters button, marked with how many are set, opening a
 // menu of rows, one per filter the input's metadata offers (each facet, each date and number range,
-// filters.ts) that Manage filters hasn't taken out (#77), each saying what it's set to; a row opens
-// that filter in a submenu beside the menu, which stays open (#30), or in the menu's place where the
-// window has no room beside it: a searchable checklist, or a range's from and to. Closed items are
-// hidden by Status's default, open and active statuses picked, which counts as set (#77). The menu
-// is held to the window's height below its button, its rows scrolling over Clear filters and Manage
-// filters (#77). After the ⋯ menu (#72), `FilterStatus`: a count of what they keep, and the
-// filters' one note. Nothing here names a field: another source's types, statuses and fields
-// just work (.claude/rules/filters.md). The controls are MUI's (#394); the button's funnel is a
-// drawn glyph (#62), the button a command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Color by (menus.tsx).
+// filters.ts) whose field Manage fields, in the View menu, hasn't turned off (#92; Manage filters,
+// #77, before it), each saying what it's set to; a row opens that filter in a submenu beside the
+// menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
+// searchable checklist, or a range's from and to. Closed items are hidden by Status's default, open
+// and active statuses picked, which counts as set (#77). The menu is held to the window's height
+// below its button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the ⋯
+// menu (#72), `FilterStatus`: a count of what they keep, and the filters' one note. Nothing here
+// names a field: another source's types, statuses and fields just work (.claude/rules/filters.md).
+// The controls are MUI's (#394); the button's funnel is a drawn glyph (#62), the button a
+// command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Color by (menus.tsx).
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import Divider from "@mui/material/Divider";
-import FormControlLabel from "@mui/material/FormControlLabel";
-import FormGroup from "@mui/material/FormGroup";
 import ListItemText from "@mui/material/ListItemText";
 import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
@@ -38,7 +33,6 @@ import {
     pickSummary,
     rangeSummary,
     sameFilters,
-    STATUS,
     validEnd,
     type Range,
     type RangeFilter,
@@ -98,7 +92,7 @@ export function Filters() {
     const analysis = useGraph((s) => s.analysis);
     const filters = useGraph((s) => s.filters);
     const byDefault = useGraph((s) => s.defaultFilters);
-    const hidden = useGraph((s) => s.hiddenFilters);
+    const hidden = useGraph((s) => s.hiddenFields);
     const setPicks = useGraph((s) => s.setPicks);
     const setRange = useGraph((s) => s.setRange);
     const clearFilters = useGraph((s) => s.clearFilters);
@@ -108,7 +102,6 @@ export function Filters() {
     const [view, setView] = useState<View>(null);
     // The row last opened, focused again on the way back.
     const [last, setLast] = useState<string | null>(null);
-    const [managing, setManaging] = useState(false);
     const rowsRef = useRef<HTMLUListElement>(null);
     const limit = useMenuLimit(anchor);
 
@@ -125,7 +118,7 @@ export function Filters() {
     );
     if (model === null) return null;
 
-    // The rows Manage filters leaves in the menu (#77).
+    // The rows of the fields Manage fields leaves on (#92).
     const choices: Choice[] = facets.flatMap((f, i) =>
         hidden.has(f.id)
             ? []
@@ -244,15 +237,6 @@ export function Filters() {
                 </MenuList>
                 <Divider />
                 <Box className="fm-foot">
-                    <Button
-                        className="fm-manage"
-                        onClick={() => {
-                            setView(null);
-                            setManaging(true);
-                        }}
-                    >
-                        Manage filters
-                    </Button>
                     {/* Back to the source's default (#77), so off while it's there. */}
                     <Button disabled={sameFilters(filters, byDefault)} onClick={clearFilters}>
                         Clear filters
@@ -301,7 +285,6 @@ export function Filters() {
                 }}
             >
                 {body}
-                {managing ? <ManageFilters onClose={() => setManaging(false)} /> : null}
             </Popover>
         </Box>
     );
@@ -568,68 +551,5 @@ export function RangeBox({ filter, range, onChange }: RangeBoxProps) {
                 Clear
             </Button>
         </Box>
-    );
-}
-
-/**
- * Manage filters (#77): which filters the Filters menu lists, each a checkbox, in the menu's order;
- * kept per source. Status always stays (it holds closed items); taking out a filter that's set
- * clears it, and its line says so. A dialog over the menu, which stays open behind it.
- */
-function ManageFilters({ onClose }: { readonly onClose: () => void }) {
-    const filters = useGraph((s) => s.filters);
-    const hidden = useGraph((s) => s.hiddenFilters);
-    const setShown = useGraph((s) => s.setFilterShown);
-    const { facets, ranges } = useGraph(filterView);
-    const all = [
-        ...facets.map((f) => ({ id: f.id, name: f.name, set: (filters.picks[f.id] ?? NONE).length > 0 })),
-        ...ranges.map((r) => {
-            const v = filters.ranges[r.id];
-            return { id: r.id, name: r.name, set: v !== undefined && (v.from !== null || v.to !== null) };
-        }),
-    ];
-    return (
-        <Dialog open onClose={onClose} onKeyDown={keepEscape} aria-labelledby="manage-filters-title" className="mf">
-            <DialogTitle id="manage-filters-title">Manage filters</DialogTitle>
-            <DialogContent>
-                <Typography className="mf-lede">The filters the Filters menu lists.</Typography>
-                <FormGroup>
-                    {all.map((f) => {
-                        const status = f.id === STATUS;
-                        const note = status
-                            ? "Always listed: it hides closed items"
-                            : f.set && !hidden.has(f.id)
-                              ? "Set: taking it out clears it"
-                              : null;
-                        return (
-                            <FormControlLabel
-                                key={f.id}
-                                data-filter={f.id}
-                                className="mf-row"
-                                control={
-                                    <Checkbox
-                                        size="small"
-                                        checked={!hidden.has(f.id)}
-                                        disabled={status}
-                                        onChange={(e) => setShown(f.id, e.target.checked)}
-                                    />
-                                }
-                                label={
-                                    <>
-                                        <span className="mf-name">{f.name}</span>
-                                        {note === null ? null : <span className="mf-note">{note}</span>}
-                                    </>
-                                }
-                            />
-                        );
-                    })}
-                </FormGroup>
-            </DialogContent>
-            <DialogActions>
-                <Button variant="contained" color="primary" onClick={onClose}>
-                    Done
-                </Button>
-            </DialogActions>
-        </Dialog>
     );
 }
