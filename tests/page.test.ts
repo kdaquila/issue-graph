@@ -1380,6 +1380,11 @@ describe("cards and boxes (#64)", () => {
         expect(buttons[0]!.nextElementSibling!.contains(main)).toBe(true);
         expect(getComputedStyle(buttons[0]!).marginLeft).toBe("10px");
         expect(getComputedStyle(main).paddingLeft).toBe("14px");
+        // The link handle is a round dot (#116): no page rule for another `source` (the status bar's)
+        // pads it into an oval.
+        const dot = getComputedStyle(card("PLAT-1").querySelector(".react-flow__handle.source")!);
+        expect(dot.paddingLeft).toBe("0px");
+        expect(dot.width).toBe(dot.height);
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));

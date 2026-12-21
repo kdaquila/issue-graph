@@ -96,8 +96,9 @@ code {
 }
 /* The source and its age at the status bar's right end (#103): the bar's 12 px muted text, the source
    cut with an ellipsis when the pane is narrow rather than wrapping the 26 px bar; the stale warning
-   is never cut (found by /code-review). */
-.source {
+   is never cut (found by /code-review). Scoped to the bar: React Flow gives each link handle the
+   class `source` too, and a bare `.source` padded the card's dot into an oval (#116). */
+.status-bar .source {
     display: flex;
     gap: 6px;
     margin: 0 0 0 auto;
@@ -112,10 +113,10 @@ code {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.source .stale {
+.status-bar .source .stale {
     flex: none;
 }
-.source strong {
+.status-bar .source strong {
     color: var(--ink);
 }
 .stale {
