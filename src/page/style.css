@@ -9,6 +9,8 @@
     --ink: var(--mui-palette-text-primary);
     --mut: var(--mui-palette-text-secondary);
     --rule: var(--mui-palette-divider);
+    /* The accent is the ink (#101): the chrome is monochrome, so the issues' own colours (the status
+       chips, the card chip) are the only ones that mean something, beside red and amber for problems. */
     --acc: var(--mui-palette-primary-main);
     --bad: var(--mui-palette-error-main);
     --box: var(--mui-palette-ig-box);
@@ -683,13 +685,13 @@ code {
     border-radius: 0;
 }
 /* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
-   on hover; every card's left one shows while a link is held, in the accent colour, larger, where the drop would be taken. */
+   on hover; every card's left one shows while a link is held, in the accent (the ink), larger, where the drop would be taken. */
 :is(.card, .box) .react-flow__handle.connectable {
     width: 12px;
     height: 12px;
     border-radius: 50%;
     border: 2px solid var(--panel);
-    background: var(--prog-bg);
+    background: var(--acc);
     transition: opacity 0.1s;
 }
 .card .react-flow__handle.source.connectable {
@@ -734,7 +736,7 @@ code {
     box-sizing: border-box;
     border-radius: 50%;
     border: 2px solid var(--panel);
-    background: var(--prog-bg);
+    background: var(--acc);
     opacity: 0.6;
     transform: translate(-50%, -50%);
 }
@@ -775,7 +777,7 @@ code {
     transform: translate(-50%, -50%) scale(1.4);
 }
 .react-flow__connectionline path {
-    stroke: var(--prog-bg);
+    stroke: var(--acc);
     stroke-width: 2.5;
     stroke-dasharray: 3 3;
 }
@@ -966,9 +968,10 @@ code {
 }
 
 /* The selection's two states (#39). Unselected is the card as it is; selected (the clicked item,
-   what it waits on: `m-selected`, `m-up`) a tint of the accent and a 3px border in it. The clicked
-   card's border is the ink instead (#64: one border, no ring). Nothing is faded. No field colours
-   a card or its border (#110: the card chip carries the field's colour). */
+   what it waits on: `m-selected`, `m-up`) a tint of the muted ink, a mid-grey, and a 3px border
+   in it (#101: the accent is the ink, whose fill would hide the text). The clicked card's border
+   is the ink instead (#64: one border, no ring). Nothing is faded. No field colours a card or its
+   border (#110: the card chip carries the field's colour). */
 :root {
     --tint-s: 45%;
 }
@@ -979,8 +982,8 @@ code {
 }
 .card,
 .box {
-    --k: var(--acc);
-    --kb: var(--acc);
+    --k: var(--mut);
+    --kb: var(--mut);
 }
 .card:is(.m-selected, .m-up),
 .box:is(.m-selected, .m-up) {

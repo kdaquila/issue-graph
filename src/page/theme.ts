@@ -28,17 +28,28 @@ declare module "@mui/material/styles" {
 
 const FONT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 
+/**
+ * The chrome is monochrome (#101): the issues' own colours (the status chips, the card chip) are the only
+ * colours that mean something, beside red and amber for errors and warnings. So the primary colour,
+ * which MUI gives buttons, focus, links and selections, is the text's ink, on the page's background;
+ * secondary and info (MUI's info alerts) are the muted ink, a neutral grey.
+ */
+export const INK = { light: "#1b1a17", dark: "#ece8df" } as const;
+export const MUTED = { light: "#6a665d", dark: "#9d978b" } as const;
+export const BG = { light: "#e8e5de", dark: "#151412" } as const;
+
 export const theme = createTheme({
     cssVariables: true,
     colorSchemes: {
         light: {
             palette: {
-                primary: { main: "#c8481c", contrastText: "#fff" },
-                secondary: { main: "#2f5f8a", contrastText: "#fff" },
+                primary: { main: INK.light, contrastText: BG.light },
+                secondary: { main: MUTED.light, contrastText: BG.light },
+                info: { main: MUTED.light },
                 error: { main: "#b3261e" },
                 warning: { main: "#8a6a12" },
-                background: { default: "#e8e5de", paper: "#f7f5f0" },
-                text: { primary: "#1b1a17", secondary: "#6a665d" },
+                background: { default: BG.light, paper: "#f7f5f0" },
+                text: { primary: INK.light, secondary: MUTED.light },
                 divider: "#c9c3b6",
                 ig: {
                     openBg: "#d6d1c6",
@@ -51,12 +62,13 @@ export const theme = createTheme({
         },
         dark: {
             palette: {
-                primary: { main: "#f2784a", contrastText: "#151412" },
-                secondary: { main: "#7fb0dc", contrastText: "#151412" },
+                primary: { main: INK.dark, contrastText: BG.dark },
+                secondary: { main: MUTED.dark, contrastText: BG.dark },
+                info: { main: MUTED.dark },
                 error: { main: "#ff6b62" },
                 warning: { main: "#d9b45a" },
-                background: { default: "#151412", paper: "#201e1b" },
-                text: { primary: "#ece8df", secondary: "#9d978b" },
+                background: { default: BG.dark, paper: "#201e1b" },
+                text: { primary: INK.dark, secondary: MUTED.dark },
                 divider: "#3b3833",
                 ig: {
                     openBg: "#3b3833",
