@@ -954,7 +954,8 @@ code {
 }
 /* The child count (#110, #116): a notification-style badge on the toggle's top right corner, its
    middle on the corner, the parent's shown children in the ink with a ring of the card's own colour
-   so it reads apart from the button's border. Monochrome, as the rest of the chrome. */
+   so it reads apart from the button's border. Monochrome, as the rest of the chrome. It takes the
+   pointer as part of the button: half of it is outside, over the main button (#116). */
 .toggle .kids {
     position: absolute;
     top: 0;
@@ -973,7 +974,6 @@ code {
     line-height: 16px;
     text-align: center;
     font-variant-numeric: tabular-nums;
-    pointer-events: none;
 }
 .box {
     --bw: 1.5px;
