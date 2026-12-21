@@ -6,7 +6,7 @@ A general-purpose, local web app: it reads issues in its own input format (`issu
 
 ## Read first
 
-- [.claude/rules/stack.md](.claude/rules/stack.md): the layout, the stack and its pins, the local server, and the gate.
+- [.claude/rules/stack.md](.claude/rules/stack.md): the layout, the stack and its pins, the local server, the gate, and the visual check before a UI change's review.
 - [.claude/rules/plugin.md](.claude/rules/plugin.md): the plugin: its manifest and marketplace entry, the skill, how it runs the app from its own pinned copy, where a project's input lives, why the skill reads no project note and has no changeset procedure, and releasing.
 - [.claude/rules/schema.md](.claude/rules/schema.md): the two schemas, their versioning, and the validator's checks.
 - [.claude/rules/analysis.md](.claude/rules/analysis.md): the core's analysis (the item graph, the critical path, cycles; no status interpreted), its checks, `applyOps`, and the report.
@@ -25,6 +25,8 @@ Work is tracked in this repository's GitHub issues, one per step, each with a sp
 ## The gate
 
 `npm run check`: Prettier, oxlint, `tsc --noEmit`, `vitest run`, a check that the generated schemas match their source, and `vite build`. It's offline, and must pass before a change is handed over.
+
+A change to how the page looks also gets a visual check before its review: serve it, screenshot every changed part in its states, light and dark, and look at each ([.claude/rules/stack.md](.claude/rules/stack.md)).
 
 ## Commands
 
