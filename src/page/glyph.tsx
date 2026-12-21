@@ -1,8 +1,9 @@
 // The page's own glyphs, drawn rather than typed (#45): a font's ↑ and ↻ sit at different heights and
 // sizes (↻ often from a fallback font), where a path is centred in its 16 px box in every font. Used by
 // the address row (#45, #51), the panel's dock, float and collapse buttons and its placeholder (#55),
-// and the bar's menus, their items and the View and Filters buttons (#62). Stroked in the current
-// colour with the `glyph` class (style.css). No icon package (mui.md).
+// the bar's menus, their items and the View and Filters buttons (#62), and the cards' and boxes'
+// toggles (#116). Stroked in the current colour with the `glyph` class (style.css). No icon package
+// (mui.md).
 
 /** One glyph: `d` stroked in the current colour, 1.6 wide, round ends, in a 16 px box drawn `size` px. */
 export function Glyph({
@@ -34,6 +35,10 @@ export const DROPDOWN = "M4 6 8 10 12 6";
 export const UP = "M8 13.5V2.5M3.5 7 8 2.5 12.5 7";
 /** A ›: turned a quarter down while its menu is open. */
 export const CHEVRON = "M6 3.5 10.5 8 6 12.5";
+/** A card's expand button (#116): a chevron pointing down, centred in the box. */
+export const CHEVRON_DOWN = "M4 6 8 10 12 6";
+/** An open box's collapse button (#116): a chevron pointing up. */
+export const CHEVRON_UP = "M4 10 8 6 12 10";
 /** Refresh: an arc turning clockwise, its head at the top right. */
 export const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
 /** Search's magnifying glass (#51): a lens and its handle, their ink box centred in the 16 px box. */
