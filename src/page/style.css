@@ -819,7 +819,8 @@ code {
 
 /* A card and an open box's header are one two-line header (#64): the title on the first line, cut
    with an ellipsis (the full title in a hover card), and the key, status, count, leaves' bar and
-   edit chips on the second; ▸ or ▾ at its right end, centred across both lines. A node draws one
+   edit chips on the second; ▸ or ▾ at its left end, centred across both lines (#95: where a card
+   grows from as it opens, so the toggle stays under the pointer). A node draws one
    border in every state (no ring): its width is `--bw`, and the header's padding gives back what a
    thicker border takes, so nothing inside moves when a node is selected. */
 .card,
@@ -919,10 +920,13 @@ code {
     line-height: 1;
     z-index: 1;
 }
-/* ▸ keeps clear of the right handle that starts a link (#376), centred on the card's right side
-   like it: its hit area (4px round) ends 5px short of the handle's 12px dot. */
+/* ▸ sits 11px in from a card's left side, as ▾ does on a box's header, so the two are in one place
+   when a card opens into a box (#95); the title starts 8px after it, as on the header. */
 .card > .toggle {
-    margin-right: calc(16px - var(--bw));
+    margin-left: calc(11px - var(--bw));
+}
+.card > .toggle + .tip-anchor > .card-main {
+    padding-left: 8px;
 }
 .leafbar {
     display: flex;
@@ -954,7 +958,7 @@ code {
     align-items: center;
     gap: 8px;
     height: calc(56px - var(--bw));
-    padding: 0 calc(9px - var(--bw)) 0 calc(11px - var(--bw));
+    padding: 0 calc(11px - var(--bw));
 }
 /* A press on ▸ or ▾ never starts a pan (the buttons are `nopan`, #26), and each takes a little
    more than it shows: the card's ▸ 4px round, the box's ▾ 8px, so it stays a target when zoomed
