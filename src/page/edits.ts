@@ -326,31 +326,6 @@ export function describeChange(op: Op, name: (id: string) => string, meta?: Inpu
     }
 }
 
-/** What the edits change, for the graph: each touched item's mark, and the links added and removed. */
-export interface Marks {
-    /** The items an edit changes: their title, body, status, type, fields, parent or blockers. */
-    readonly items: ReadonlySet<string>;
-    /** Added links, as `blocker>item`. */
-    readonly added: ReadonlySet<string>;
-    /** Removed links. */
-    readonly removed: readonly { readonly blocker: string; readonly item: string }[];
-}
-
-export const NO_MARKS: Marks = { items: new Set(), added: new Set(), removed: [] };
-
-export function changeMarks(edits: readonly Edit[]): Marks {
-    if (edits.length === 0) return NO_MARKS;
-    const items = new Set<string>();
-    const added = new Set<string>();
-    const removed: { blocker: string; item: string }[] = [];
-    for (const { op } of edits) {
-        items.add(op.item);
-        if (op.op === "addBlocker") added.add(`${op.blocker}>${op.item}`);
-        if (op.op === "removeBlocker") removed.push({ blocker: op.blocker, item: op.item });
-    }
-    return { items, added, removed };
-}
-
 /**
  * Why a link from `blocker` to `item` can't be added, judged on the input on screen (`model`), or
  * null if it can: a self-link, or one already there. Cheap, so a drag checks it while it's held
@@ -430,19 +405,4 @@ export function newErrors(before: Verdict, after: Verdict): Problem[] {
         if (n > 0) had.set(p.message, n - 1);
         return n === 0;
     });
-}
-
-/**
- * How many items under `id` (its descendants on screen, at any depth) carry a pending edit, so a
- * closed card can say that edits sit inside it (#376).
- */
-export function editsInside(model: Model, marks: Marks, id: string): number {
-    if (marks.items.size === 0) return 0;
-    let n = 0;
-    const stack = [...(model.children.get(id) ?? [])];
-    for (let c = stack.pop(); c !== undefined; c = stack.pop()) {
-        if (marks.items.has(c)) n++;
-        stack.push(...(model.children.get(c) ?? []));
-    }
-    return n;
 }
