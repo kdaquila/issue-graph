@@ -37,8 +37,8 @@ export function StatusChip({ id }: { id: string }) {
  * order, each in its option's colour, as many as fit on the line, then "+n" naming the rest. A span
  * inside the card's main button, as the old leaves' bar was. It measures before paint: every chip is
  * drawn, and where they overflow the set, as many as fit beside "+n" stay (at least the first, which
- * gives way with an ellipsis). `room` says what else decides the room (the node's width, the edit
- * chips beside it): a change to it measures again.
+ * gives way with an ellipsis). `room` says what else decides the room (the node's width): a change
+ * to it measures again.
  */
 export function CardChipSet({ chips, room }: { chips: readonly Swatch[]; room: string }) {
     const key = `${chips.map((c) => c.id).join("\u0000")}|${room}`;
@@ -126,11 +126,4 @@ export function ItemChip({
             }
         />
     );
-}
-
-/** "Edited", on an item a pending edit changes (#361). */
-export function ChangeChip({ id }: { id: string }) {
-    const edited = useGraph((s) => s.marks.items.has(id));
-    if (!edited) return null;
-    return <span className="chip change edited">Edited</span>;
 }

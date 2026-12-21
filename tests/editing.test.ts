@@ -68,6 +68,25 @@ function panel(): HTMLElement {
     return screen.getByRole("complementary");
 }
 
+/** The drawn arrow that stands for the link `blocker` blocks `item`, by its tooltip, or null. */
+function linkFor(blocker: string, item: string): Element | null {
+    const line = `${blocker} blocks ${item}`;
+    return (
+        [...document.querySelectorAll(".link")].find((g) =>
+            (g.querySelector("title")?.textContent ?? "").split("\n").includes(line),
+        ) ?? null
+    );
+}
+
+/** No pending edit is marked on the graph or in the panel (#102): no chip, no marked link, no note. */
+function expectNoMarkers() {
+    expect(document.querySelector(".chip.change, .link.added, .link.removed, .link-count.added")).toBeNull();
+    expect(document.querySelector(".graph")?.textContent ?? "").not.toMatch(/\bedited\b/i);
+    // The card chip's own "+n" (#110) is no marker; a link's pill carries only its count.
+    for (const pill of document.querySelectorAll(".link-count")) expect(pill.textContent).toMatch(/^\d+$/);
+    expect(document.body.textContent ?? "").not.toMatch(/by a pending edit/);
+}
+
 /** Ctrl+Z, outside a text field: undo (the bar's Undo button is gone, #62). */
 function ctrlZ(shift = false) {
     act(() => {
@@ -132,8 +151,9 @@ describe("the editors", () => {
 
         fireEvent.change(field, { target: { value: "Account settings page" } });
         fireEvent.keyDown(field, { key: "Enter" });
-        await waitFor(() => expect(within(card("PLAT-3")).getByText("Edited")).toBeTruthy());
-        expect(card("PLAT-3").textContent).toMatch(/Account settings page/);
+        // The new title, shown plainly: no marker says it's pending (#102).
+        await waitFor(() => expect(card("PLAT-3").textContent).toMatch(/Account settings page/));
+        expectNoMarkers();
         expect(store.getState().ops).toEqual([
             {
                 op: "setTitle",
@@ -212,12 +232,14 @@ describe("the editors", () => {
         expect(panel().querySelector(".md h2")?.textContent).toBe("Goal");
     });
 
-    it("adds a blocker through the picker and removes one with ×, marking the links on the graph", async () => {
+    it("adds a blocker through the picker and removes one with ×, the graph drawing the result plainly", async () => {
         const store = await open("PLAT-13");
         pick("Add a blocker", "Welcome");
         await waitFor(() => expect(store.getState().ops).toHaveLength(1));
         expect(store.getState().ops[0]).toMatchObject({ op: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
-        await waitFor(() => expect(document.querySelector(".link.added")).not.toBeNull());
+        // The added link is drawn as any other link (#102).
+        await waitFor(() => expect(linkFor("PLAT-14", "PLAT-13")).not.toBeNull());
+        expectNoMarkers();
 
         act(() => store.getState().jump("PLAT-12"));
         await waitFor(() =>
@@ -225,7 +247,10 @@ describe("the editors", () => {
         );
         fireEvent.click(within(panel()).getByRole("button", { name: /Remove the link: PLAT-1 no longer blocks/ }));
         expect(store.getState().ops[1]).toMatchObject({ op: "removeBlocker", item: "PLAT-12", blocker: "PLAT-1" });
-        await waitFor(() => expect(document.querySelector(".link.removed")).not.toBeNull());
+        // The removed link isn't drawn at all (#102).
+        await waitFor(() => expect(linkFor("PLAT-1", "PLAT-12")).toBeNull());
+        expect(linkFor("PLAT-14", "PLAT-13")).not.toBeNull();
+        expectNoMarkers();
     });
 
     it("shows a blocker that would close a loop disabled, with the drag's reason, and adds nothing (#2)", async () => {
@@ -687,7 +712,7 @@ describe("pending edits across a reload", () => {
         cleanup();
         const again = await open("PLAT-3");
         expect(again.getState().ops).toHaveLength(1);
-        expect(within(card("PLAT-3")).getByText("Edited")).toBeTruthy();
+        expect(card("PLAT-3").textContent).toMatch(/Settings/);
 
         // A newer snapshot of the same source: the edit is still there, marked.
         cleanup();
@@ -792,9 +817,11 @@ describe("drag to link and edits inside closed boxes (#376)", () => {
             base: { blockedBy: [] },
             updatedAt: null,
         });
-        await waitFor(() => expect(document.querySelector(".link.added")).not.toBeNull());
+        await waitFor(() => expect(linkFor("PLAT-14", "PLAT-13")).not.toBeNull());
+        expectNoMarkers();
         ctrlZ();
         expect(store.getState().ops).toEqual([]);
+        await waitFor(() => expect(linkFor("PLAT-14", "PLAT-13")).toBeNull());
     });
 
     it("shows every card's left handle while a link is held, from a drag or a click", async () => {
@@ -822,20 +849,17 @@ describe("drag to link and edits inside closed boxes (#376)", () => {
         expect(store.getState().past).toEqual([]);
     });
 
-    it("marks a closed box whose items carry pending edits, with how many", async () => {
+    it("marks no closed box whose items carry pending edits (#102): Changes (n) counts them", async () => {
         const store = await open();
         act(() => {
             store.getState().edit({ kind: "setTitle", item: "PLAT-10", title: "Deeper" });
             store.getState().edit({ kind: "addBlocker", item: "PLAT-4", blocker: "PLAT-14" });
             store.getState().collapseAll();
         });
-        await waitFor(() => expect(within(card("PLAT-1")).getByText("2 edited")).toBeTruthy());
-        expect(within(card("PLAT-1")).getByText("2 edited").getAttribute("title")).toMatch(
-            /2 items inside with pending edits/,
-        );
-        expect(within(card("PLAT-12")).queryByText(/edited$/)).toBeNull();
-        act(() => store.getState().undo());
-        await waitFor(() => expect(within(card("PLAT-1")).getByText("1 edited")).toBeTruthy());
+        await waitFor(() => expect(store.getState().expanded.size).toBe(0));
+        expect(card("PLAT-1").textContent).not.toMatch(/edited/i);
+        expectNoMarkers();
+        expect(changes()).toBe("Changes (2)");
     });
 });
 
@@ -933,8 +957,8 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
                 updatedAt: null,
             },
         ]);
-        // Drawn faded as a removed link, and the selection goes with the link.
-        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12:removed"]')).not.toBeNull());
+        // No longer drawn (#102), and the selection goes with the link.
+        await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12"]')).toBeNull());
         await waitFor(() => expect(store.getState().arrow).toBeNull());
         ctrlZ();
         expect(store.getState().ops).toEqual([]);

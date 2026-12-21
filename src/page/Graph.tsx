@@ -37,8 +37,8 @@ import {
 } from "react";
 import { label, type Model } from "../core/model.ts";
 import type { Swatch } from "./card-chip.ts";
-import { CardChipSet, ChangeChip, itemClass, statusName } from "./chips.tsx";
-import { editsInside, linkRefusal, type Edit } from "./edits.ts";
+import { CardChipSet, itemClass, statusName } from "./chips.tsx";
+import { linkRefusal, type Edit } from "./edits.ts";
 import {
     absolute,
     BOX_MIN_WIDTH,
@@ -134,7 +134,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const { matches, showDone } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
     const select = useGraph((s) => s.select);
-    const changes = useGraph((s) => s.marks);
     const link = useGraph((s) => s.link);
     const arrow = useGraph((s) => s.arrow);
     const selectArrow = useGraph((s) => s.selectArrow);
@@ -153,16 +152,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const [notice, setNotice] = useState<string | null>(null);
 
     const view = useMemo(
-        () =>
-            analysis === null
-                ? null
-                : buildView(analysis, {
-                      expanded,
-                      showDone,
-                      matches,
-                      links: { added: changes.added, removed: changes.removed },
-                  }),
-        [analysis, expanded, showDone, matches, changes],
+        () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches })),
+        [analysis, expanded, showDone, matches],
     );
     const [laid, setLaid] = useState<{ view: View; layout: Layout } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -239,11 +230,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         const first = arrow.links[0];
         const edge =
             shown.edges.find((e) => e.id === arrow.id) ??
-            shown.edges.find(
-                (e) =>
-                    e.removed === arrow.removed &&
-                    e.links.some((l) => l.blocker === first?.blocker && l.item === first?.item),
-            );
+            shown.edges.find((e) => e.links.some((l) => l.blocker === first?.blocker && l.item === first?.item));
         const next = edge === undefined ? null : arrowOf(shown, edge);
         if (next === null || !sameArrow(arrow, next)) followArrow(next);
     }, [arrow, pending, shown, followArrow]);
@@ -367,7 +354,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 source,
                 target,
                 links: [to],
-                removed: false,
                 editable: true,
                 grips: true,
             });
@@ -400,7 +386,6 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                     source,
                     target,
                     links: [to],
-                    removed: false,
                     editable: true,
                     grips: true,
                 });
@@ -640,12 +625,12 @@ function toEdges(
 const SELECTED_Z = 1000;
 
 /**
- * Whether an arrow can be edited on the canvas: one link, not a removed one (#31), whatever its ends
+ * Whether an arrow can be edited on the canvas: one link (#31), whatever its ends
  * are drawn on, its own cards, a closed box standing in for an item inside it, or an open box (#40).
  * A merged arrow is edited link by link in the panel.
  */
 export function isEditable(e: ViewEdge): boolean {
-    return e.links.length === 1 && !e.removed;
+    return e.links.length === 1;
 }
 
 /**
@@ -699,7 +684,6 @@ export function arrowOf(view: View, e: ViewEdge): SelectedArrow {
         source: e.source,
         target: e.target,
         links: e.links,
-        removed: e.removed,
         editable: isEditable(e),
         grips: grips(view, e),
     };
@@ -710,7 +694,6 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
         a.id === b.id &&
         a.source === b.source &&
         a.target === b.target &&
-        a.removed === b.removed &&
         a.editable === b.editable &&
         a.grips === b.grips &&
         a.links.length === b.links.length &&
@@ -731,13 +714,11 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
-    const pending = useGraph((s) => s.marks);
     const chips = useGraph((s) => chipsFor(s, id));
     const chipName = useGraph((s) => cardChipsOf(s)?.facet);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
-    const inside = editsInside(analysis.model, pending, id);
     return (
         <div
             className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
@@ -774,16 +755,7 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
                     <span className="ti">{item?.title}</span>
                     <span className="hd">
                         <span className="key">{key}</span>
-                        <CardChipSet chips={chips} room={`${width}|${pending.items.has(id)}|${inside}`} />
-                        <ChangeChip id={id} />
-                        {inside > 0 ? (
-                            <span
-                                className="chip change inside"
-                                title={`${inside} ${inside === 1 ? "item" : "items"} inside with pending edits`}
-                            >
-                                {inside} edited
-                            </span>
-                        ) : null}
+                        <CardChipSet chips={chips} room={`${width}`} />
                     </span>
                 </button>
             </TitleTip>
@@ -927,7 +899,6 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
     const toggle = useGraph((s) => s.toggle);
     const chips = useGraph((s) => chipsFor(s, id));
     const chipName = useGraph((s) => cardChipsOf(s)?.facet);
-    const edited = useGraph((s) => s.marks.items.has(id));
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -969,8 +940,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
                         <span className="ti">{item?.title}</span>
                         <span className="hd">
                             <span className="key">{key}</span>
-                            <CardChipSet chips={chips} room={`${width}|${edited}`} />
-                            <ChangeChip id={id} />
+                            <CardChipSet chips={chips} room={`${width}`} />
                         </span>
                     </button>
                 </TitleTip>
@@ -997,12 +967,11 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
     const d = pathOf(points);
     const tip = edge.links
         .map((l) => `${label(analysis.model, l.blocker)} blocks ${label(analysis.model, l.item)}`)
-        .join("\n")
-        .concat(edge.removed ? "\n(removed by a pending edit)" : edge.added ? "\n(added by a pending edit)" : "");
+        .join("\n");
     const mid = middle(points);
-    const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${
-        edge.added ? " added" : ""
-    }${edge.removed ? " removed" : ""}${selected ? " sel" : ""}${hover ? " hover" : ""}`;
+    const cls = `link m-${mark}${edge.crossing ? " crossing" : ""}${edge.met ? " met" : ""}${selected ? " sel" : ""}${
+        hover ? " hover" : ""
+    }`;
     const first = points[0];
     const last = points.at(-1);
     return (
@@ -1023,10 +992,10 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                     <circle className="link-end" cx={last.x} cy={last.y} r={5} />
                 ) : null}
             </g>
-            {edge.links.length > 1 || edge.added ? (
+            {edge.links.length > 1 ? (
                 <EdgeLabelRenderer>
                     <span
-                        className={`link-count m-${mark}${edge.added ? " added" : ""}${selected ? " sel" : ""}`}
+                        className={`link-count m-${mark}${selected ? " sel" : ""}`}
                         style={{
                             // A selected arrow's pill sits just above its line, clear of its grips.
                             transform: selected
@@ -1035,8 +1004,7 @@ function Link({ id, data }: EdgeProps<LinkEdge>) {
                         }}
                         title={tip}
                     >
-                        {edge.added ? "+" : ""}
-                        {edge.links.length > 1 ? edge.links.length : ""}
+                        {edge.links.length}
                     </span>
                 </EdgeLabelRenderer>
             ) : null}

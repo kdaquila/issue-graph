@@ -328,7 +328,7 @@ function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: Selected
         if (l.item !== arrow.target) inside.set(l.item, arrow.target);
     }
     const only = arrow.editable ? arrow.links[0] : undefined;
-    const merged = arrow.links.length > 1 && !arrow.removed;
+    const merged = arrow.links.length > 1;
     const name = (l: { blocker: string; item: string }) => `${label(model, l.blocker)} blocks ${label(model, l.item)}`;
     return (
         <div className="details arrow-details">
@@ -365,7 +365,6 @@ function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: Selected
                     ))}
                 </ul>
             ) : null}
-            {arrow.removed ? <Typography className="muted">Removed by a pending edit.</Typography> : null}
             {only !== undefined ? (
                 <>
                     <p className="arrow-actions">
