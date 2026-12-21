@@ -85,10 +85,3 @@ export function ItemChip({
         />
     );
 }
-
-/** "Edited", on an item a pending edit changes (#361). */
-export function ChangeChip({ id }: { id: string }) {
-    const edited = useGraph((s) => s.marks.items.has(id));
-    if (!edited) return null;
-    return <span className="chip change edited">Edited</span>;
-}

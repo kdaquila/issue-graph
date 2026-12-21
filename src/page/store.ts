@@ -43,7 +43,7 @@ export interface Focus {
 /**
  * A selected arrow (#31): the drawn edge (`id`, between the drawn nodes `source` and `target`, each an
  * item or the closed box standing in for it) and the links it stands for. `editable` when it's one
- * link, not a removed one, whatever its ends are drawn on (#40): only those are removed and moved
+ * link, whatever its ends are drawn on (#40): only those are removed and moved
  * on the canvas, a merged one link by link in the panel. `grips`: which of its ends can be dragged
  * to another card, those drawn on a card (a closed box's included). The graph keeps it in step
  * with what's drawn (`Graph.tsx`).
@@ -53,7 +53,6 @@ export interface SelectedArrow {
     readonly source: string;
     readonly target: string;
     readonly links: readonly Link[];
-    readonly removed: boolean;
     readonly editable: boolean;
     readonly grips: boolean | "source" | "target";
 }
