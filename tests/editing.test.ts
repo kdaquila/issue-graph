@@ -134,6 +134,52 @@ describe("the editors", () => {
         expect(store.getState().edits).toHaveLength(1);
     });
 
+    it("gives the title's edit mode Save and Cancel, as the body has, wrapping it and keeping it one line (#97)", async () => {
+        const store = await open("PLAT-3");
+        const edit = () => fireEvent.click(within(panel()).getByRole("button", { name: "Edit the title" }));
+        const field = () => within(panel()).getByRole("textbox", { name: "Title" });
+        const button = (name: string) => within(panel()).getByRole("button", { name }) as HTMLButtonElement;
+
+        edit();
+        // A wrapping field, with Cancel then Save title under it.
+        expect(field().tagName).toBe("TEXTAREA");
+        const actions = [...panel().querySelectorAll(".title-sec .actions button")].map((b) => b.textContent);
+        expect(actions).toEqual(["Cancel", "Save title"]);
+
+        // Empty: Save is disabled.
+        fireEvent.change(field(), { target: { value: "  " } });
+        expect(button("Save title").disabled).toBe(true);
+
+        // Cancel discards.
+        fireEvent.change(field(), { target: { value: "Thrown away" } });
+        fireEvent.click(button("Cancel"));
+        expect(within(panel()).queryByRole("textbox", { name: "Title" })).toBeNull();
+        expect(store.getState().edits).toEqual([]);
+
+        // Clicking away leaves the edit open and saves nothing, as the body's does.
+        edit();
+        fireEvent.change(field(), { target: { value: "Still open" } });
+        fireEvent.blur(field());
+        expect(field()).toBeTruthy();
+        expect(store.getState().edits).toEqual([]);
+
+        // A newline typed or pasted becomes a space; Save records the edit.
+        fireEvent.change(field(), { target: { value: "Account\nsettings\r\npage" } });
+        expect((field() as HTMLTextAreaElement).value).toBe("Account settings page");
+        fireEvent.click(button("Save title"));
+        expect(within(panel()).queryByRole("textbox", { name: "Title" })).toBeNull();
+        expect(store.getState().ops).toMatchObject([
+            { op: "setTitle", item: "PLAT-3", title: "Account settings page", base: { title: "Account settings" } },
+        ]);
+
+        // Enter saves, and never puts a newline in the title; Shift+Enter too.
+        edit();
+        fireEvent.change(field(), { target: { value: "Settings, again" } });
+        fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
+        expect(within(panel()).queryByRole("textbox", { name: "Title" })).toBeNull();
+        expect(store.getState().ops).toMatchObject([{ op: "setTitle", title: "Settings, again" }]);
+    });
+
     it("edits the body as Markdown, previews it without HTML, and saves it", async () => {
         const store = await open("PLAT-3");
         fireEvent.click(within(panel()).getByRole("button", { name: "Edit the body" }));
