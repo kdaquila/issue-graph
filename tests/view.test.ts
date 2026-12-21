@@ -3,8 +3,7 @@ import type { Input } from "../schema/input.ts";
 import { analyse } from "../src/core/analyse.ts";
 import { isClosed } from "../src/core/model.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { marks, trace } from "../src/page/trace.ts";
-import { buildView, openable, shownItems } from "../src/page/view.ts";
+import { buildView, openable, selectedNode, shownItems } from "../src/page/view.ts";
 import { readJson } from "./helpers.ts";
 
 function load(path: string): Input {
@@ -77,38 +76,15 @@ describe("the view", () => {
     });
 });
 
-describe("the trace", () => {
-    it("walks the item graph, inherited waits included", () => {
-        const t = trace(other, "PLAT-10");
-        // PLAT-10 waits on PLAT-7 (its own link) and on PLAT-2's subtree (PLAT-3's blocker).
-        expect([...t.up].toSorted()).toEqual(["PLAT-2", "PLAT-4", "PLAT-6", "PLAT-7", "PLAT-9"]);
-        expect([...t.down].toSorted()).toEqual(["PLAT-1", "PLAT-12", "PLAT-13", "PLAT-3"]);
-    });
-
-    it("puts the selection and what it waits on in the selected state, and the rest, downstream included, in the unselected one (#39)", () => {
-        const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
-        const m = marks(other, v, "PLAT-13");
-        expect(m.nodes.get("PLAT-13")).toBe("selected");
-        expect(m.nodes.get("PLAT-1")).toBe("up");
-        expect(m.edges.get("PLAT-1->PLAT-12")).toBe("up");
-        expect(m.nodes.get("PLAT-14")).toBe("up");
-        // Nothing is faded or marked downstream: every other node is plain.
-        const t = trace(other, "PLAT-13");
-        for (const n of v.nodes) expect(["selected", "up", "plain"]).toContain(m.nodes.get(n.id));
-        const downOnly = v.nodes.filter((n) => t.down.has(n.id) && !t.up.has(n.id));
-        expect(downOnly.length).toBeGreaterThan(0);
-        expect(downOnly.map((n) => m.nodes.get(n.id))).toEqual(downOnly.map(() => "plain"));
-        expect([...m.edges.values()].every((e) => e === "up" || e === "plain")).toBe(true);
-        // With nothing selected, nothing is marked: the Highlight field is gone (#46).
-        const unmarked = marks(other, v, null);
-        expect(unmarked.nodes.size + unmarked.edges.size).toBe(0);
-    });
-
-    it("gives a selected parent's open descendants the selected state", () => {
-        const v = buildView(other, { expanded: openable(other.model, false), showDone: false });
-        const parent = v.nodes.find((n) => n.kind === "box")!;
-        const m = marks(other, v, parent.id);
-        expect(m.nodes.get(parent.id)).toBe("selected");
-        for (const c of parent.children) expect(["selected", "up"]).toContain(m.nodes.get(c));
+describe("the selected node (#117)", () => {
+    it("is the selected item's own node, or the closed box standing for it, and nothing else", () => {
+        const open = buildView(other, { expanded: openable(other.model, false), showDone: false });
+        expect(selectedNode(open, "PLAT-13")).toBe("PLAT-13");
+        expect(selectedNode(open, null)).toBeNull();
+        expect(selectedNode(open, "nowhere")).toBeNull();
+        // Closed, a parent stands for what's under it: PLAT-1 for PLAT-2.
+        const shut = buildView(other, { expanded: new Set(), showDone: false });
+        expect(shut.byId.has("PLAT-2")).toBe(false);
+        expect(selectedNode(shut, "PLAT-2")).toBe("PLAT-1");
     });
 });
