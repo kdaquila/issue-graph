@@ -344,7 +344,7 @@ describe("the editors", () => {
         expect(store.getState().ops).toEqual([]);
     });
 
-    it("gives every part a heading, in order, under a 'Details' title bar (#82)", async () => {
+    it("gives every part a heading, in order, under a 'Details' title bar (#82, #92: Milestone)", async () => {
         await open("PLAT-4", withFields());
         expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Details");
         const parts = [...panel().querySelectorAll(".details > section")].map(
@@ -360,6 +360,7 @@ describe("the editors", () => {
             "Due",
             "Estimate",
             "Notes",
+            "Milestone",
             "Labels",
             "Blocked by",
             "Blocks",

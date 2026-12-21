@@ -28,6 +28,7 @@ import {
     TypeEditor,
 } from "./Editors.tsx";
 import { names } from "./describe.ts";
+import { fieldFacet } from "./filters.ts";
 import { Glyph } from "./glyph.tsx";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
@@ -299,12 +300,17 @@ function moveHint(grips: SelectedArrow["grips"]): string {
  */
 export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }) {
     const input = useGraph((s) => s.input);
+    // The fields Manage fields turned off (#92): left out here as in the Filters menu.
+    const hidden = useGraph((s) => s.hiddenFields);
     const { model } = analysis;
     const item = model.items.get(id);
     if (item === undefined || input === null) return null;
     const inherited = waitingOn(model, id).filter((w) => w.who !== id);
-    const labels = names(input.meta.labels, item.labels);
-    const people = names(input.meta.people, item.assignees);
+    const shown = (field: string, values: string[]) => (hidden.has(field) ? [] : values);
+    const milestone = shown("milestone", names(input.meta.milestones, one(item.milestone)));
+    const labels = shown("labels", names(input.meta.labels, item.labels));
+    const people = shown("assignees", names(input.meta.people, item.assignees));
+    const author = shown("author", names(input.meta.people, one(item.author)));
     const external = item.external ?? [];
     const outsideParent = external.find((x) => x.rel === "parent");
     return (
@@ -324,9 +330,16 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
                     )
                 }
             />
-            {(input.meta.fields ?? []).map((f) => (
-                <FieldEditor key={`field:${id}:${f.id}`} id={id} field={f} value={item.fields?.[f.id]} />
-            ))}
+            {(input.meta.fields ?? [])
+                .filter((f) => !hidden.has(fieldFacet(f.id)))
+                .map((f) => (
+                    <FieldEditor key={`field:${id}:${f.id}`} id={id} field={f} value={item.fields?.[f.id]} />
+                ))}
+            {milestone.length > 0 ? (
+                <Part title="Milestone">
+                    <Typography className="value">{milestone.join(", ")}</Typography>
+                </Part>
+            ) : null}
             {labels.length > 0 ? (
                 <Part title="Labels">
                     <Typography className="value">{labels.join(", ")}</Typography>
@@ -335,6 +348,11 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
             {people.length > 0 ? (
                 <Part title="Assignees">
                     <Typography className="value">{people.join(", ")}</Typography>
+                </Part>
+            ) : null}
+            {author.length > 0 ? (
+                <Part title="Author">
+                    <Typography className="value">{author.join(", ")}</Typography>
                 </Part>
             ) : null}
             <BlockersEditor key={`blockers:${id}`} analysis={analysis} id={id} />
@@ -365,6 +383,11 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
             <BodyEditor key={`body:${id}`} id={id} body={item.body ?? ""} />
         </div>
     );
+}
+
+/** An item's one value (its milestone, its author) as a list, empty for none. */
+function one(v: string | null | undefined): string[] {
+    return v === undefined || v === null ? [] : [v];
 }
 
 /** How an item relates to a link outside the graph, as the line's start. */

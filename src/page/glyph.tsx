@@ -52,6 +52,9 @@ export const COLLAPSE = "M4.5 2 8 5.5 11.5 2M4.5 14 8 10.5 11.5 14";
 export const RESET = "M2.5 8A5.5 5.5 0 1 0 4.1 4.1M3.8 1.2V4.4H7";
 /** Color by: a drop. */
 export const DROP = "M8 1.8C6.5 4 3.5 7.2 3.5 10A4.5 4.5 0 0 0 12.5 10C12.5 7.2 9.5 4 8 1.8Z";
+/** Manage fields (#92): a switch, its knob on. */
+export const SWITCH =
+    "M5.5 4.5H10.5A3.5 3.5 0 0 1 10.5 11.5H5.5A3.5 3.5 0 0 1 5.5 4.5ZM12 8A1.5 1.5 0 1 1 9 8A1.5 1.5 0 1 1 12 8Z";
 /** The ⋯ menu: three dots, zero-length strokes the round caps make round (`.glyph-dots` thickens them). */
 export const DOTS = "M3 8H3M8 8H8M13 8H13";
 /** Import from file: a page with its corner folded, an arrow coming down into it. */
