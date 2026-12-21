@@ -1271,7 +1271,8 @@ code {
     gap: 6px;
     margin: 6px 0 0;
 }
-.body-sec .actions {
+.body-sec .actions,
+.title-sec .actions {
     justify-content: flex-end;
 }
 .chips li.removable {
