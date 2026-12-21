@@ -30,7 +30,7 @@ export interface FilterState {
     readonly filterNote: string | null;
     /**
      * The fields Manage fields turned off (#92; Manage filters' list, #77), by id: out of the Filters
-     * menu and the Details panel alike. Saved per source; never a core field (`CORE_FIELDS`).
+     * menu, the Details panel and Color by (#107) alike. Saved per source; never a core field (`CORE_FIELDS`).
      */
     readonly hiddenFields: ReadonlySet<string>;
 
@@ -42,8 +42,9 @@ export interface FilterState {
     clearFilters(): void;
     dismissFilterNote(): void;
     /**
-     * Turns a field on or off in the Filters menu and the Details panel at once (#92); a core field
-     * stays on. Turning off a field whose filter is set clears that filter.
+     * Turns a field on or off in the Filters menu, the Details panel and Color by at once (#92, #107);
+     * a core field stays on. Turning off a field whose filter is set clears that filter, and one
+     * Color by is set to puts Color by back to None.
      */
     setFieldShown(id: string, shown: boolean): void;
 }

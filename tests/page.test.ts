@@ -1295,6 +1295,12 @@ async function closeView() {
     }
 }
 
+/** Color by's choices, by name, opening its submenu. */
+const colorByChoices = (): (string | null)[] =>
+    within(openColorBy())
+        .getAllByRole("menuitemradio")
+        .map((r) => r.textContent);
+
 /** The colour Color by gave a card or box, or null with none. */
 function cardColor(id: string): string | null {
     const el = card(id);
@@ -1734,6 +1740,80 @@ describe("Color by (#39)", () => {
         expect(card("PLAT-1").classList.contains("cb")).toBe(true);
         // Everything else, what waits on PLAT-12 included, is plain: nothing faded.
         expect(document.querySelectorAll(".m-down, .m-faded")).toHaveLength(0);
+    });
+
+    it("leaves out a field Manage fields turned off, Type and Status always listed (#107)", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        await closeView();
+        // By hand, through the dialog: Milestone off is gone from Color by.
+        openManageFields();
+        fireEvent.click(fieldSwitch("Milestone"));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
+        expect(colorByChoices()).toEqual([
+            "None",
+            "Type",
+            "Status",
+            "Team",
+            "Platforms",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
+        await closeView();
+        // Every optional field off: None, Type and Status are left.
+        for (const id of ["field:cf-team", "field:cf-plat", "field:cf-points", "field:cf-notes", "labels", "assignees"])
+            act(() => store.getState().setFieldShown(id, false));
+        act(() => store.getState().setFieldShown("author", false));
+        expect(colorByChoices()).toEqual(["None", "Type", "Status"]);
+        await closeView();
+        // A hidden field can't be picked another way either.
+        act(() => store.getState().setColorBy("milestone"));
+        expect(store.getState().colorBy).toBeNull();
+    });
+
+    it("goes back to None when the field it's set to is turned off, and stays None over a reload (#107)", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(openColorBy()).getByRole("menuitemradio", { name: "Team" }));
+        await waitFor(() => expect(cardColor("PLAT-12")).not.toBeNull());
+        await closeView();
+        // Another field off leaves it.
+        act(() => store.getState().setFieldShown("milestone", false));
+        expect(store.getState().colorBy).toBe("field:cf-team");
+        openManageFields();
+        fireEvent.click(fieldSwitch("Team"));
+        fireEvent.click(screen.getByRole("button", { name: "Done" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Manage fields" })).toBeNull());
+        await waitFor(() => expect(cardColor("PLAT-12")).toBeNull());
+        expect(colorByRow().querySelector(".fm-set")?.textContent).toBe("None");
+        await closeView();
+        // Turned on again, Color by stays None: the switch shows the field, it doesn't pick it.
+        act(() => store.getState().setFieldShown("field:cf-team", true));
+        expect(store.getState().colorBy).toBeNull();
+        cleanup();
+        const again = createGraphStore(localStorage);
+        render(createElement(App, { engine, store: again, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(again.getState().colorBy).toBeNull();
+    });
+
+    it("drops a saved Color by whose field is off on load (#107)", async () => {
+        localStorage.setItem(
+            "issue-graph:view:1:synthetic:PLAT",
+            JSON.stringify({ expanded: [], colorBy: "field:cf-team" }),
+        );
+        localStorage.setItem("issue-graph:filter-menu:1:synthetic:PLAT", JSON.stringify({ hidden: ["field:cf-team"] }));
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        // The view's key is the filter menu's beside it, which loaded: the saved Team was dropped.
+        expect(store.getState().hiddenFields.has("field:cf-team")).toBe(true);
+        expect(store.getState().colorBy).toBeNull();
+        expect(cardColor("PLAT-12")).toBeNull();
     });
 
     it("is cleared by Reset view", async () => {

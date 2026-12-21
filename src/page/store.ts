@@ -199,18 +199,20 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
                 // A plan opens whole, done steps and all, until its view is changed and remembered (#1).
                 const plan = planInfo(input) !== null;
+                const restored = restoreFilters(storage, analysis.model, plan);
                 set({
                     ...edits,
                     loaded,
                     origin,
                     expanded:
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
-                    // A saved facet the input no longer offers is dropped.
-                    colorBy: knownFacet(analysis.model.input, saved?.colorBy ?? null),
+                    // A saved facet the input no longer offers, or whose field Manage fields turned off
+                    // (#107), is dropped.
+                    colorBy: knownFacet(analysis.model.input, restored.hiddenFields, saved?.colorBy ?? null),
                     selected: null,
                     arrow: null,
                     focus: focus(null, "fit"),
-                    ...restoreFilters(storage, analysis.model, plan),
+                    ...restored,
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
                 if (get().filterNote !== null) saveF();
@@ -322,8 +324,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 get().openDock();
             },
             setColorBy(id) {
-                const { input } = get();
-                set({ colorBy: input === null ? null : knownFacet(input, id) });
+                const { input, hiddenFields } = get();
+                set({ colorBy: input === null ? null : knownFacet(input, hiddenFields, id) });
                 save();
             },
             setPanelOpen(panelOpen) {
@@ -350,7 +352,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 saveF();
             },
             setFieldShown(id, shown) {
-                const { input, hiddenFields, filters } = get();
+                const { input, hiddenFields, filters, colorBy } = get();
                 if (input === null || CORE_FIELDS.has(id) || hiddenFields.has(id) !== shown) return;
                 const hidden = new Set(hiddenFields);
                 if (shown) hidden.delete(id);
@@ -361,12 +363,16 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const wasSet = !shown && (id in picks || id in ranges);
                 delete picks[id];
                 delete ranges[id];
+                // Color by on a field turned off goes back to None (#107), as its filter is cleared.
+                const uncolor = !shown && colorBy === id;
                 set({
                     hiddenFields: hidden,
                     ...(wasSet ? { filters: { picks, ranges }, filterNote: null, focus: focus(null, "fit") } : {}),
+                    ...(uncolor ? { colorBy: null } : {}),
                 });
                 saveHidden(storage, input, hidden);
                 if (wasSet) saveF();
+                if (uncolor) save();
             },
             dismissFilterNote() {
                 set({ filterNote: null });
@@ -375,9 +381,9 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
     });
 }
 
-/** The facet id if the input offers it, else null. */
-function knownFacet(input: Input, id: string | null): string | null {
-    return id !== null && facetsOf(input).some((f) => f.id === id) ? id : null;
+/** The facet id if the input offers it and Manage fields leaves its field on (#107), else null. */
+function knownFacet(input: Input, hidden: ReadonlySet<string>, id: string | null): string | null {
+    return id !== null && !hidden.has(id) && facetsOf(input).some((f) => f.id === id) ? id : null;
 }
 
 const coloringMemo = new WeakMap<Analysis, { id: string | null; coloring: Coloring | null }>();
