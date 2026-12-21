@@ -75,9 +75,25 @@ function ctrlZ(shift = false) {
     });
 }
 
-/** The Changes dialog (#52), once the header's Changes (n) has opened it (#62). */
-function dialog(): HTMLElement {
-    return screen.getByRole("dialog", { name: /^Changes \(\d+\)/ });
+/** The side panel's Changes (n) heading (#103), a tab switching it to the Changes view. */
+function changesTab(): HTMLElement {
+    return within(panel()).getByRole("tab", { name: /^Changes \(\d+\)/ });
+}
+
+/** The docked panel collapsed to its strip (#73), holding both views' words (#103). */
+function strip(): HTMLElement {
+    return screen.getByRole("complementary", { name: "Side panel (collapsed)" });
+}
+
+/** Switches the side panel to its Changes view (#103; the header's button opened a dialog until then). */
+function showChanges() {
+    fireEvent.click(changesTab());
+}
+
+/** The side panel's Changes view (#103), once shown. */
+function changesView(): HTMLElement {
+    expect(changesTab().getAttribute("aria-selected")).toBe("true");
+    return within(panel()).getByRole("tabpanel");
 }
 
 /** The page on the `other` fixture, with `id` selected (its ancestors opened). */
@@ -93,7 +109,7 @@ async function open(id?: string, text = other): Promise<StoreApi<GraphState>> {
 }
 
 function changes(): string {
-    return screen.getByRole("button", { name: /^Changes \(\d+\)/, hidden: false }).textContent ?? "";
+    return changesTab().textContent ?? "";
 }
 
 function pick(name: string | RegExp, query: string) {
@@ -300,7 +316,7 @@ describe("the editors", () => {
 
     it("gives every part a heading, in order, under a 'Details' title bar (#82, #92: Milestone)", async () => {
         await open("PLAT-4", withFields());
-        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("Details");
+        expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("Details");
         const parts = [...panel().querySelectorAll(".details > section")].map(
             (sec) => sec.querySelector("h3")?.firstChild?.textContent,
         );
@@ -359,9 +375,9 @@ describe("the editors", () => {
         });
         expect(changes()).toBe("Changes (7)");
         await waitFor(() => expect(card("PLAT-4").textContent).toMatch(/Done/));
-        // The Changes dialog says each in words.
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(7\)/ }));
-        const words = [...dialog().querySelectorAll(".op-text")].map((e) => e.textContent);
+        // The Changes view says each in words.
+        showChanges();
+        const words = [...changesView().querySelectorAll(".op-what")].map((e) => e.textContent);
         expect(words).toEqual([
             "status In Progress → Done",
             "type Story → Task",
@@ -371,7 +387,6 @@ describe("the editors", () => {
             "Estimate 2 → 5",
             "Notes hi → none",
         ]);
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
         for (let i = 0; i < 7; i++) ctrlZ();
         expect(store.getState().ops).toEqual([]);
     });
@@ -379,64 +394,100 @@ describe("the editors", () => {
     it("has no New item… control: the app makes no new items", async () => {
         await open("PLAT-12");
         expect(screen.queryByRole("button", { name: /New item/ })).toBeNull();
-        // Changes sits in the header (#62); Undo and Redo are the keyboard's and the dialog's only.
-        expect(
-            within(document.querySelector<HTMLElement>("header.top")!)
-                .getAllByRole("button")
-                .map((b) => b.textContent),
-        ).toEqual(["Changes (0)"]);
+        // No header row and no Changes button (#103): Changes is the side panel's second heading.
+        expect(document.querySelector("header.top")).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
+        expect(changes()).toBe("Changes (0)");
         expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Redo" })).toBeNull();
     });
 });
 
-describe("undo, redo and the Changes dialog", () => {
-    it("opens from the header's Changes, not a panel tab, and Escape or × closes it keeping the selection (#52)", async () => {
+describe("undo, redo and the panel's Changes view (#103)", () => {
+    it("is the side panel's second heading, Changes (n), switching views and keeping the selection; no dialog (#103)", async () => {
         const store = await open("PLAT-3");
-        expect(within(panel()).queryByRole("tab")).toBeNull();
-        expect(within(panel()).queryByText(/Changes/)).toBeNull();
-        // Openable with nothing pending.
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(0\)/ }));
-        expect(within(dialog()).getByText(/No pending edits/)).toBeTruthy();
+        const tabs = within(panel()).getAllByRole("tab");
+        expect(tabs.map((t) => t.textContent)).toEqual(["Details", "Changes (0)"]);
+        expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+        // Switchable with nothing pending, which it says.
+        showChanges();
+        expect(within(changesView()).getByText(/No pending edits/)).toBeTruthy();
         expect(store.getState().selected).toBe("PLAT-3");
-        fireEvent.keyDown(dialog(), { key: "Escape" });
         expect(screen.queryByRole("dialog")).toBeNull();
-        expect(store.getState().selected).toBe("PLAT-3");
+        // Details again by its heading, the selection kept.
+        fireEvent.click(within(panel()).getByRole("tab", { name: "Details" }));
+        expect(within(panel()).getByText("Account settings", { selector: ".title-text" })).toBeTruthy();
 
         act(() => {
             store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
             store.getState().edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
-        expect(dialog().getAttribute("aria-labelledby")).toBe("changes-title");
+        showChanges();
+        expect(changesView().getAttribute("aria-labelledby")).toBe(changesTab().id);
         const ops = () =>
-            within(dialog())
+            within(changesView())
                 .getAllByRole("listitem")
                 .filter((li) => li.hasAttribute("data-op"));
         expect(ops()).toHaveLength(2);
         fireEvent.click(within(ops()[1]!).getByRole("button", { name: "Undo this edit" }));
-        expect(screen.getByRole("dialog", { name: /^Changes \(1\)/ })).toBeTruthy();
+        expect(changes()).toBe("Changes (1)");
         expect(ops()).toHaveLength(1);
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(store.getState().selected).toBe("PLAT-3");
 
-        // Escape with the focus outside it (a dropped button leaves it on the body) still closes it only.
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        act(() => (document.activeElement as HTMLElement | null)?.blur());
+        // Selecting a card switches the panel to Details (#103).
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+        expect(store.getState().panelView).toBe("details");
+        expect(within(panel()).getByRole("tab", { name: "Details" }).getAttribute("aria-selected")).toBe("true");
+        // Escape clears the selection and leaves the view.
+        showChanges();
         fireEvent.keyDown(document.body, { key: "Escape" });
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(store.getState().selected).toBe("PLAT-3");
-
-        // An op's item chip jumps to it and closes the dialog, so the item shows.
-        act(() => store.getState().select(null));
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        fireEvent.click(within(ops()[0]!).getByRole("button", { name: /PLAT-3/ }));
-        expect(screen.queryByRole("dialog")).toBeNull();
-        expect(store.getState().selected).toBe("PLAT-3");
+        expect(store.getState().selected).toBeNull();
+        expect(store.getState().panelView).toBe("changes");
     });
 
-    it("undoes and redoes with the keyboard, also with the dialog open, and takes back one op", async () => {
+    it("reveals an edited item from the list: its parents opened, centred and selected, staying on Changes (#103)", async () => {
+        const store = await open();
+        // PLAT-7 sits inside PLAT-4, in PLAT-2, in PLAT-1, all closed.
+        expect(document.querySelector('[data-item="PLAT-7"]')).toBeNull();
+        act(() => {
+            store.getState().edit({ kind: "setTitle", item: "PLAT-7", title: "Inside" });
+            store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
+        });
+        showChanges();
+        const ops = () =>
+            within(changesView())
+                .getAllByRole("listitem")
+                .filter((li) => li.hasAttribute("data-op"));
+        const seq = store.getState().focus.seq;
+        // By its title.
+        fireEvent.click(within(ops()[0]!).getByRole("button", { name: "Inside" }));
+        expect(store.getState().selected).toBe("PLAT-7");
+        for (const parent of ["PLAT-1", "PLAT-2", "PLAT-4"]) expect(store.getState().expanded.has(parent)).toBe(true);
+        expect(store.getState().focus).toMatchObject({ id: "PLAT-7", mode: "centre" });
+        expect(store.getState().focus.seq).toBeGreaterThan(seq);
+        await waitFor(() => card("PLAT-7"));
+        // The panel stays on Changes, so the list can be walked; by its key's chip too.
+        expect(store.getState().panelView).toBe("changes");
+        fireEvent.click(within(ops()[1]!).getByRole("button", { name: /PLAT-3/ }));
+        expect(store.getState().selected).toBe("PLAT-3");
+        expect(within(changesView()).getAllByRole("listitem").length).toBeGreaterThan(0);
+    });
+
+    it("opens a collapsed panel on the view asked for, from either word on its strip (#103)", async () => {
+        const store = await open();
+        act(() => store.getState().setDockSize(400, true));
+        await waitFor(() => strip());
+        act(() => {
+            store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
+        });
+        const words = within(strip()).getAllByRole("button");
+        expect(words.map((b) => b.textContent)).toEqual(["Details", "Changes (1)"]);
+        fireEvent.click(within(strip()).getByRole("button", { name: /^Expand the panel on Changes \(1\)/ }));
+        expect(store.getState().dockCollapsed).toBe(false);
+        expect(store.getState().panelView).toBe("changes");
+        await waitFor(() => expect(changesTab().getAttribute("aria-selected")).toBe("true"));
+    });
+
+    it("undoes and redoes with the keyboard, also on the Changes view, and takes back one op", async () => {
         const store = await open("PLAT-3");
         const s = () => store.getState();
         act(() => {
@@ -456,12 +507,12 @@ describe("undo, redo and the Changes dialog", () => {
         ctrlZ(true);
         expect(s().ops[0]).toMatchObject({ title: "Two" });
 
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        // No Undo or Redo in the dialog (#70): the keys do it.
-        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
+        showChanges();
+        // No Undo or Redo in the Changes view (#70): the keys do it.
+        expect(within(changesView()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
         ctrlZ(true);
         expect(s().ops).toHaveLength(2);
-        const items = within(dialog())
+        const items = within(changesView())
             .getAllByRole("listitem")
             .filter((li) => li.hasAttribute("data-op"));
         expect(items.map((li) => li.textContent)).toEqual([
@@ -478,26 +529,20 @@ describe("undo, redo and the Changes dialog", () => {
             store.getState().edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
             store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Settings" });
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
-        // The subtitle, which describes the dialog; no subheadings, no Undo or Redo.
-        const sub = within(dialog()).getByText("Give these changes to your AI session to execute");
-        expect(dialog().getAttribute("aria-describedby")).toBe(sub.id);
-        expect(
-            within(dialog())
-                .getAllByRole("heading")
-                .map((h) => h.textContent),
-        ).toEqual(["Changes (2)×"]);
-        expect(within(dialog()).queryByText(/Pending edits|Export the changeset/)).toBeNull();
-        expect(within(dialog()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
-        // The panel's background, not MUI's raised paper.
-        expect(dialog().classList.contains("changes-paper")).toBe(true);
+        showChanges();
+        // The line saying what it's for; no subheadings, no Undo or Redo.
+        expect(within(changesView()).getByText("Give these changes to your AI session to execute")).toBeTruthy();
+        expect(within(changesView()).queryAllByRole("heading")).toEqual([]);
+        expect(within(changesView()).queryByText(/Pending edits|Export the changeset/)).toBeNull();
+        expect(within(changesView()).queryByRole("button", { name: /^(Undo|Redo)$/ })).toBeNull();
 
-        // Each edit: its item's chip, then the words without its number, and a trash button.
+        // Each edit: its item's chip and title, then the words without its number, and a trash button.
         const ops = () =>
-            within(dialog())
+            within(changesView())
                 .getAllByRole("listitem")
                 .filter((li) => li.hasAttribute("data-op"));
-        expect(ops().map((li) => li.querySelector(".op-text")?.textContent)).toEqual([
+        expect(ops().map((li) => li.querySelector(".op-title")?.textContent)).toEqual(["Invoices", "Settings"]);
+        expect(ops().map((li) => li.querySelector(".op-what")?.textContent)).toEqual([
             "now blocked by PLAT-14",
             "title “Account settings” → “Settings”",
         ]);
@@ -510,7 +555,7 @@ describe("undo, redo and the Changes dialog", () => {
         expect(ops()).toHaveLength(1);
 
         // The row: Copy changeset (contained), Download (outlined), Discard all… (outlined, the error colour) last.
-        const row = dialog().querySelector<HTMLElement>(".export-row")!;
+        const row = changesView().querySelector<HTMLElement>(".export-row")!;
         const buttons = within(row).getAllByRole("button");
         expect(buttons.map((b) => b.textContent)).toEqual(["Copy changeset", "Download", "Discard all…"]);
         expect(
@@ -530,15 +575,21 @@ describe("undo, redo and the Changes dialog", () => {
         act(() => {
             store.getState().edit({ kind: "addBlocker", item: "PLAT-7", blocker: "PLAT-2" }); // its own ancestor
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        expect(within(dialog()).getByRole("region", { name: /Errors/ }).textContent).toMatch(/ancestor/);
-        expect(within(dialog()).getByRole("button", { name: "Copy changeset" }).hasAttribute("disabled")).toBe(true);
-        expect(screen.getByRole("button", { name: /^Changes \(1\) ⚠/, hidden: true })).toBeTruthy();
+        showChanges();
+        expect(within(changesView()).getByRole("region", { name: /Errors/ }).textContent).toMatch(/ancestor/);
+        expect(within(changesView()).getByRole("button", { name: "Copy changeset" }).hasAttribute("disabled")).toBe(
+            true,
+        );
+        // Changes (n) carries the ⚠ in the error colour (#103, as the header's button did).
+        expect(changesTab().textContent).toBe("Changes (1) ⚠");
+        expect(changesTab().querySelector(".changes-warn")).not.toBeNull();
         act(() => store.getState().undo());
         act(() => {
             store.getState().edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
         });
-        expect(within(dialog()).getByRole("button", { name: "Copy changeset" }).hasAttribute("disabled")).toBe(false);
+        expect(within(changesView()).getByRole("button", { name: "Copy changeset" }).hasAttribute("disabled")).toBe(
+            false,
+        );
     });
 
     it("copies a changeset that validates, then clears what was exported, or discards all", async () => {
@@ -554,25 +605,25 @@ describe("undo, redo and the Changes dialog", () => {
             s.edit({ kind: "setParent", item: "PLAT-11", parent: "PLAT-12" });
             s.edit({ kind: "addBlocker", item: "PLAT-13", blocker: "PLAT-14" });
         });
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(3\)/ }));
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Copy changeset" }));
-        await within(dialog()).findByText(/Copied 3 ops/);
+        showChanges();
+        fireEvent.click(within(changesView()).getByRole("button", { name: "Copy changeset" }));
+        await within(changesView()).findByText(/Copied 3 ops/);
         const doc = JSON.parse(copied) as { schema: string; ops: { op: string }[] };
         expect(Value.Check(schema, doc)).toBe(true);
         expect(validateChangeset(doc).ok).toBe(true);
         expect(doc.schema).toBe("issue-graph/changeset@2.1");
         expect(doc.ops.map((o) => o.op)).toEqual(["setTitle", "setParent", "addBlocker"]);
-        expect(within(dialog()).getAllByText("exported")).toHaveLength(3);
+        expect(within(changesView()).getAllByText("exported")).toHaveLength(3);
 
         // An edit made after the export stays when the exported ones are cleared.
         act(() => {
             store.getState().edit({ kind: "setBody", item: "PLAT-13", body: "Later.\n" });
         });
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Clear exported edits" }));
+        fireEvent.click(within(changesView()).getByRole("button", { name: "Clear exported edits" }));
         expect(store.getState().ops.map((o) => o.op)).toEqual(["setBody"]);
 
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Discard all…" }));
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Discard" }));
+        fireEvent.click(within(changesView()).getByRole("button", { name: "Discard all…" }));
+        fireEvent.click(within(changesView()).getByRole("button", { name: "Discard" }));
         expect(store.getState().ops).toEqual([]);
         ctrlZ();
         expect(store.getState().ops).toHaveLength(1);
@@ -603,8 +654,8 @@ describe("pending edits across a reload", () => {
                 .verdict.warnings.map((w) => w.message)
                 .join("\n"),
         ).toMatch(/older snapshot/);
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(1\)/ }));
-        expect(within(dialog()).getByText("older snapshot")).toBeTruthy();
+        showChanges();
+        expect(within(changesView()).getByText("older snapshot")).toBeTruthy();
     });
 
     it("drops a malformed stored op rather than failing to load", async () => {
@@ -773,7 +824,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         const store = await open();
         fireEvent.click(arrow("PLAT-1->PLAT-12"));
         await waitFor(() => expect(document.querySelector('[data-edge="PLAT-1->PLAT-12"].sel')).not.toBeNull());
-        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-1 blocks PLAT-12");
+        expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12");
         expect(card("PLAT-1").classList.contains("arrow-end")).toBe(true);
         expect(card("PLAT-12").classList.contains("arrow-end")).toBe(true);
         // Nothing else changes: no card is faded as a trace would.
@@ -803,9 +854,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
     it("brings either end into view from the panel's chips, keeping the arrow selected", async () => {
         const store = await open();
         fireEvent.click(arrow("PLAT-1->PLAT-12"));
-        await waitFor(() =>
-            expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-1 blocks PLAT-12"),
-        );
+        await waitFor(() => expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12"));
         const seq = store.getState().focus.seq;
         fireEvent.click(within(panel()).getByRole("button", { name: "PLAT-12" }));
         expect(store.getState().focus).toMatchObject({ id: "PLAT-12", mode: "centre", seq: seq + 1 });
@@ -821,12 +870,6 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         pressKey("Delete", field);
         pressKey("Backspace", field);
         expect(store.getState().ops).toEqual([]);
-        // Nor behind the Changes dialog (#52).
-        act(() => store.getState().setChangesOpen(true));
-        pressKey("Delete");
-        pressKey("Backspace");
-        expect(store.getState().ops).toEqual([]);
-        act(() => store.getState().setChangesOpen(false));
 
         pressKey("Delete");
         expect(store.getState().ops).toEqual([
@@ -882,7 +925,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         expect(store.getState().past).toHaveLength(1);
         // The arrow stays selected, on its new ends.
         await waitFor(() => expect(document.querySelector('[data-edge="PLAT-8->PLAT-7"].sel')).not.toBeNull());
-        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-8 blocks PLAT-7");
+        expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-8 blocks PLAT-7");
 
         // The start moves the same way, to another card's right handle; the pending add is replaced.
         moveEnd("source", "PLAT-5", "source");
@@ -900,14 +943,14 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         await waitFor(() => expect(document.querySelector('[data-edge="PLAT-5->PLAT-7"].sel')).not.toBeNull());
 
         // Exported, the changeset carries the remove and the add.
-        fireEvent.click(screen.getByRole("button", { name: /^Changes \(2\)/ }));
+        showChanges();
         let text = "";
         Object.defineProperty(navigator, "clipboard", {
             configurable: true,
             value: { writeText: async (t: string) => void (text = t) },
         });
-        fireEvent.click(within(dialog()).getByRole("button", { name: "Copy changeset" }));
-        await within(dialog()).findByText(/Copied 2 ops/);
+        fireEvent.click(within(changesView()).getByRole("button", { name: "Copy changeset" }));
+        await within(changesView()).findByText(/Copied 2 ops/);
         expect(validateChangeset(JSON.parse(text)).ok).toBe(true);
         const changeset = JSON.parse(text) as { ops: { op: string; item: string; blocker: string }[] };
         expect(changeset.ops.map((o) => [o.op, o.blocker, o.item])).toEqual([
@@ -952,7 +995,7 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         fireEvent.click(arrow("PLAT-2->PLAT-3"));
         await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(2));
         expect(store.getState().arrow?.editable).toBe(false);
-        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("2 links");
+        expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("2 links");
         expect(within(panel()).getByText(/PLAT-7 is inside PLAT-2, drawn closed/)).toBeTruthy();
         expect(within(panel()).getByText(/PLAT-10 is inside PLAT-3, drawn closed/)).toBeTruthy();
         expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
@@ -985,11 +1028,11 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         // Now drawn from PLAT-2's open box: still selected, and only its end can be dragged (#40).
         expect(store.getState().arrow?.editable).toBe(true);
         expect(store.getState().arrow?.grips).toBe("target");
-        // Followed, it leaves the Changes dialog open (#52; the panel's Changes tab before).
-        act(() => store.getState().setChangesOpen(true));
+        // Followed, it leaves the panel on Changes (#103; the Changes dialog open, #52, before).
+        act(() => store.getState().showPanel("changes"));
         act(() => store.getState().toggle("PLAT-2"));
         await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(2));
-        expect(store.getState().changesOpen).toBe(true);
+        expect(store.getState().panelView).toBe("changes");
         // Closing PLAT-1 hides both ends inside one box: the arrow goes, and so does the selection.
         act(() => store.getState().toggle("PLAT-1"));
         await waitFor(() => expect(store.getState().arrow).toBeNull());
@@ -1024,7 +1067,7 @@ describe("arrows to a closed box and merged arrows: edit without opening the box
     it("removes the link it stands for with Delete, undone in one step", async () => {
         const store = await standIn();
         expect(store.getState().arrow?.editable).toBe(true);
-        expect(within(panel()).getByRole("heading", { level: 2 }).textContent).toBe("PLAT-7 blocks PLAT-10");
+        expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-7 blocks PLAT-10");
         expect(within(panel()).getByText(/PLAT-10 is inside PLAT-3, drawn closed/)).toBeTruthy();
         expect(within(panel()).queryByText(/Blocked by/)).toBeNull();
         pressKey("Delete");
@@ -1584,11 +1627,11 @@ describe("the details' link and scroll (#57)", () => {
         const details = panel().querySelector(".details")!;
         const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
         expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
-        // In the title bar beside "Details" (#82), before the details themselves.
+        // In the title bar after the headings, "Details" and "Changes (0)" (#82, #103), before the details themselves.
         const bar = panel().querySelector<HTMLElement>(".panel-hd")!;
         expect(bar.contains(link)).toBe(true);
-        expect(within(bar).getByRole("heading", { level: 2 }).textContent).toBe("Details");
-        expect(link.previousElementSibling?.textContent).toBe("Details");
+        expect(within(bar).getAllByRole("tab")[0]!.textContent).toBe("Details");
+        expect(link.previousElementSibling?.classList.contains("panel-tabs")).toBe(true);
         expect(details.contains(link)).toBe(false);
         const md = details.querySelector(".md")!;
         expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

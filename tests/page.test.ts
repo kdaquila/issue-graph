@@ -261,9 +261,12 @@ describe("the graph", () => {
         expect(
             within(screen.getByRole("complementary")).getByText("Billing", { selector: ".title-text" }),
         ).toBeTruthy();
-        // No tab strip (#52, #54): just the header and the item's details.
-        expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
-        expect(within(screen.getByRole("complementary")).queryByRole("tab")).toBeNull();
+        // The title bar's two headings, Details and Changes (#103; none from #52 till then), over the item's details.
+        expect(
+            within(screen.getByRole("complementary"))
+                .getAllByRole("tab")
+                .map((t) => t.textContent),
+        ).toEqual(["Details", "Changes (0)"]);
         // × clears the selection, leaving the placeholder (#73; under 900px the panel goes with it).
         fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Clear the selection" }));
         expect(placeholderOnly()).toBe(true);
@@ -273,10 +276,9 @@ describe("the graph", () => {
         expect(edge).not.toBeNull();
         fireEvent.click(edge!);
         await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
-        expect(within(screen.getByRole("complementary")).getByRole("heading", { level: 2 }).textContent).toBe(
+        expect(within(screen.getByRole("complementary")).getAllByRole("tab")[0]!.textContent).toBe(
             "PLAT-1 blocks PLAT-12",
         );
-        expect(within(screen.getByRole("complementary")).queryByRole("tablist")).toBeNull();
         // The old key is left alone: nothing reads it.
         expect(localStorage.getItem("issue-graph:panel:1")).not.toBeNull();
     });
@@ -291,7 +293,7 @@ describe("the graph", () => {
             expect(splitter()?.getAttribute("tabindex")).toBe("0");
             expect(sidePanel().classList.contains("dock-panel")).toBe(true);
             expect(document.querySelector(".panel")).toBeNull();
-            expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
+            expect(within(sidePanel()).getByRole("tab", { name: "Details" })).toBeTruthy();
             expect(within(sidePanel()).getByText("Select a card or an arrow to see its details")).toBeTruthy();
             expect(within(sidePanel()).queryByRole("button", { name: "Clear the selection" })).toBeNull();
             expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
@@ -309,15 +311,13 @@ describe("the graph", () => {
             // An arrow shows docked too.
             fireEvent.click(document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit')!);
             await waitFor(() =>
-                expect(within(sidePanel()).getByRole("heading", { level: 2 }).textContent).toBe(
-                    "PLAT-1 blocks PLAT-12",
-                ),
+                expect(within(sidePanel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12"),
             );
 
             // The width is kept; the old value goes with the next save.
             expect(createGraphStore(localStorage).getState().dockWidth).toBe(520);
             act(() => {
-                fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+                fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             });
             expect(savedDock()).toEqual({ width: 520, collapsed: true });
         });
@@ -328,7 +328,7 @@ describe("the graph", () => {
             expect(store.getState().dockWidth).toBe(520);
             render(createElement(App, { engine, store, fetcher: serve(other) }));
             await waitFor(() => card("PLAT-12"));
-            const collapse = within(sidePanel()).getByRole("button", { name: "Collapse the details panel" });
+            const collapse = within(sidePanel()).getByRole("button", { name: "Collapse the side panel" });
             expect(collapse.getAttribute("aria-expanded")).toBe("true");
             fireEvent.click(collapse);
             // Collapsed (#73): the strip is one button reading "Details", and nothing else.
@@ -348,7 +348,7 @@ describe("the graph", () => {
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
 
             // Collapsed again with the selection kept: the strip marks it with a dot and names it.
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             const marked = within(sidePanel()).getByRole("button", {
                 name: "Expand the details panel: PLAT-12 Billing",
             });
@@ -363,15 +363,13 @@ describe("the graph", () => {
             // An arrow opens it too, and so does a jump.
             fireEvent.click(document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit')!);
             await waitFor(() =>
-                expect(within(sidePanel()).getByRole("heading", { level: 2 }).textContent).toBe(
-                    "PLAT-1 blocks PLAT-12",
-                ),
+                expect(within(sidePanel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12"),
             );
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             act(() => store.getState().jump("PLAT-3"));
-            await waitFor(() => expect(within(sidePanel()).getByRole("heading", { level: 2 })).toBeTruthy());
+            await waitFor(() => expect(within(sidePanel()).getAllByRole("tab")[0]!).toBeTruthy());
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
-            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the details panel" }));
+            fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             act(() => {
                 fireEvent.keyDown(window, { key: "Escape" });
             });
@@ -381,7 +379,7 @@ describe("the graph", () => {
             await waitFor(() => card("PLAT-12"));
             // A click anywhere on the strip (here its word) expands it.
             fireEvent.click(within(sidePanel()).getByText("Details"));
-            expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
+            expect(within(sidePanel()).getByRole("tab", { name: "Details" })).toBeTruthy();
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
         });
 
@@ -403,7 +401,7 @@ describe("the graph", () => {
             }
         });
 
-        it("under 900px shows the panel below the graph only with a selection, with no splitter", async () => {
+        it("under 900px shows the panel below the graph, with no splitter (#103: always, holding Changes)", async () => {
             localStorage.setItem(DOCK_KEY, JSON.stringify({ width: 520, collapsed: false }));
             const was = window.matchMedia;
             window.matchMedia = ((query: string) => ({
@@ -420,7 +418,9 @@ describe("the graph", () => {
                 render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
                 await waitFor(() => card("PLAT-12"));
                 expect(splitter()).toBeNull();
-                expect(screen.queryByRole("complementary")).toBeNull();
+                // With nothing selected too, since it holds Changes (#103).
+                expect(sidePanel().classList.contains("panel")).toBe(true);
+                expect(within(sidePanel()).getByRole("tab", { name: "Changes (0)" })).toBeTruthy();
                 fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
                 expect(sidePanel().classList.contains("panel")).toBe(true);
                 expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
@@ -1404,7 +1404,7 @@ describe("cards and boxes (#64)", () => {
 });
 
 describe("the bar and the header (#62)", () => {
-    it("holds View, Filters and ⋯ in that order, no Undo or Redo, and Changes in the header", async () => {
+    it("holds View, Filters and ⋯ in that order, no Undo or Redo; no header row and no Changes button (#103)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
@@ -1413,10 +1413,11 @@ describe("the bar and the header (#62)", () => {
         for (const name of ["Undo", "Redo", "Expand all", "Collapse all", "Open file…", "Paste…"])
             expect(screen.queryByRole("button", { name })).toBeNull();
         expect(within(bar).queryByRole("button", { name: /^Changes/ })).toBeNull();
-        const changes = within(document.querySelector<HTMLElement>("header.top")!).getByRole("button", {
-            name: "Changes (0)",
-        });
-        expect(changes.classList.contains("MuiButton-contained")).toBe(true);
+        // The header row is gone (#103): the address row is the page's first, Changes the side panel's heading.
+        expect(document.querySelector("header.top")).toBeNull();
+        expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
+        expect(document.querySelector(".page")!.firstElementChild?.classList.contains("address-row")).toBe(true);
+        expect(within(sidePanel()).getByRole("tab", { name: "Changes (0)" })).toBeTruthy();
         // The View and Filters buttons carry an icon beside their label.
         for (const name of [/^View$/, /^Filters/])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
@@ -1425,7 +1426,12 @@ describe("the bar and the header (#62)", () => {
     it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88, #90)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        const brand = document.querySelector<HTMLElement>("header.top .brand")!;
+        // At the address row's left, before ↑ and ↻ (#103; the header's until then).
+        const row = document.querySelector<HTMLElement>(".address-row")!;
+        const brand = row.querySelector<HTMLElement>(".brand")!;
+        expect(row.firstElementChild).toBe(brand);
+        const up = within(row).getByRole("button", { name: /Up one level/ });
+        expect(brand.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         const mark = within(brand).getByRole("img", { name: "Issue Graph" });
         // The build serves logo.svg or inlines it as a data URL, by its size.
         expect(mark.getAttribute("src")).toMatch(/logo\.svg|^data:image\/svg\+xml,/);
@@ -1512,13 +1518,20 @@ describe("the bar and the header (#62)", () => {
         expect(pane.contains(status)).toBe(true);
         expect(status.previousElementSibling?.classList.contains("graph")).toBe(true);
         expect(document.querySelector(".dock-details")!.contains(status)).toBe(false);
-        // Status's default hides the closed items (#77): a count of what's kept.
-        expect(status.textContent).toMatch(/^\d+ of 14 match$/);
+        // Status's default hides the closed items (#77): a count of what's kept, at its left.
+        const count = status.querySelector(".filter-count")!;
+        expect(status.firstElementChild).toBe(count);
+        expect(count.textContent).toMatch(/^\d+ of 14 match$/);
+        // The source and its age at its right end (#103), out of the live region.
+        const source = status.querySelector(".source")!;
+        expect(status.lastElementChild).toBe(source);
+        expect(source.getAttribute("aria-live")).toBe("off");
+        expect(source.textContent).toMatch(/^PLAT, from the local server, as of /);
         expect(within(bar).queryByText(/match/)).toBeNull();
         expect(bar.querySelector(".filter-count")).toBeNull();
         // With no filter set, the items counted, as File Explorer counts a folder's.
         act(() => store.getState().setPicks(STATUS, []));
-        await waitFor(() => expect(status.textContent).toBe("14 items"));
+        await waitFor(() => expect(count.textContent).toBe("14 items"));
     });
 
     it("has View's items each with an icon and its phrase, and opening it changes nothing", async () => {

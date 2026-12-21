@@ -46,8 +46,6 @@ export interface EditState {
     readonly past: readonly (readonly Edit[])[];
     readonly future: readonly (readonly Edit[])[];
     readonly exported: Exported | null;
-    /** Whether the Changes dialog is open (#52): the bar's Changes (n) opens it. */
-    readonly changesOpen: boolean;
 
     /** Folds a change into the edits, as one step to undo. */
     edit(change: Change): void;
@@ -94,8 +92,6 @@ export interface EditState {
     /** Drops the ops last exported, unchanged since. */
     clearExported(): void;
     discardAll(): void;
-    /** Opens or closes the Changes dialog; the selection, the view and the panel stay as they are. */
-    setChangesOpen(open: boolean): void;
 }
 
 const EDITS_KEY = "issue-graph:edits:1:";
@@ -250,7 +246,6 @@ export function createEditSlice(
         past: [],
         future: [],
         exported: null,
-        changesOpen: false,
 
         edit(change) {
             const { base, edits } = get();
@@ -345,9 +340,6 @@ export function createEditSlice(
         },
         discardAll() {
             push([], null);
-        },
-        setChangesOpen(changesOpen) {
-            set({ changesOpen });
         },
     };
 }

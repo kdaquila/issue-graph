@@ -76,28 +76,33 @@ code {
     outline: 4px dashed var(--acc);
     outline-offset: -4px;
 }
-.top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 16px;
-    padding: 10px var(--inset) 8px;
-}
-/* The mark (#81) beside the title: the pair keeps the title's baseline for the header's row, the
-   mark centred on the title's line. */
+/* The mark (#81) beside the name, at the address row's left since #103 (the header's until then):
+   the mark centred on the name's line, the pair centred on the row's 40 px fields. */
 .brand {
+    flex: none;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
+    margin-right: 4px;
+}
+.brand h1 {
+    white-space: nowrap;
 }
 .brand .logo {
     align-self: center;
     display: block;
 }
+/* The source and its age at the status bar's right end (#103): the bar's 12 px muted text, cut with
+   an ellipsis when the pane is narrow rather than wrapping the 26 px bar. */
 .source {
-    margin: 0;
+    margin: 0 0 0 auto;
+    padding-left: 16px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--mut);
-    font-size: 14px;
+    font-size: inherit;
 }
 .source strong {
     color: var(--ink);
@@ -106,12 +111,13 @@ code {
     color: var(--bad);
     font-weight: 600;
 }
-/* A session plan (#1): its title and links in the header, the picker, and a refused live copy. */
+/* A session plan (#1): its title and links in the status bar (#103), the picker, and a refused live copy. */
 .plan-head .plan-link {
     margin-left: 10px;
 }
-.top .plan-pick {
-    min-width: 220px;
+.address-row .plan-pick {
+    flex: none;
+    min-width: 200px;
 }
 .live-problem {
     margin: 0 var(--inset) 6px;
@@ -125,13 +131,6 @@ code {
 .plan .card.c-active:not(.m-selected, .m-up, .arrow-end) {
     --bw: 3px;
     border-color: var(--prog-bg);
-}
-/* Changes at the header's top right (#62). */
-.top-end {
-    margin-left: auto;
-    display: flex;
-    align-self: center;
-    gap: 8px;
 }
 .toolbar {
     display: flex;
@@ -253,7 +252,6 @@ code {
     align-items: center;
     gap: 12px;
     padding: 10px var(--inset);
-    border-top: 1px solid var(--rule);
 }
 .address-row .search {
     margin-top: 0;
@@ -1156,6 +1154,13 @@ code {
     letter-spacing: 0.04em;
     white-space: nowrap;
 }
+/* Its second button (#103): Changes (n), under a rule, taking the strip's rest. */
+.dock-strip-btn:first-child {
+    flex: none;
+}
+.dock-strip-changes {
+    border-top: 1px solid var(--rule);
+}
 .dock-strip-dot {
     width: 8px;
     height: 8px;
@@ -1186,14 +1191,47 @@ code {
 .panel:not([data-open]) .panel-hd {
     border-bottom: 0;
 }
-.panel-hd h2 {
-    flex: 1;
+/* The title bar's two headings (#103), a switch between Details and Changes (n): MUI's Tabs, read as
+   headings (600, the ink while shown, muted while not), each cut with an ellipsis before it wraps;
+   the indicator under the one shown. */
+.panel-tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    min-height: 32px;
+}
+.panel-tab {
+    min-width: 0;
+    max-width: none;
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 16px;
     font-weight: 600;
+    color: var(--mut);
+    opacity: 1;
 }
-/* An item's title bar: "Details", then its link at the source beside it (#82). */
-.panel-hd h2:has(+ .source-link) {
-    flex: 0 0 auto;
+.panel-tab.Mui-selected {
+    color: var(--ink);
 }
+.panel-tab:first-of-type {
+    flex: 0 1 auto;
+    margin-left: -8px;
+}
+.panel-tab-text {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* Changes (n)'s ⚠ while errors block export (#103), as the header's button was in the error colour. */
+.changes-warn {
+    color: var(--bad);
+}
+/* What takes the title bar's room when there's no link at the source beside the headings. */
+.panel-hd-fill {
+    flex: 1;
+}
+/* An item's title bar: Details, then its link at the source beside it (#82). */
 .panel-hd .source-link {
     flex: 1;
     min-width: 0;
@@ -1371,6 +1409,20 @@ ol.ops .op-text {
     flex: 1 1 12em;
     min-width: 0;
 }
+/* The item's title (#103), a button revealing it on the graph, on its own line over what the op does. */
+ol.ops .op-title {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    font: inherit;
+    font-weight: 600;
+}
+ol.ops .op-what {
+    display: block;
+}
 ol.ops li > .MuiChip-root,
 ol.ops .op-undo {
     flex: none;
@@ -1381,23 +1433,9 @@ ol.ops .op-undo {
 .said {
     margin-top: 6px;
 }
-.changes-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.changes-title > span {
-    flex: 1;
-}
-/* The dialog in the panel's background (#70): `background` resets the image MUI's dark scheme lays
-   over a raised paper to lighten it. */
-.changes-paper {
-    background: var(--panel);
-}
 .changes-sub {
     color: var(--mut);
-    padding: 0 24px 12px;
-    margin-top: -8px;
+    margin: 12px 0 8px;
 }
 .changes .problems-list {
     margin-top: 12px;
