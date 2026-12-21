@@ -55,6 +55,7 @@ import { typing } from "./EditControls.tsx";
 import { cardChipsOf, GraphStoreContext, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
 import { filterView } from "./filter-store.ts";
 import { STATUS, type Facet } from "./filters.ts";
+import { CHEVRON_DOWN, CHEVRON_UP, Glyph } from "./glyph.tsx";
 import { buildView, selectedNode, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
 
 /**
@@ -705,7 +706,7 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
  */
 const GRIP = 11;
 
-/** The item's own card (#64): a two-line header, its title over its key and the card chip's chips (#110), with ▸ to open it at its left end, so it stays under the pointer as the card opens (#95), carrying its child count. */
+/** The item's own card (#64): a two-line header, its title over its key and the card chip's chips (#110), with a down chevron to open it at its left end (#116), so it stays under the pointer as the card opens (#95), carrying its child count. */
 function Card({ id, data, width }: NodeProps<CardNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -738,7 +739,8 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
                     title={`Open ${key}: ${data.children} inside`}
                     onClick={() => toggle(id)}
                 >
-                    ▸<Kids n={data.children} />
+                    <Glyph d={CHEVRON_DOWN} />
+                    <Kids n={data.children} />
                 </button>
             ) : null}
             <TitleTip label={key} title={item?.title ?? ""}>
@@ -791,7 +793,7 @@ function nodeName(
     return `${key} ${title ?? ""}, ${status}${field}`;
 }
 
-/** The child count's badge on ▸ or ▾ (#110): the toggle's name already says it. */
+/** The child count's badge at the toggle's top right corner (#110, #116): the toggle's name already says it. */
 function Kids({ n }: { n: number }) {
     return (
         <span className="kids" aria-hidden="true">
@@ -888,7 +890,7 @@ export function isCut(el: HTMLElement): boolean {
     return el.scrollWidth > el.clientWidth + 1;
 }
 
-/** An open box: its two-line header (title; key and the card chip's chips, #110) with ▾ to close it at its left end (#64, #95), carrying its child count; React Flow draws what's in it. */
+/** An open box: its two-line header (title; key and the card chip's chips, #110) with an up chevron to close it at its left end (#64, #95, #116), carrying its child count; React Flow draws what's in it. */
 function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
@@ -924,7 +926,8 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
                     title={`Close ${key}: ${data.children} inside`}
                     onClick={() => toggle(id)}
                 >
-                    ▾<Kids n={data.children} />
+                    <Glyph d={CHEVRON_UP} />
+                    <Kids n={data.children} />
                 </button>
                 <TitleTip label={key} title={item?.title ?? ""}>
                     <button

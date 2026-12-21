@@ -12,6 +12,7 @@ import { textOn } from "../src/page/card-chip.ts";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
+import { CHEVRON_DOWN, CHEVRON_UP } from "../src/page/glyph.tsx";
 import { sideFor } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
@@ -1367,27 +1368,39 @@ describe("cards and boxes (#64)", () => {
         expect(main.querySelector(".ti")!.textContent).toBe("Self-service onboarding");
         expect(main.getAttribute("aria-describedby")).toBeNull();
         expect(main.getAttribute("aria-label")).toBe("PLAT-1 Self-service onboarding, In Progress");
-        // ▸ is the card's first button, before its main button, 11 in from the left (10 inside the
-        // 1 px border) as ▾ is on a header, and the title starts 8 after it. It carries the child
-        // count as a badge, which its name already says.
+        // The toggle is the card's first button, before its main button, 11 in from the left (10
+        // inside the 1 px border) as on a header, and the title starts 14 after it, clear of the
+        // badge. It shows a down chevron (#116) and carries the child count as a badge on its top
+        // right corner, which its name already says.
         const buttons = [...card("PLAT-1").querySelectorAll("button")];
         expect(buttons[0]!.getAttribute("aria-label")).toBe("Open PLAT-1 (3 inside)");
         expect(buttons[0]!.querySelector(".kids")?.textContent).toBe("3");
         expect(buttons[0]!.querySelector(".kids")?.getAttribute("aria-hidden")).toBe("true");
+        expect(buttons[0]!.querySelector("svg.glyph path")?.getAttribute("d")).toBe(CHEVRON_DOWN);
+        expect(buttons[0]!.textContent).toBe("3");
+        expect(getComputedStyle(buttons[0]!.querySelector(".kids")!).top).toBe("0px");
+        expect(getComputedStyle(buttons[0]!.querySelector(".kids")!).right).toBe("0px");
         expect(buttons[0]!.nextElementSibling!.contains(main)).toBe(true);
         expect(getComputedStyle(buttons[0]!).marginLeft).toBe("10px");
-        expect(getComputedStyle(main).paddingLeft).toBe("8px");
+        expect(getComputedStyle(main).paddingLeft).toBe("14px");
+        // The link handle is a round dot (#116): no page rule for another `source` (the status bar's)
+        // pads it into an oval.
+        const dot = getComputedStyle(card("PLAT-1").querySelector(".react-flow__handle.source")!);
+        expect(dot.paddingLeft).toBe("0px");
+        expect(dot.width).toBe(dot.height);
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
-        // A leaf has a title and a second line, and no ▸.
+        // A leaf has a title and a second line, and no toggle.
         expect(headerLines(card("PLAT-14").querySelector(".card-main")!)).toEqual([["ti"], ["key", "cchips"]]);
         expect(card("PLAT-14").querySelector(".toggle")).toBeNull();
-        expect(getComputedStyle(card("PLAT-14").querySelector(".card-main")!).paddingLeft).not.toBe("8px");
+        expect(getComputedStyle(card("PLAT-14").querySelector(".card-main")!).paddingLeft).not.toBe("14px");
         const header = card("PLAT-1").querySelector(".box-hd")!;
         expect(headerLines(header.querySelector(".box-main")!)).toEqual([["ti"], ["key", "cchips"]]);
         expect(header.firstElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1 (3 inside)");
         expect(header.firstElementChild!.querySelector(".kids")?.textContent).toBe("3");
+        expect(header.firstElementChild!.querySelector("svg.glyph path")?.getAttribute("d")).toBe(CHEVRON_UP);
+        expect(getComputedStyle(header).gap).toBe("14px");
         expect(header.firstElementChild!.nextElementSibling!.querySelector(".box-main")).not.toBeNull();
     });
 

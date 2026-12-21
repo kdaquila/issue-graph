@@ -82,8 +82,9 @@ code {
 }
 /* The source and its age at the status bar's right end (#103): the bar's 12 px muted text, the source
    cut with an ellipsis when the pane is narrow rather than wrapping the 26 px bar; the stale warning
-   is never cut (found by /code-review). */
-.source {
+   is never cut (found by /code-review). Scoped to the bar: React Flow gives each link handle the
+   class `source` too, and a bare `.source` padded the card's dot into an oval (#116). */
+.status-bar .source {
     display: flex;
     gap: 6px;
     margin: 0 0 0 auto;
@@ -98,10 +99,10 @@ code {
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.source .stale {
+.status-bar .source .stale {
     flex: none;
 }
-.source strong {
+.status-bar .source strong {
     color: var(--ink);
 }
 .stale {
@@ -800,9 +801,9 @@ code {
 
 /* A card and an open box's header are one two-line header (#64): the title on the first line, cut
    with an ellipsis (the full title in a hover card), and the key, the card chip's field's chips
-   (#110) and the edit chips on the second; ▸ or ▾ at its left end, centred across both lines (#95:
-   where a card grows from as it opens, so the toggle stays under the pointer), carrying the
-   child count's badge (#110). A node draws one
+   (#110) and the edit chips on the second; the toggle (a down chevron to open, an up one to close,
+   #116) at its left end, centred across both lines (#95: where a card grows from as it opens, so
+   the toggle stays under the pointer), carrying the child count's badge (#110). A node draws one
    border in every state (no ring): its width is `--bw`, and the header's padding gives back what a
    thicker border takes, so nothing inside moves when a node is selected. */
 .card,
@@ -894,17 +895,18 @@ code {
     height: 28px;
     padding: 0;
     border-radius: 6px;
-    font-size: 14px;
-    line-height: 1;
+    display: grid;
+    place-items: center;
     z-index: 1;
 }
-/* ▸ sits 11px in from a card's left side, as ▾ does on a box's header, so the two are in one place
-   when a card opens into a box (#95); the title starts 8px after it, as on the header. */
+/* The toggle sits 11px in from a card's left side, as it does on a box's header, so the two are in
+   one place when a card opens into a box (#95); the title starts 14px after it, as on the header,
+   clear of the count's badge over the toggle's corner (#116). */
 .card > .toggle {
     margin-left: calc(11px - var(--bw));
 }
 .card > .toggle + .tip-anchor > .card-main {
-    padding-left: 8px;
+    padding-left: 14px;
 }
 /* The card chip's set (#110): one chip per value in the option's own colour (`--cc`, its text
    `--ct`, set inline), as many as fit, then "+n". A faint inner edge in the ink keeps a pale chip
@@ -935,13 +937,15 @@ code {
     box-shadow: inset 0 0 0 1px var(--rule);
     padding: 0 6px;
 }
-/* The child count (#110): a small badge on ▸ or ▾, its parent's shown children, centred on the
-   toggle's foot so it stays clear of the title and key beside it. */
+/* The child count (#110, #116): a notification-style badge on the toggle's top right corner, its
+   middle on the corner, the parent's shown children in the ink with a ring of the card's own colour
+   so it reads apart from the button's border. Monochrome, as the rest of the chrome. It takes the
+   pointer as part of the button: half of it is outside, over the main button (#116). */
 .toggle .kids {
     position: absolute;
-    left: 50%;
-    bottom: -8px;
-    transform: translateX(-50%);
+    top: 0;
+    right: 0;
+    transform: translate(50%, -50%);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -949,11 +953,12 @@ code {
     border-radius: 999px;
     background: var(--ink);
     color: var(--panel);
+    box-shadow: 0 0 0 1.5px var(--panel);
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 700;
     line-height: 16px;
     text-align: center;
-    pointer-events: none;
+    font-variant-numeric: tabular-nums;
 }
 .box {
     --bw: 1.5px;
@@ -967,12 +972,12 @@ code {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 14px;
     height: calc(56px - var(--bw));
     padding: 0 calc(11px - var(--bw));
 }
-/* A press on ▸ or ▾ never starts a pan (the buttons are `nopan`, #26), and each takes a little
-   more than it shows: the card's ▸ 4px round, the box's ▾ 8px, so it stays a target when zoomed
+/* A press on the toggle never starts a pan (the buttons are `nopan`, #26), and each takes a little
+   more than it shows: a card's 4px round, a box's 8px, so it stays a target when zoomed
    out. */
 .toggle::before {
     content: "";
