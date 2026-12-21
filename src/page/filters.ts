@@ -250,14 +250,25 @@ export function active(filters: Filters): boolean {
 }
 
 /**
- * How many filters are set (#21): each facet with a pick, each range with an end. Status's default
- * counts (#77): it hides closed items, and the button says so.
+ * How many filters are set away from `from` (#115), the source's default, which Clear filters goes
+ * back to: each facet whose picks differ from it (as sets: an empty one as none), each range whose
+ * ends do. So the default Status counts as nothing, and Status set to Any where the default picks
+ * open statuses counts as one. Against no filters (the default `from`), it's each facet with a pick
+ * and each range with an end (#21). The clear button (Filters.tsx) shows it, and hides at 0.
  */
-export function activeCount(filters: Filters): number {
-    return (
-        Object.values(filters.picks).filter((p) => p.length > 0).length +
-        Object.values(filters.ranges).filter(setRange).length
-    );
+export function changedCount(filters: Filters, from: Filters = NO_FILTERS): number {
+    let n = 0;
+    for (const id of new Set([...Object.keys(filters.picks), ...Object.keys(from.picks)])) {
+        const a = new Set(filters.picks[id] ?? NONE);
+        const b = new Set(from.picks[id] ?? NONE);
+        if (a.size !== b.size || [...a].some((x) => !b.has(x))) n++;
+    }
+    for (const id of new Set([...Object.keys(filters.ranges), ...Object.keys(from.ranges)])) {
+        const a = filters.ranges[id];
+        const b = from.ranges[id];
+        if ((a?.from ?? null) !== (b?.from ?? null) || (a?.to ?? null) !== (b?.to ?? null)) n++;
+    }
+    return n;
 }
 
 /** A filter's picks in short, for its row in the menu (#21): "Any", "A", "A, B" or "3 selected". */
