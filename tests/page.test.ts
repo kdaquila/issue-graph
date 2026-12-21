@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } 
 import { App } from "../src/page/App.tsx";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
+import { STATUS } from "../src/page/filters.ts";
 import { sideFor } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
@@ -1500,7 +1501,7 @@ describe("the bar and the header (#62)", () => {
         }
     });
 
-    it("shows the match count after ⋯, and Filters' count inside its button (#72)", async () => {
+    it("has a separator between Filters and ⋯, and Filters' count inside its button (#72, #94)", async () => {
         const store = createGraphStore();
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
@@ -1511,9 +1512,34 @@ describe("the bar and the header (#62)", () => {
         // Status's default and the pick (#77).
         const filters = within(bar).getByRole("button", { name: "Filters, 2 set" });
         expect(filters.querySelector(".filters-n")?.textContent).toBe("2");
-        const count = within(bar).getByRole("status");
         const more = within(bar).getByRole("button", { name: /^More/ });
-        expect(more.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const sep = within(bar).getByRole("separator");
+        expect(sep.getAttribute("aria-orientation")).toBe("vertical");
+        expect(filters.compareDocumentPosition(sep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(sep.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // Nothing comes between: the separator is the element after Filters' wrapper, ⋯'s group after it.
+        expect(filters.closest(".toolbar > *")!.nextElementSibling).toBe(sep);
+        expect(sep.nextElementSibling).toBe(more.closest(".toolbar > *"));
+    });
+
+    it("shows the match count in the status bar under the graph, not in the bar (#94)", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const bar = screen.getByRole("toolbar", { name: "The view" });
+        const status = screen.getByRole("status", { name: "Status" });
+        // In the graph's pane, after the canvas, not in the Details pane.
+        const pane = document.querySelector(".dock-graph")!;
+        expect(pane.contains(status)).toBe(true);
+        expect(status.previousElementSibling?.classList.contains("graph")).toBe(true);
+        expect(document.querySelector(".dock-details")!.contains(status)).toBe(false);
+        // Status's default hides the closed items (#77): a count of what's kept.
+        expect(status.textContent).toMatch(/^\d+ of 14 match$/);
+        expect(within(bar).queryByText(/match/)).toBeNull();
+        expect(bar.querySelector(".filter-count")).toBeNull();
+        // With no filter set, the items counted, as File Explorer counts a folder's.
+        act(() => store.getState().setPicks(STATUS, []));
+        await waitFor(() => expect(status.textContent).toBe("14 items"));
     });
 
     it("has View's items each with an icon and its phrase, and opening it changes nothing", async () => {

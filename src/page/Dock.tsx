@@ -3,7 +3,7 @@
 // holding the details (`DockedPanel`) beside it, its width set by dragging the splitter or by its
 // arrow keys, collapsible to a strip by its button or by dragging it narrow, both remembered
 // (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it while
-// something is selected. The graph is always the group's first pane, so crossing 900px never mounts
+// something is selected. The graph's pane holds the status bar under the canvas (#94). The graph is always the group's first pane, so crossing 900px never mounts
 // it again and the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useEffect, useRef } from "react";
@@ -12,6 +12,7 @@ import { DOCK_COLLAPSED, DOCK_MIN } from "./dock-slice.ts";
 import { Graph } from "./Graph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { DockedPanel, Panel } from "./Panel.tsx";
+import { StatusBar } from "./StatusBar.tsx";
 import { useGraph } from "./store.ts";
 
 /** Under this width the panel goes below the graph (style.css's breakpoint). */
@@ -61,6 +62,7 @@ export function Main({ engine }: { engine: LayoutEngine }) {
             >
                 <Pane id="graph" minSize="30%" className="dock-graph" style={CLIP}>
                     <Graph engine={engine} />
+                    <StatusBar />
                 </Pane>
                 {narrow ? null : (
                     <>
