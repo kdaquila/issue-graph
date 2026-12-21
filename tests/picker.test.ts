@@ -139,6 +139,32 @@ describe("the item picker (#93)", () => {
         }
     });
 
+    it("takes End, Home and a wrap round the ends to rows not drawn yet", () => {
+        Element.prototype.scrollTo = function (this: Element, to?: ScrollToOptions | number) {
+            if (typeof to === "object" && to.top !== undefined) this.scrollTop = to.top;
+        } as Element["scrollTo"];
+        try {
+            const { box } = setup();
+            act(() => box.focus());
+            const active = () =>
+                document.getElementById(box.getAttribute("aria-activedescendant") ?? "")?.querySelector(".key")
+                    ?.textContent;
+            fireEvent.keyDown(box, { key: "End" });
+            expect(active()).toBe(`#${N}`);
+            fireEvent.keyDown(box, { key: "Home" });
+            expect(active()).toBe("#1");
+            fireEvent.keyDown(box, { key: "ArrowUp" });
+            expect(active()).toBe(`#${N}`);
+            fireEvent.keyDown(box, { key: "ArrowDown" });
+            expect(active()).toBe("#1");
+            fireEvent.keyDown(box, { key: "End" });
+            fireEvent.keyDown(box, { key: "PageUp" });
+            expect(active()).toBe(`#${N - 5}`);
+        } finally {
+            delete (Element.prototype as Partial<Element>).scrollTo;
+        }
+    });
+
     it("judges a refusal only for the rows it draws, shows it disabled, and the arrows pass over it", async () => {
         const judged = new Set<string>();
         const { box } = setup(

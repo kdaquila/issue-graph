@@ -19,6 +19,7 @@ import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import Markdown from "react-markdown";
 import type { ListImperativeAPI } from "react-window";
 import type { Field, FieldValue } from "../../schema/input.ts";
@@ -195,9 +196,9 @@ export function BodyEditor({ id, body }: { id: string; body: string }) {
  * typed, or the one the arrows reach) or a click picks; Escape closes the list, then clears the
  * field, and goes no further. `refuse` gives why a match can't be picked: it's shown, disabled,
  * with the reason under it, so it doesn't just vanish (#2); judged only for the rows drawn, a few
- * at a time (`Refusals`), and a pick of one not judged yet goes to `onPick`, whose own judgement
- * says why. Also the address row's
- * search, which passes an `icon` for the field's start and a `title` for its tooltip (#51).
+ * at a time (`JudgeQueue`), and a pick of one not judged yet goes to `onPick`, whose own judgement
+ * says why. Also the address row's search, which passes an `icon` for the field's start and a
+ * `title` for its tooltip (#51).
  */
 export function Picker({
     analysis,
@@ -251,6 +252,7 @@ export function Picker({
                 onKeyDown={(e) => {
                     // Enter here picks a match, never submits a form round the picker.
                     if (e.key === "Enter") e.preventDefault();
+                    if (open) drawRowFor(e.key, e.target as HTMLElement, matches.length, listRef.current);
                 }}
                 onHighlightChange={(_, id, reason) => {
                     // The arrows can reach a row not drawn yet: bring it into view, and it's drawn.
@@ -298,6 +300,31 @@ export function Picker({
             />
         </PickerRowsContext>
     );
+}
+
+/**
+ * Draws the row a key is about to move MUI's highlight to, before MUI looks for it (#93): MUI takes
+ * an option missing from the page for a disabled one and moves past it, so End, Home, a page or a
+ * wrap from one end to the other would stop at the last row drawn. The list is scrolled to the row
+ * and its scroll handled at once (`flushSync`), so the row is there when MUI's own handler runs.
+ */
+function drawRowFor(key: string, field: HTMLElement, count: number, list: ListImperativeAPI | null) {
+    if (list === null || count === 0) return;
+    const at = Number(/-option-(\d+)$/.exec(field.getAttribute("aria-activedescendant") ?? "")?.[1] ?? -1);
+    const last = count - 1;
+    const to: Record<string, number> = {
+        Home: 0,
+        End: last,
+        ArrowDown: at >= last ? 0 : at + 1,
+        ArrowUp: at <= 0 ? last : at - 1,
+        PageDown: Math.min(last, at + 5),
+        PageUp: Math.max(0, at - 5),
+    };
+    const index = to[key];
+    if (index === undefined) return;
+    list.scrollToRow({ index, align: "auto" });
+    const element = list.element;
+    if (element !== null) flushSync(() => element.dispatchEvent(new Event("scroll")));
 }
 
 /** The value a select shows for "no value": MUI's Select wants a string, never null. */
