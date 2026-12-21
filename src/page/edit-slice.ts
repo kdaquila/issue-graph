@@ -1,6 +1,6 @@
 // The store's edit slice (#361): the snapshot as loaded (`base`), the pending edits laid over it
 // with undo and redo, and what follows from them: the input and analysis on screen, the verdict
-// that gates export, and the marks the graph draws. Pending edits are kept in localStorage per
+// that gates export. Pending edits are kept in localStorage per
 // source with the snapshot each was made on (.claude/rules/page.md).
 import { Value } from "typebox/value";
 import type { StoreApi } from "zustand";
@@ -9,11 +9,9 @@ import type { Input } from "../../schema/input.ts";
 import { analyse, type Analysis } from "../core/analyse.ts";
 import { applyOps, type Applied } from "../core/apply.ts";
 import {
-    changeMarks,
     clearEdits,
     fold,
     judge,
-    NO_MARKS,
     opKey,
     linkRefusal,
     mayBringError,
@@ -22,7 +20,6 @@ import {
     withdraw,
     type Change,
     type Edit,
-    type Marks,
     type Verdict,
 } from "./edits.ts";
 import type { GraphState } from "./store.ts";
@@ -41,7 +38,6 @@ export interface EditState {
     readonly ops: readonly Op[];
     readonly applied: Applied | null;
     readonly verdict: Verdict;
-    readonly marks: Marks;
     /** Earlier edit lists, the last the most recent, for undo; and the undone ones, for redo. */
     readonly past: readonly (readonly Edit[])[];
     readonly future: readonly (readonly Edit[])[];
@@ -164,12 +160,12 @@ const NO_VERDICT: Verdict = { errors: [], warnings: [] };
 export function derive(
     base: Input,
     edits: readonly Edit[],
-): Pick<EditState, "ops" | "applied" | "verdict" | "marks"> & { input: Input; analysis: Analysis } {
+): Pick<EditState, "ops" | "applied" | "verdict"> & { input: Input; analysis: Analysis } {
     const ops = edits.map((e) => e.op);
     const applied = applyOps(base, ops);
     const analysis = analyse(applied.input);
     const verdict = edits.length === 0 ? NO_VERDICT : judge(base, edits, applied, analyse(base), analysis);
-    return { ops, applied, verdict, marks: changeMarks(edits), input: applied.input, analysis };
+    return { ops, applied, verdict, input: applied.input, analysis };
 }
 
 /**
@@ -246,7 +242,6 @@ export function createEditSlice(
         ops: [],
         applied: null,
         verdict: NO_VERDICT,
-        marks: NO_MARKS,
         past: [],
         future: [],
         exported: null,
