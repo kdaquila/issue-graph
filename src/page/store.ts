@@ -1,5 +1,5 @@
-// The page's state, in one zustand store: the loaded input, what's open, the selection, Color
-// by and the panel. Components read it through useGraph(selector); later steps add their own
+// The page's state, in one zustand store: the loaded input, what's open, the selection, the
+// card's chip and the panel. Components read it through useGraph(selector); later steps add their own
 // slices here (filters, #360; edits, #361) rather than keep state of their own (.claude/rules/page.md).
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
@@ -9,7 +9,7 @@ import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { createDockSlice, type DockState } from "./dock-slice.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
-import { coloring, type Coloring } from "./color-by.ts";
+import { cardChips, type CardChips } from "./card-chip.ts";
 import {
     facetsOf,
     filterView,
@@ -69,8 +69,11 @@ export interface GraphState extends FilterState, EditState, DockState {
     readonly selected: string | null;
     /** The selected arrow, if any: an item and an arrow are never selected together (#31). */
     readonly arrow: SelectedArrow | null;
-    /** The facet the cards are coloured by (#39), by its id, or null for none; saved with the view. */
-    readonly colorBy: string | null;
+    /**
+     * The facet whose values the cards show as coloured chips (#110; Color by, #39, until then), by
+     * its id, Status by default, or null for none; saved with the view.
+     */
+    readonly cardChip: string | null;
     readonly focus: Focus;
     /** Whether the panel below the graph, under 900px, is open (it collapses to its title bar); the docked one's collapse is the dock's (#55, #73). */
     readonly panelOpen: boolean;
@@ -100,8 +103,8 @@ export interface GraphState extends FilterState, EditState, DockState {
      * enough, the other filters cleared, with a note.
      */
     jump(id: string): void;
-    /** Colours the cards by a facet (its id), or with null by nothing. */
-    setColorBy(id: string | null): void;
+    /** Shows a facet (its id) as the cards' chips, or with null no chip. */
+    setCardChip(id: string | null): void;
     setPanelOpen(open: boolean): void;
 }
 
@@ -111,8 +114,11 @@ export interface GraphState extends FilterState, EditState, DockState {
  */
 interface Saved {
     expanded: string[];
-    /** Color by's facet (#39); a view saved before it has none. */
-    colorBy?: string | null;
+    /**
+     * The card chip's facet (#110), null for none; a view saved before it has none, and shows Status.
+     * A `colorBy` saved by Color by (#39) is ignored: it meant a tint, and its default was none.
+     */
+    cardChip?: string | null;
 }
 
 const VIEW_KEY = "issue-graph:view:1:";
@@ -129,7 +135,7 @@ function readSaved(storage: Storage | undefined, input: Input): Saved | null {
         const v = JSON.parse(raw) as Partial<Saved>;
         return {
             expanded: Array.isArray(v.expanded) ? v.expanded.filter((x) => typeof x === "string") : [],
-            colorBy: typeof v.colorBy === "string" ? v.colorBy : null,
+            ...(typeof v.cardChip === "string" || v.cardChip === null ? { cardChip: v.cardChip } : {}),
         };
     } catch {
         return null;
@@ -157,8 +163,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         let seq = 0;
         const focus = (id: string | null, mode: Focus["mode"] = "centre"): Focus => ({ id, seq: ++seq, mode });
         const save = () => {
-            const { input, expanded, colorBy } = get();
-            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], colorBy });
+            const { input, expanded, cardChip } = get();
+            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], cardChip });
         };
         const saveF = () => {
             const { input, filters, defaultFilters } = get();
@@ -174,7 +180,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             expanded: new Set(),
             selected: null,
             arrow: null,
-            colorBy: null,
+            cardChip: STATUS,
             focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
             ...NO_FILTER_STATE,
@@ -199,18 +205,20 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const known = (ids: readonly string[]) => new Set(ids.filter((id) => analysis.model.items.has(id)));
                 // A plan opens whole, done steps and all, until its view is changed and remembered (#1).
                 const plan = planInfo(input) !== null;
+                const restored = restoreFilters(storage, analysis.model, plan);
                 set({
                     ...edits,
                     loaded,
                     origin,
                     expanded:
                         saved === null && plan ? openable(analysis.model, true, null) : known(saved?.expanded ?? []),
-                    // A saved facet the input no longer offers is dropped.
-                    colorBy: knownFacet(analysis.model.input, saved?.colorBy ?? null),
+                    // A saved facet the input no longer offers, or whose field Manage fields turned off
+                    // (#107), goes back to Status; None stays None.
+                    cardChip: chipFacet(analysis.model.input, restored.hiddenFields, saved?.cardChip),
                     selected: null,
                     arrow: null,
                     focus: focus(null, "fit"),
-                    ...restoreFilters(storage, analysis.model, plan),
+                    ...restored,
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
                 if (get().filterNote !== null) saveF();
@@ -259,7 +267,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     expanded: new Set(),
                     selected: null,
                     arrow: null,
-                    colorBy: null,
+                    cardChip: STATUS,
                     focus: focus(null, "fit"),
                     filters: get().defaultFilters,
                     filterNote: null,
@@ -321,9 +329,9 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 if (next !== filters) saveF();
                 get().openDock();
             },
-            setColorBy(id) {
-                const { input } = get();
-                set({ colorBy: input === null ? null : knownFacet(input, id) });
+            setCardChip(id) {
+                const { input, hiddenFields } = get();
+                set({ cardChip: input === null ? STATUS : chipFacet(input, hiddenFields, id) });
                 save();
             },
             setPanelOpen(panelOpen) {
@@ -350,7 +358,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 saveF();
             },
             setFieldShown(id, shown) {
-                const { input, hiddenFields, filters } = get();
+                const { input, hiddenFields, filters, cardChip } = get();
                 if (input === null || CORE_FIELDS.has(id) || hiddenFields.has(id) !== shown) return;
                 const hidden = new Set(hiddenFields);
                 if (shown) hidden.delete(id);
@@ -361,12 +369,17 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const wasSet = !shown && (id in picks || id in ranges);
                 delete picks[id];
                 delete ranges[id];
+                // The card chip on a field turned off goes back to Status (#107, #110), as its filter
+                // is cleared.
+                const unchip = !shown && cardChip === id;
                 set({
                     hiddenFields: hidden,
                     ...(wasSet ? { filters: { picks, ranges }, filterNote: null, focus: focus(null, "fit") } : {}),
+                    ...(unchip ? { cardChip: STATUS } : {}),
                 });
                 saveHidden(storage, input, hidden);
                 if (wasSet) saveF();
+                if (unchip) save();
             },
             dismissFilterNote() {
                 set({ filterNote: null });
@@ -375,24 +388,28 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
     });
 }
 
-/** The facet id if the input offers it, else null. */
-function knownFacet(input: Input, id: string | null): string | null {
-    return id !== null && facetsOf(input).some((f) => f.id === id) ? id : null;
+/**
+ * The card chip's facet: null (None) as it is, the id if the input offers it and Manage fields
+ * leaves its field on (#107), else Status, the default (#110), as for a view saved with none.
+ */
+function chipFacet(input: Input, hidden: ReadonlySet<string>, id: string | null | undefined): string | null {
+    if (id === null) return null;
+    return id !== undefined && !hidden.has(id) && facetsOf(input).some((f) => f.id === id) ? id : STATUS;
 }
 
-const coloringMemo = new WeakMap<Analysis, { id: string | null; coloring: Coloring | null }>();
+const chipsMemo = new WeakMap<Analysis, { id: string | null; chips: CardChips | null }>();
 
-/** Color by's colouring of the input on screen (#39), memoised on the analysis and the facet. */
-export function coloringOf(s: {
+/** The cards' chips for the input on screen (#110), memoised on the analysis and the facet. */
+export function cardChipsOf(s: {
     readonly analysis: Analysis | null;
-    readonly colorBy: string | null;
-}): Coloring | null {
-    const { analysis, colorBy } = s;
-    if (analysis === null || colorBy === null) return null;
-    const last = coloringMemo.get(analysis);
-    if (last !== undefined && last.id === colorBy) return last.coloring;
-    const c = coloring(analysis.model, facetsOf(analysis.model.input), colorBy);
-    coloringMemo.set(analysis, { id: colorBy, coloring: c });
+    readonly cardChip: string | null;
+}): CardChips | null {
+    const { analysis, cardChip } = s;
+    if (analysis === null || cardChip === null) return null;
+    const last = chipsMemo.get(analysis);
+    if (last !== undefined && last.id === cardChip) return last.chips;
+    const c = cardChips(analysis.model, facetsOf(analysis.model.input), cardChip);
+    chipsMemo.set(analysis, { id: cardChip, chips: c });
     return c;
 }
 

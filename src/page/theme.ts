@@ -29,7 +29,7 @@ declare module "@mui/material/styles" {
 const FONT = 'system-ui, "Segoe UI", Roboto, sans-serif';
 
 /**
- * The chrome is monochrome (#101): the issues' own colours (the status chips, Color by) are the only
+ * The chrome is monochrome (#101): the issues' own colours (the status chips, the card chip) are the only
  * colours that mean something, beside red and amber for errors and warnings. So the primary colour,
  * which MUI gives buttons, focus, links and selections, is the text's ink, on the page's background;
  * secondary and info (MUI's info alerts) are the muted ink, a neutral grey.
