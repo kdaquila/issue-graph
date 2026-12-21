@@ -50,7 +50,7 @@ export const EXPAND = "M4.5 5.5 8 2 11.5 5.5M4.5 10.5 8 14 11.5 10.5";
 export const COLLAPSE = "M4.5 2 8 5.5 11.5 2M4.5 14 8 10.5 11.5 14";
 /** Reset view: Refresh's arc turned back, its head at the top left. */
 export const RESET = "M2.5 8A5.5 5.5 0 1 0 4.1 4.1M3.8 1.2V4.4H7";
-/** Color by: a drop. */
+/** Card chip (Color by until #110): a drop. */
 export const DROP = "M8 1.8C6.5 4 3.5 7.2 3.5 10A4.5 4.5 0 0 0 12.5 10C12.5 7.2 9.5 4 8 1.8Z";
 /** Manage fields (#92): a switch, its knob on. */
 export const SWITCH =

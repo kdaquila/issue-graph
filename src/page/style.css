@@ -917,11 +917,13 @@ code {
     box-shadow: inset 0 0 0 1px var(--rule);
     padding: 0 6px;
 }
-/* The child count (#110): a small badge on ▸ or ▾, its parent's shown children. */
+/* The child count (#110): a small badge on ▸ or ▾, its parent's shown children, centred on the
+   toggle's foot so it stays clear of the title and key beside it. */
 .toggle .kids {
     position: absolute;
-    right: -6px;
-    bottom: -6px;
+    left: 50%;
+    bottom: -8px;
+    transform: translateX(-50%);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;

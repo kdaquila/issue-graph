@@ -1,5 +1,5 @@
 // The fields Manage fields lists (#92): the optional ones an input defines, each with one switch that
-// governs the Filters menu, the Details panel and Color by (#107). Ids are the filters' own (filters.ts), so a
+// governs the Filters menu, the Details panel and Card chip (#107, #110). Ids are the filters' own (filters.ts), so a
 // field's switch and its filter are keyed alike and what Manage filters saved (#77) still reads.
 // The core (Title, Body, Status, Type, Parent, Blocked by, Blocks, Children) is never listed.
 import type { Input } from "../../schema/input.ts";

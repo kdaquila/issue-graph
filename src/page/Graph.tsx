@@ -772,7 +772,7 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
                     <span className="ti">{item?.title}</span>
                     <span className="hd">
                         <span className="key">{key}</span>
-                        <CardChipSet chips={chips} width={width} />
+                        <CardChipSet chips={chips} room={`${width}|${pending.items.has(id)}|${inside}`} />
                         <ChangeChip id={id} />
                         {inside > 0 ? (
                             <span
@@ -925,6 +925,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
     const toggle = useGraph((s) => s.toggle);
     const chips = useGraph((s) => chipsFor(s, id));
     const chipName = useGraph((s) => cardChipsOf(s)?.facet);
+    const edited = useGraph((s) => s.marks.items.has(id));
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -966,7 +967,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
                         <span className="ti">{item?.title}</span>
                         <span className="hd">
                             <span className="key">{key}</span>
-                            <CardChipSet chips={chips} width={width} />
+                            <CardChipSet chips={chips} room={`${width}|${edited}`} />
                             <ChangeChip id={id} />
                         </span>
                     </button>

@@ -1,5 +1,5 @@
 // Manage fields (#92; Manage filters, #77, before it): which of the input's optional fields the app
-// shows, one switch each, governing the Filters menu, the Details panel and Color by (#107) at once. Opened from the
+// shows, one switch each, governing the Filters menu, the Details panel and Card chip (#107, #110) at once. Opened from the
 // View menu, over it (the menu stays open behind); kept per source (filter-store.ts). The core
 // (Title, Body, Status, Type, Parent, Blocked by, Blocks, Children) is never listed: it always shows.
 import Button from "@mui/material/Button";
@@ -31,7 +31,7 @@ export function ManageFields({ onClose }: { readonly onClose: () => void }) {
             <DialogTitle id="manage-fields-title">Manage fields</DialogTitle>
             <DialogContent>
                 <Typography className="mf-lede">
-                    The fields the Filters menu, the Details panel and Color by show. Title, Status, Type, Parent, the
+                    The fields the Filters menu, the Details panel and Card chip show. Title, Status, Type, Parent, the
                     links and the body always show.
                 </Typography>
                 {fields.length === 0 ? (
