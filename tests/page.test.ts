@@ -1479,13 +1479,13 @@ describe("the bar and the header (#62)", () => {
     it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88, #90)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        // At the address row's left, before ↻ (#103; the header's until then). No ↑ since #115.
+        // At the address row's left, then the path (#103; the header's until then). No ↑ or ↻ since #115.
         const row = document.querySelector<HTMLElement>(".address-row")!;
         const brand = row.querySelector<HTMLElement>(".brand")!;
         expect(row.firstElementChild).toBe(brand);
-        const refresh = within(row).getByRole("button", { name: "Refresh" });
-        expect(brand.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(within(row).queryByRole("button", { name: /Up one level/ })).toBeNull();
+        const address = within(row).getByRole("group", { name: "Address" });
+        expect(address.firstElementChild?.getAttribute("aria-label")).toBe("The selection's path");
+        expect(within(row).queryByRole("button", { name: /Up one level|Refresh/ })).toBeNull();
         const mark = within(brand).getByRole("img", { name: "Issue Graph" });
         // The build serves logo.svg or inlines it as a data URL, by its size.
         expect(mark.getAttribute("src")).toMatch(/logo\.svg|^data:image\/svg\+xml,/);
@@ -2099,43 +2099,6 @@ describe("the address row (#36)", () => {
         expect(store.getState().selected).toBe("333");
         fireEvent.click(screen.getByRole("button", { name: "example-org/sample-app" }));
         expect(store.getState().selected).toBeNull();
-    });
-
-    it("refreshes the snapshot in place, keeping the view, the selection and pending edits", async () => {
-        let body = sample;
-        const fetcher = (async () => new Response(body)) as typeof fetch;
-        const store = await openSample(createGraphStore(), fetcher);
-        act(() => store.getState().jump("335"));
-        act(() => store.getState().edit({ kind: "setTitle", item: "336", title: "Read JSON, edited" }));
-        const doc = JSON.parse(sample) as { items: { id: string; title: string }[] };
-        doc.items.find((i) => i.id === "337")!.title = "Renamed upstream";
-        body = JSON.stringify(doc);
-        const { expanded: wasOpen, focus } = store.getState();
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-        await waitFor(() =>
-            expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream"),
-        );
-        const s = store.getState();
-        expect(s.selected).toBe("335");
-        expect([...s.expanded]).toEqual([...wasOpen]);
-        expect(s.focus).toBe(focus);
-        expect(s.edits).toHaveLength(1);
-        expect(s.input?.items.find((i) => i.id === "336")?.title).toBe("Read JSON, edited");
-        // A refused copy leaves the one on screen, and says so.
-        body = "{";
-        fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
-        expect(await screen.findByText(/Refresh: the server's copy was refused/)).toBeTruthy();
-        expect(store.getState().input?.items.find((i) => i.id === "337")?.title).toBe("Renamed upstream");
-    });
-
-    it("has nothing to refresh for a pasted input", async () => {
-        render(createElement(App, { engine, fetcher: serve("", 404) }));
-        await importClipboard();
-        await screen.findByRole("dialog", { name: "Paste an input" });
-        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
-        fireEvent.click(screen.getByRole("button", { name: "Load" }));
-        await waitFor(() => card("PLAT-1"));
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "Refresh" }).disabled).toBe(true);
     });
 
     it("folds a long path's middle into …, keeping the source, the parent and the selected item", async () => {

@@ -1,6 +1,6 @@
 // The address row (#36), the page's first row since #103 folded the header into it: the mark and
 // the name at its left (and, while the server has plans, the Showing picker), then an address bar in the manner of a file
-// explorer's (Refresh, then the selection's path: the source, each ancestor and the
+// explorer's (the selection's path: the source, each ancestor and the
 // selected item, with a › after each node that lists its children), and Search at its right end.
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
 // filter that hides it is cleared with a note); the source's button clears the selection. When the
@@ -22,23 +22,16 @@ import { planInfo } from "../plan/plan.ts";
 import { itemClass, statusName } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
-import { CHEVRON, Glyph, LENS, REFRESH } from "./glyph.tsx";
+import { CHEVRON, Glyph, LENS } from "./glyph.tsx";
 import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";
-
-export interface AddressRowProps {
-    /** Reads the source again from the local server, in place; null when it didn't come from there. */
-    onRefresh: (() => void) | null;
-    /** Whether a refresh is under way. */
-    refreshing: boolean;
-}
 
 /**
  * The page's top row (#103): the mark and "Issue Graph", `picker` (the plans' Showing, when there
  * are plans), then, once a graph is on screen, the address bar and Search. Without a graph (loading,
  * missing, refused) it holds the name and the picker only, so a plan can still be switched away from.
  */
-export function AddressRow({ onRefresh, refreshing, picker }: AddressRowProps & { picker?: ReactNode }) {
+export function AddressRow({ picker }: { picker?: ReactNode }) {
     const ready = useGraph((s) => s.analysis !== null);
     return (
         <Box className="address-row" component="header">
@@ -51,7 +44,7 @@ export function AddressRow({ onRefresh, refreshing, picker }: AddressRowProps & 
             {picker}
             {ready ? (
                 <>
-                    <AddressBar onRefresh={onRefresh} refreshing={refreshing} />
+                    <AddressBar />
                     <Search />
                 </>
             ) : null}
@@ -252,7 +245,7 @@ function NodeMenu({
     );
 }
 
-function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
+function AddressBar() {
     const analysis = useGraph((s) => s.analysis);
     const input = useGraph((s) => s.input);
     const selected = useGraph((s) => s.selected);
@@ -336,22 +329,6 @@ function AddressBar({ onRefresh, refreshing }: AddressRowProps) {
 
     return (
         <Box className={compact ? "address compact" : "address"} role="group" aria-label="Address">
-            <IconButton
-                className="addr-btn"
-                size="small"
-                aria-label="Refresh"
-                title={
-                    onRefresh === null
-                        ? "Refresh: this input was opened or pasted, so there's nothing to read again"
-                        : "Refresh: read the snapshot again from the local server, keeping the view and edits. It doesn't fetch from the tracker: ask the agent for a fresh snapshot."
-                }
-                disabled={onRefresh === null}
-                aria-busy={refreshing}
-                // Not disabled while busy: a disabled button drops the keyboard's focus.
-                onClick={refreshing ? undefined : (onRefresh ?? undefined)}
-            >
-                <Glyph d={REFRESH} />
-            </IconButton>
             <nav className="addr-path" aria-label="The selection's path" ref={ref}>
                 {shown.map((node, i) => {
                     const current = node === (selected ?? ROOT);

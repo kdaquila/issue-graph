@@ -285,16 +285,12 @@ code {
     display: flex;
     align-items: center;
     gap: 2px;
+    /* The path alone since #115 (no Up or Refresh, nor the rule after them): a node's hover pill
+       sits 4 px in on every side, and the source's name 11 px in, near Search's glass. */
     padding: 0 4px;
     border: 1px solid var(--rule);
     border-radius: 8px;
     background: var(--panel);
-}
-/* Up and Refresh: one size, their drawn glyphs centred in them, so on the path's text line. */
-.addr-btn {
-    flex: none;
-    width: 32px;
-    height: 32px;
 }
 .glyph {
     display: block;
@@ -310,9 +306,6 @@ code {
     display: flex;
     align-items: center;
     overflow: hidden;
-    margin-left: 4px;
-    padding-left: 4px;
-    border-left: 1px solid var(--rule);
 }
 /* A node's title shrinks first, with an ellipsis; cut below 64 px, the path folds (AddressBar.tsx). */
 .addr-node {
