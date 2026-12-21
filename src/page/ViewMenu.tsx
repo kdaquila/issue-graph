@@ -1,8 +1,9 @@
 // The View menu (#62), first in the bar, left of Filters: a "View" button with an eye and a ⌄ (#72), opening a
-// menu of Expand all, Collapse all and Reset view (each runs and closes the menu) and Color by,
+// menu of Expand all, Collapse all and Reset view (each runs and closes the menu), Color by,
 // whose choices and legend open beside the menu as a filter's do in the Filters menu (#30), or in
-// its place on a narrow window. Opening the menu changes nothing in the view. MUI's, in the Filters
-// menu's style; each item an icon and its whole phrase, drawn glyphs (glyph.tsx).
+// its place on a narrow window, and Manage fields (#92), a dialog over the menu, which stays open
+// behind it. Opening the menu changes nothing in the view. MUI's, in the Filters menu's style; each
+// item an icon and its whole phrase, drawn glyphs (glyph.tsx).
 import Box from "@mui/material/Box";
 import ListItemIcon from "@mui/material/ListItemIcon";
 import ListItemText from "@mui/material/ListItemText";
@@ -11,7 +12,8 @@ import MenuList from "@mui/material/MenuList";
 import Popover from "@mui/material/Popover";
 import { useRef, useState } from "react";
 import { ColorByChoices, useColorByName } from "./ColorBy.tsx";
-import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET } from "./glyph.tsx";
+import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET, SWITCH } from "./glyph.tsx";
+import { ManageFields } from "./ManageFields.tsx";
 import { keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
 import { BarButton } from "./Toolbar.tsx";
@@ -29,6 +31,7 @@ export function ViewMenu() {
     const [open, setOpen] = useState<Open>(null);
     // Back from Color by in the menu's place, its row takes the focus again.
     const [back, setBack] = useState(false);
+    const [managing, setManaging] = useState(false);
     const rowsRef = useRef<HTMLUListElement>(null);
     if (analysis === null) return null;
 
@@ -36,6 +39,7 @@ export function ViewMenu() {
         setAnchor(null);
         setOpen(null);
         setBack(false);
+        setManaging(false);
     };
     const run = (action: () => void) => () => {
         close();
@@ -116,6 +120,19 @@ export function ViewMenu() {
                             ›
                         </span>
                     </MenuItem>
+                    <MenuItem
+                        className="vm-fields"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                            setOpen(null);
+                            setManaging(true);
+                        }}
+                    >
+                        <ListItemIcon>
+                            <Glyph d={SWITCH} />
+                        </ListItemIcon>
+                        <ListItemText>Manage fields</ListItemText>
+                    </MenuItem>
                 </MenuList>
                 {open === null || open.side === "place" ? null : (
                     <Submenu row={open.row} side={open.side} label="Color by">
@@ -145,6 +162,7 @@ export function ViewMenu() {
                 slotProps={{ paper: { className: "fm vm", role: "dialog", "aria-label": "View" } }}
             >
                 {body}
+                {managing ? <ManageFields onClose={() => setManaging(false)} /> : null}
             </Popover>
         </Box>
     );
