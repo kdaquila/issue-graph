@@ -1421,7 +1421,7 @@ describe("the bar and the header (#62)", () => {
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
     });
 
-    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88)", async () => {
+    it("shows the mark beside the title, named Issue Graph, and the same file is the favicon (#81, #88, #90)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const brand = document.querySelector<HTMLElement>("header.top .brand")!;
@@ -1433,9 +1433,14 @@ describe("the bar and the header (#62)", () => {
         expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="\.\/logo\.svg" \/>/);
         const svg = readFileSync(resolve(import.meta.dirname, "../src/page/logo.svg"), "utf8");
         expect(svg).toMatch(/^<svg /);
-        // The butterfly (#88): its 40-unit grid and the wings' gradient.
+        // The owner's hub (#90): its 40-unit grid, monochrome: no gradient, and no colour but the
+        // tile's and white, in every fill and stroke.
         expect(svg).toContain('viewBox="0 0 40 40"');
-        expect(svg).toMatch(/stop-color="#7fd6ff"[\s\S]*stop-color="#b08cff"/);
+        expect(svg).not.toMatch(/gradient|stop-color/i);
+        const colours = [...svg.matchAll(/(?:fill|stroke)="([^"]*)"/g)].map((m) => m[1]);
+        expect(new Set(colours)).toEqual(new Set(["#201E1B", "#fff"]));
+        expect(svg.match(/<line /g)).toHaveLength(6);
+        expect(svg.match(/<circle /g)).toHaveLength(6);
     });
 
     it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {
