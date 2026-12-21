@@ -921,8 +921,8 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         expect(within(panel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12");
         expect(card("PLAT-1").classList.contains("arrow-end")).toBe(true);
         expect(card("PLAT-12").classList.contains("arrow-end")).toBe(true);
-        // Nothing else changes: no card is faded as a trace would.
-        expect(document.querySelectorAll(".card.m-faded, .link.m-faded")).toHaveLength(0);
+        // Nothing else changes: no card takes the selected state.
+        expect(document.querySelectorAll(".m-selected")).toHaveLength(0);
         expect(store.getState().selected).toBeNull();
 
         pressKey("Escape");
@@ -1440,12 +1440,7 @@ describe("arrowheads keep one size (#59)", () => {
     it("sizes every marker in user space, the same size, not by the line's stroke", async () => {
         const store = await open();
         const markers = [...document.querySelectorAll("marker")];
-        expect(markers.map((m) => m.id).toSorted()).toEqual([
-            "ig-arrow-hover",
-            "ig-arrow-plain",
-            "ig-arrow-sel",
-            "ig-arrow-up",
-        ]);
+        expect(markers.map((m) => m.id).toSorted()).toEqual(["ig-arrow-hover", "ig-arrow-plain", "ig-arrow-sel"]);
         for (const m of markers) {
             expect(m.getAttribute("markerUnits")).toBe("userSpaceOnUse");
             expect(Number(m.getAttribute("markerWidth"))).toBe(ARROWHEAD);
