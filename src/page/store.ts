@@ -9,7 +9,7 @@ import { ancestors, label } from "../core/model.ts";
 import { planInfo } from "../plan/plan.ts";
 import { createDockSlice, type PanelView, type DockState } from "./dock-slice.ts";
 import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
-import { cardChips, type CardChips } from "./card-chip.ts";
+import { cardChips, optionSwatches, type CardChips, type Swatch } from "./card-chip.ts";
 import {
     facetsOf,
     filterView,
@@ -422,6 +422,23 @@ export function cardChipsOf(s: {
     const c = cardChips(analysis.model, facetsOf(analysis.model.input), cardChip);
     chipsMemo.set(analysis, { id: cardChip, chips: c });
     return c;
+}
+
+const swatchesMemo = new WeakMap<Input["meta"], Map<string, ReadonlyMap<string, Swatch> | null>>();
+
+/**
+ * The panel's swatches for one facet's options (#120, `optionSwatches`), by the facet's id (`status`,
+ * `type`, `field:<id>`), memoised on the input's metadata; null for a facet without colours or not one
+ * of the input's.
+ */
+export function swatchesOf(input: Input, facetId: string): ReadonlyMap<string, Swatch> | null {
+    let known = swatchesMemo.get(input.meta);
+    if (known === undefined) swatchesMemo.set(input.meta, (known = new Map()));
+    if (!known.has(facetId)) {
+        const facet = facetsOf(input).find((f) => f.id === facetId);
+        known.set(facetId, facet === undefined ? null : optionSwatches(facet));
+    }
+    return known.get(facetId) ?? null;
 }
 
 export const GraphStoreContext = createContext<StoreApi<GraphState> | null>(null);

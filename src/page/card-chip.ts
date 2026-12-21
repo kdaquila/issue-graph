@@ -6,7 +6,7 @@
 // item shows one chip per value, in the options' order; an item with no value shows none.
 // Pure: no DOM, no React (.claude/rules/page.md).
 import type { Model } from "../core/model.ts";
-import { cssColor, NO_VALUE, type Facet } from "./filters.ts";
+import { cssColor, NO_VALUE, STATUS, type Facet } from "./filters.ts";
 
 /**
  * The built-in palette, for options the tracker gives no colour: mid-tone hues (Tableau 10's), each
@@ -55,6 +55,17 @@ export function swatches(facet: Facet): Swatch[] {
         place += 1;
         return [{ id: o.id, name: o.name, color, text: textOn(color) }];
     });
+}
+
+/**
+ * The swatches the side panel shows beside a facet's options (#120), by option id, in the card
+ * chip's colours (`swatches`), so a status or an option looks the same on a card, in the Filters
+ * menu and in the panel: Status's always (its chips are the cards' by default), another facet's
+ * only where some option has a colour of its own, and none (null) where none has.
+ */
+export function optionSwatches(facet: Facet): ReadonlyMap<string, Swatch> | null {
+    if (facet.id !== STATUS && !facet.options.some((o) => cssColor(o.color) !== undefined)) return null;
+    return new Map(swatches(facet).map((s) => [s.id, s]));
 }
 
 const NO_CHIPS: readonly Swatch[] = [];

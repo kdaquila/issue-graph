@@ -12,7 +12,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { StoreApi } from "zustand";
 import { validateChangeset } from "../src/core/validate.ts";
 import { App } from "../src/page/App.tsx";
+import { swatches } from "../src/page/card-chip.ts";
 import { editsKey } from "../src/page/edit-slice.ts";
+import { facets } from "../src/page/filters.ts";
 import { ARROWHEAD, dropRefusal, LINE_INSET, movedLink, trimEnd } from "../src/page/Graph.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { createGraphStore, type GraphState } from "../src/page/store.ts";
@@ -495,6 +497,121 @@ describe("the editors", () => {
         expect(changes()).toBe("Changes (0)");
         expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Redo" })).toBeNull();
+    });
+});
+
+/** A colour as jsdom gives it back from an inline style, to compare a hex code with a style (#120). */
+function css(color: string): string {
+    const el = document.createElement("i");
+    el.style.background = color;
+    return el.style.background;
+}
+
+/** The `other` fixture with fields, Component's options coloured and Priority's not (#120). */
+function coloured(): string {
+    const doc = JSON.parse(withFields()) as { meta: { fields: { id: string; options?: { color?: string }[] }[] } };
+    const comp = doc.meta.fields.find((f) => f.id === "comp")!;
+    comp.options![0]!.color = "RED";
+    comp.options![1]!.color = "#1a7f37";
+    return JSON.stringify(doc);
+}
+
+/** A status's card chip colour in an input (#110). */
+function statusColour(text: string, id: string): string {
+    return swatches(facets(JSON.parse(text) as never).find((f) => f.id === "status")!).find((s) => s.id === id)!.color;
+}
+
+describe("the panel's colours (#120)", () => {
+    it("shows Status with its card chip's colours, closed and open", async () => {
+        const text = coloured();
+        await open("PLAT-4", text);
+        const field = within(panel()).getByRole("combobox", { name: "Status" });
+        // Closed: the item's status (In Progress) after its swatch, the colour of its card's chip.
+        const chip = card("PLAT-4").querySelector<HTMLElement>(".cchip")!;
+        expect(chip.textContent).toBe("In Progress");
+        expect(field.querySelector<HTMLElement>(".swatch")?.style.background).toBe(
+            css(chip.style.getPropertyValue("--cc")),
+        );
+        // Open: every status after its own swatch; none in a category's colours.
+        fireEvent.mouseDown(field);
+        const list = screen.getByRole("listbox");
+        for (const [name, id] of [
+            ["To Do", "10000"],
+            ["In Progress", "10001"],
+            ["Done", "10002"],
+            ["Won't Do", "10003"],
+        ] as const) {
+            const option = within(list).getByRole("option", { name });
+            expect(option.querySelector<HTMLElement>(".swatch")?.style.background).toBe(css(statusColour(text, id)));
+        }
+        expect(document.querySelector(".MuiPopover-root .chip, .MuiPopover-root [class*='c-']")).toBeNull();
+        fireEvent.keyDown(list, { key: "Escape" });
+    });
+
+    it("shows a select field's swatches where its options have colours, closed and open, and none where not", async () => {
+        await open("PLAT-4", coloured());
+        const component = within(panel()).getByRole("combobox", { name: "Component" });
+        expect([...component.querySelectorAll<HTMLElement>(".swatch")].map((s) => s.style.background)).toEqual([
+            css("#cf222e"),
+        ]);
+        fireEvent.mouseDown(component);
+        let list = screen.getByRole("listbox");
+        expect(
+            within(list)
+                .getAllByRole("option")
+                .map((o) => o.querySelector<HTMLElement>(".swatch")?.style.background),
+        ).toEqual([css("#cf222e"), css("#1a7f37")]);
+        fireEvent.keyDown(list, { key: "Escape" });
+        // Priority's options have no colours: no swatch, closed or open.
+        const priority = within(panel()).getByRole("combobox", { name: "Priority" });
+        fireEvent.mouseDown(priority);
+        list = screen.getByRole("listbox");
+        expect(list.querySelector(".swatch")).toBeNull();
+        fireEvent.click(within(list).getByRole("option", { name: "High" }));
+        expect(within(panel()).getByRole("combobox", { name: "Priority" }).textContent).toBe("High");
+        expect(within(panel()).getByRole("combobox", { name: "Priority" }).querySelector(".swatch")).toBeNull();
+        // Type's have none either.
+        expect(within(panel()).getByRole("combobox", { name: "Type" }).querySelector(".swatch")).toBeNull();
+    });
+
+    it("lists Parent, Blocked by, Blocks and Children as text, each with its status's small chip at the end", async () => {
+        const store = await open("PLAT-3");
+        const row = (part: string) => within(panel()).getByRole("region", { name: part }).querySelector("li")!;
+        for (const [part, id, title] of [
+            ["Parent", "PLAT-1", "Self-service onboarding"],
+            ["Blocked by", "PLAT-2", "Sign-up flow"],
+        ] as const) {
+            const li = row(part);
+            const line = li.querySelector<HTMLElement>(".iline")!;
+            expect(line.querySelector(".key")?.textContent).toBe(id);
+            expect(line.querySelector(".ti")?.textContent).toBe(title);
+            // The line, then the status's chip, then the ×: the chip in its card chip's colours.
+            expect([...li.children].map((c) => c.matches(".iline") || c.matches(".schip") || c.tagName)).toEqual([
+                true,
+                true,
+                "BUTTON",
+            ]);
+            expect(li.children[2]?.getAttribute("aria-label")).toMatch(/^(Clear the parent|Remove the link)/);
+            const chip = li.querySelector<HTMLElement>(".schip")!;
+            const cardChip = card(id).querySelector<HTMLElement>(".cchip")!;
+            expect(chip.textContent).toBe(cardChip.textContent);
+            expect(chip.style.getPropertyValue("--cc")).toBe(cardChip.style.getPropertyValue("--cc"));
+            expect(chip.style.getPropertyValue("--ct")).toBe(cardChip.style.getPropertyValue("--ct"));
+        }
+        // No pill and no category's colours left in the details.
+        expect(panel().querySelector(".ichip, .c-open, .c-active, .c-closed")).toBeNull();
+        // A click on the line jumps to the item.
+        fireEvent.click(row("Parent").querySelector(".iline")!);
+        expect(store.getState().selected).toBe("PLAT-1");
+        await waitFor(() => within(panel()).getByRole("region", { name: "Children" }).querySelector(".iline"));
+        expect(
+            [...within(panel()).getByRole("region", { name: "Children" }).querySelectorAll(".iline .key")].map(
+                (k) => k.textContent,
+            ),
+        ).toEqual(["PLAT-2", "PLAT-3", "PLAT-14"]);
+        const blocks = within(panel()).getByRole("region", { name: "Blocks" });
+        expect(blocks.querySelector(".iline .key")?.textContent).toBe("PLAT-12");
+        expect(blocks.querySelector(".schip")).not.toBeNull();
     });
 });
 
@@ -1717,17 +1834,24 @@ describe("the details' link and scroll (#57)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts the link at the source beside the panel's 'Details' heading, and the body has no scroll box of its own", async () => {
+    it("puts the link at the source at the top of the Details tab, above Title, and the body has no scroll box of its own", async () => {
         await open("PLAT-3", withLongBody());
         const details = panel().querySelector(".details")!;
         const link = within(panel()).getByRole("link", { name: "Open PLAT-3 at the source ↗" });
         expect(link.getAttribute("href")).toBe("https://example.com/acme/plat/3");
-        // In the title bar after the headings, "Details" and "Changes (0)" (#82, #103), before the details themselves.
+        // The details' first line, above Title, inside the body that scrolls (#120); not in the
+        // title bar, which holds the headings, "Details" and "Changes (0)" (#103), and × alone.
         const bar = panel().querySelector<HTMLElement>(".panel-hd")!;
-        expect(bar.contains(link)).toBe(true);
-        expect(within(bar).getAllByRole("tab")[0]!.textContent).toBe("Details");
-        expect(link.previousElementSibling?.classList.contains("panel-tabs")).toBe(true);
-        expect(details.contains(link)).toBe(false);
+        expect(bar.contains(link)).toBe(false);
+        expect(
+            within(bar)
+                .getAllByRole("tab")
+                .map((t) => t.textContent),
+        ).toEqual(["Details", "Changes (0)"]);
+        expect(within(bar).queryByRole("link")).toBeNull();
+        expect(details.firstElementChild).toBe(link);
+        expect(link.nextElementSibling?.getAttribute("aria-label")).toBe("Title");
+        expect(panel().querySelector(".panel-body")!.contains(link)).toBe(true);
         const md = details.querySelector(".md")!;
         expect(link.compareDocumentPosition(md) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(md.querySelectorAll("p")).toHaveLength(80);

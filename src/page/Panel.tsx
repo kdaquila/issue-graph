@@ -51,13 +51,12 @@ const TAB_ID: Record<PanelView, string> = { details: "panel-tab-details", change
 
 /**
  * What's selected, as the panel shows it (null with nothing selected): its Details heading
- * ("Details" for an item, #82, whose title is its first part; "#a blocks #b" for an arrow), what
- * sits beside it (an item's link at the source), its body, and `name`, what's selected in words, for
- * the collapsed strip's accessible name.
+ * ("Details" for an item, #82, whose title is its first part; "#a blocks #b" for an arrow), its
+ * body (an item's opening with its link at the source, #120), and `name`, what's selected in words,
+ * for the collapsed strip's accessible name.
  */
 function useSelection(): {
     heading: string;
-    beside: ReactNode;
     name: string;
     body: ReactNode;
     clear: () => void;
@@ -72,7 +71,6 @@ function useSelection(): {
     if (arrow !== null)
         return {
             heading: arrowHeading(analysis, arrow),
-            beside: null,
             name: arrowHeading(analysis, arrow),
             body: <ArrowDetails analysis={analysis} arrow={arrow} />,
             clear: () => selectArrow(null),
@@ -82,13 +80,6 @@ function useSelection(): {
     const key = label(analysis.model, item.id);
     return {
         heading: "Details",
-        // The link beside the heading (#82; #57 had it as the details' first line).
-        beside:
-            item.url === undefined ? null : (
-                <Link className="source-link" href={item.url} target="_blank" rel="noreferrer" noWrap>
-                    Open {key} at the source ↗
-                </Link>
-            ),
         name: `${key} ${item.title}`,
         body: <ItemDetails analysis={analysis} id={item.id} />,
         clear: () => select(null),
@@ -178,13 +169,13 @@ function ViewBody({ shown }: { shown: ReturnType<typeof useSelection> }) {
     );
 }
 
-/** What sits after the headings on Details: the item's link at the source and × to clear the selection. */
+/** What sits after the headings on Details: × to clear the selection, at the bar's right end. */
 function Beside({ shown }: { shown: ReturnType<typeof useSelection> }) {
     const view = useGraph((s) => s.panelView);
     if (view !== "details" || shown === null) return <span className="panel-hd-fill" />;
     return (
         <>
-            {shown.beside ?? <span className="panel-hd-fill" />}
+            <span className="panel-hd-fill" />
             <IconButton size="small" aria-label="Clear the selection" onClick={shown.clear}>
                 ×
             </IconButton>
@@ -399,7 +390,7 @@ function moveHint(grips: SelectedArrow["grips"]): string {
  * The selected item, every part a heading with its value or controls under it (#82), in order: its
  * title, status, type, parent, each of the input's fields, labels, assignees, blocked by, blocks, the
  * waits it inherits, children, "Outside this graph" (its `external` links as text, #24) and its body.
- * Its link at the source sits in the panel's title bar.
+ * Its link at the source opens them, above the title (#120).
  */
 export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }) {
     const input = useGraph((s) => s.input);
@@ -418,6 +409,13 @@ export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }
     const outsideParent = external.find((x) => x.rel === "parent");
     return (
         <div className="details">
+            {/* The link at the source opens the details, above Title, scrolling with them (#120; in
+                the title bar from #82, the details' first line in #57). */}
+            {item.url === undefined ? null : (
+                <Link className="source-link" href={item.url} target="_blank" rel="noreferrer" noWrap>
+                    Open {label(model, id)} at the source ↗
+                </Link>
+            )}
             <TitleEditor key={`title:${id}`} id={id} title={item.title} />
             <StatusEditor analysis={analysis} id={id} />
             <TypeEditor analysis={analysis} id={id} />

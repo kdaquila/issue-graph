@@ -2,7 +2,7 @@
 // controls under it (`Part`). The title in place (with Save and Cancel, as the body has, #97), the body as Markdown with a preview (never HTML),
 // the status, type and fields through selects and fields, the parent through a combobox picker with
 // an × to clear it, and Blocked by, Blocks and Children as one kind of list (`RelationList`): a row
-// per item, its chip and an ×, and an "Add …" picker under them. Each edit goes to the store's edit
+// per item, its line (key, title, status chip) and an ×, and an "Add …" picker under them. Each edit goes to the store's edit
 // slice, which folds it into the pending ops; nothing here keeps an edit of its own once it's
 // committed. The controls are MUI's (#394).
 import Autocomplete from "@mui/material/Autocomplete";
@@ -25,7 +25,8 @@ import type { ListImperativeAPI } from "react-window";
 import type { Field, FieldValue } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
-import { categoryClass, ItemChip } from "./chips.tsx";
+import { fieldFacet } from "./filters.ts";
+import { ItemLine, OptionName, useOptionSwatches } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { keepEscape as menuKeepsEscape } from "./menus.tsx";
 import { JudgeQueue, PickerListbox, PickerRowsContext, type Judgement } from "./PickerList.tsx";
@@ -377,9 +378,13 @@ function Choice({
     );
 }
 
-/** The status: one of the input's statuses, its chip coloured by its category (#82). */
+/**
+ * The status: one of the input's statuses (#82), each after its colour's swatch, the card chip's
+ * (#120), in the field and in its list.
+ */
 export function StatusEditor({ analysis, id }: { analysis: Analysis; id: string }) {
     const edit = useGraph((s) => s.edit);
+    const colours = useOptionSwatches("status");
     const item = analysis.model.items.get(id);
     if (item === undefined) return null;
     return (
@@ -391,7 +396,7 @@ export function StatusEditor({ analysis, id }: { analysis: Analysis; id: string 
             >
                 {analysis.model.input.meta.statuses.map((st) => (
                     <MenuItem key={st.id} value={st.id}>
-                        <span className={`chip ${categoryClass(st.category)}`}>{st.name}</span>
+                        <OptionName swatch={colours?.get(st.id)} name={st.name} />
                     </MenuItem>
                 ))}
             </Choice>
@@ -399,9 +404,13 @@ export function StatusEditor({ analysis, id }: { analysis: Analysis; id: string 
     );
 }
 
-/** The type: one of the input's types, or none (#82). Not shown where the input has no types. */
+/**
+ * The type: one of the input's types, or none (#82). Not shown where the input has no types. Each
+ * after its swatch where the types have colours (#120).
+ */
 export function TypeEditor({ analysis, id }: { analysis: Analysis; id: string }) {
     const edit = useGraph((s) => s.edit);
+    const colours = useOptionSwatches("type");
     const item = analysis.model.items.get(id);
     const types = analysis.model.input.meta.types ?? [];
     if (item === undefined || (types.length === 0 && (item.type ?? null) === null)) return null;
@@ -417,7 +426,7 @@ export function TypeEditor({ analysis, id }: { analysis: Analysis; id: string })
                 </MenuItem>
                 {types.map((t) => (
                     <MenuItem key={t.id} value={t.id}>
-                        {t.name}
+                        <OptionName swatch={colours?.get(t.id)} name={t.name} />
                     </MenuItem>
                 ))}
             </Choice>
@@ -428,10 +437,12 @@ export function TypeEditor({ analysis, id }: { analysis: Analysis; id: string })
 /**
  * One of the input's fields, under its name (#82): a select of its options (single, with None), a
  * list of checkboxes (multi), the browser's date field (date), or a field committed on Enter or on
- * leaving it, Escape putting it back (number and text). Clearing it removes the value.
+ * leaving it, Escape putting it back (number and text). Clearing it removes the value. A select
+ * field's options each after their swatch where its options have colours (#120), closed and open.
  */
 export function FieldEditor({ id, field, value }: { id: string; field: Field; value: FieldValue | undefined }) {
     const edit = useGraph((s) => s.edit);
+    const colours = useOptionSwatches(fieldFacet(field.id));
     const set = (v: FieldValue | null) => edit({ kind: "setField", item: id, field: field.id, value: v });
     const options = field.options ?? [];
     const name = field.name;
@@ -449,7 +460,7 @@ export function FieldEditor({ id, field, value }: { id: string; field: Field; va
                     </MenuItem>
                     {options.map((o) => (
                         <MenuItem key={o.id} value={o.id}>
-                            {o.name}
+                            <OptionName swatch={colours?.get(o.id)} name={o.name} />
                         </MenuItem>
                     ))}
                 </Choice>
@@ -475,10 +486,13 @@ export function FieldEditor({ id, field, value }: { id: string; field: Field; va
                         ids.length === 0 ? (
                             <em className="muted">None</em>
                         ) : (
-                            options
-                                .filter((o) => ids.includes(o.id))
-                                .map((o) => o.name)
-                                .join(", ")
+                            <span className="opt-names">
+                                {options
+                                    .filter((o) => ids.includes(o.id))
+                                    .map((o) => (
+                                        <OptionName key={o.id} swatch={colours?.get(o.id)} name={o.name} />
+                                    ))}
+                            </span>
                         )
                     }
                     inputProps={{ "aria-label": name }}
@@ -487,6 +501,13 @@ export function FieldEditor({ id, field, value }: { id: string; field: Field; va
                     {options.map((o) => (
                         <MenuItem key={o.id} value={o.id}>
                             <Checkbox size="small" checked={picked.includes(o.id)} />
+                            {colours === null ? null : (
+                                <i
+                                    className="swatch opt-swatch"
+                                    style={{ background: colours.get(o.id)?.color }}
+                                    aria-hidden="true"
+                                />
+                            )}
                             <ListItemText primary={o.name} />
                         </MenuItem>
                     ))}
@@ -590,13 +611,24 @@ function judgement(analysis: Analysis, keyOf: (id: string) => string, judge: (id
 }
 
 /**
- * One row of a part: the item's chip (a click jumps to it) and an × that undoes the relation. The
- * parent's row and every row of Blocked by, Blocks and Children (#82).
+ * One row of a part: the item as a line (#120: its key and title, a click jumping to it, then its
+ * status's small chip) and an × that undoes the relation. The parent's row and every row of
+ * Blocked by, Blocks and Children (#82).
  */
-function Row({ id, remove, onRemove }: { id: string; remove: string; onRemove: () => void }) {
+function Row({
+    analysis,
+    id,
+    remove,
+    onRemove,
+}: {
+    analysis: Analysis;
+    id: string;
+    remove: string;
+    onRemove: () => void;
+}) {
     return (
         <li className="removable">
-            <ItemChip id={id} withTitle />
+            <ItemLine analysis={analysis} id={id} />
             <IconButton size="small" aria-label={remove} title={remove} onClick={onRemove}>
                 ×
             </IconButton>
@@ -605,7 +637,7 @@ function Row({ id, remove, onRemove }: { id: string; remove: string; onRemove: (
 }
 
 /**
- * Blocked by, Blocks and Children alike (#82): a row per item, its chip and an × (`remove` says what
+ * Blocked by, Blocks and Children alike (#82): a row per item, its line and an × (`remove` says what
  * it does), then an "Add …" picker whose matches `refuse` judges, a refused one shown disabled with
  * its reason; a pick goes through `add`, which says why if it's refused all the same.
  */
@@ -639,7 +671,7 @@ function RelationList({
             ) : (
                 <ul className="chips rel-list">
                     {ids.map((o) => (
-                        <Row key={o} id={o} remove={remove(o)} onRemove={() => onRemove(o)} />
+                        <Row key={o} analysis={analysis} id={o} remove={remove(o)} onRemove={() => onRemove(o)} />
                     ))}
                 </ul>
             )}
@@ -744,7 +776,7 @@ export function ChildrenEditor({ analysis, id }: { analysis: Analysis; id: strin
 }
 
 /**
- * The parent (#82): its chip and an × that moves the item to the top level, or "None (top level)"
+ * The parent (#82): its line and an × that moves the item to the top level, or "None (top level)"
  * (or a parent outside the graph, `outside`), then a picker to set it, whose matches are judged as
  * Children's are. Replaces #361's Change parent and Move to the top level.
  */
@@ -760,6 +792,7 @@ export function ParentEditor({ analysis, id, outside }: { analysis: Analysis; id
             {parent !== null ? (
                 <ul className="chips rel-list">
                     <Row
+                        analysis={analysis}
                         id={parent}
                         remove={`Clear the parent: ${label(model, id)} moves to the top level`}
                         onRemove={() => edit({ kind: "setParent", item: id, parent: null })}

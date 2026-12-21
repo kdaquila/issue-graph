@@ -2108,7 +2108,8 @@ describe("the address row (#36)", () => {
     it("goes up through the path's parent node, and the source clears the selection (#115: no Up button)", async () => {
         const store = await openSample();
         act(() => store.getState().jump("334"));
-        fireEvent.click(screen.getByRole("button", { name: /^#333 / }));
+        // The path's node: the panel's Parent row names #333 too (#120).
+        fireEvent.click(within(nav()).getByRole("button", { name: /^#333 / }));
         expect(store.getState().selected).toBe("333");
         fireEvent.click(screen.getByRole("button", { name: "example-org/sample-app" }));
         expect(store.getState().selected).toBeNull();
