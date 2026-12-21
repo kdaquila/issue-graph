@@ -12,7 +12,7 @@ import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts"
 import { filterView } from "../src/page/filter-store.ts";
 import { sideFor } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
-import type { LayoutEngine } from "../src/page/layout.ts";
+import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
 import { loadInput, readInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
 import { otherWithFields } from "./helpers.ts";
@@ -103,6 +103,17 @@ function onScreen(id: string): { x: number; y: number } {
     if (m === null) throw new Error(`no node ${id}`);
     const v = viewport();
     return { x: v.x + Number(m[1]) * v.zoom, y: v.y + Number(m[2] ?? 0) * v.zoom };
+}
+
+/**
+ * Where a node's ▸ or ▾ is centred on screen (#95): 11 in from its left side, 28 wide, and halfway
+ * down a card or an open box's header.
+ */
+function toggleOnScreen(id: string): { x: number; y: number } {
+    const at = onScreen(id);
+    const { zoom } = viewport();
+    const box = document.querySelector(`.react-flow__node[data-id="${id}"] > .box`) !== null;
+    return { x: at.x + 25 * zoom, y: at.y + (box ? BOX_HEADER / 2 : CARD.height / 2) * zoom };
 }
 
 /** Lets the view's animations (at most 250 ms) and the frame before them finish. */
@@ -502,15 +513,16 @@ describe("the graph", () => {
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(false));
     });
 
-    // #26: ▸ and ▾ leave the view still, the toggled item's top left where it was on screen.
-    it("opens and closes a box without moving the view under it", async () => {
+    // #26, #95: ▸ and ▾ leave the view still, the toggled item's ▸ or ▾ where it was on screen.
+    it("opens and closes a box without moving the view under it, or the toggle under the pointer", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         await viewItem("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         const before = viewport();
-        const at = onScreen("PLAT-3");
+        const at = toggleOnScreen("PLAT-3");
+        const top = onScreen("PLAT-3");
 
         fireEvent.click(screen.getByRole("button", { name: "Close PLAT-3" }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-10"]')).toBeNull());
@@ -518,15 +530,17 @@ describe("the graph", () => {
         expect(viewport().zoom).toBe(before.zoom);
         // The layout moved it (closed, it's a card, laid out again), the view moved with it.
         expect(viewport()).not.toEqual(before);
-        expect(onScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
-        expect(onScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
+        // A card is 6 taller than a box's header, so its top left sits 3 higher, its ▸ where ▾ was.
+        expect(onScreen("PLAT-3").y).toBeCloseTo(top.y - 3 * before.zoom, 2);
+        expect(toggleOnScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
+        expect(toggleOnScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-3 / }));
         await waitFor(() => card("PLAT-10"));
         await settled();
         expect(viewport().zoom).toBe(before.zoom);
-        expect(onScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
-        expect(onScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
+        expect(toggleOnScreen("PLAT-3").x).toBeCloseTo(at.x, 2);
+        expect(toggleOnScreen("PLAT-3").y).toBeCloseTo(at.y, 2);
     });
 
     // #26: a press that moves a pixel or two on its way up was a pan to React Flow (its drag
@@ -579,7 +593,7 @@ describe("the graph", () => {
         expect(viewport()).toEqual(before);
     });
 
-    it("brings a wide box's ▾, at its header's right end, into view on keyboard focus (#64)", async () => {
+    it("brings a box's ▾, at its header's left end, into view on keyboard focus (#64, #95)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         await viewItem("Expand all");
@@ -593,15 +607,15 @@ describe("the graph", () => {
             fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
         });
         await settled();
-        const node = document.querySelector<HTMLElement>('.react-flow__node[data-id="PLAT-1"]')!;
-        const right = () => onScreen("PLAT-1").x + Number.parseFloat(node.style.width) * viewport().zoom;
-        expect(right()).toBeGreaterThan(1200);
+        // Zoomed in on the pane's middle, PLAT-1's box starts off the pane's left side.
+        expect(onScreen("PLAT-1").x).toBeLessThan(0);
         fireEvent.keyDown(document.body, { key: "Tab" });
         act(() => screen.getByRole("button", { name: "Close PLAT-1" }).focus());
         await settled();
-        // The header's last 380 is on screen: its right end, where ▾ sits, inside the pane.
-        expect(right()).toBeLessThanOrEqual(1200);
-        expect(right()).toBeGreaterThan(0);
+        // The header's first 380 is on screen: its left end, where ▾ sits, inside the pane.
+        expect(toggleOnScreen("PLAT-1").x).toBeGreaterThan(0);
+        expect(onScreen("PLAT-1").x).toBeGreaterThanOrEqual(0);
+        expect(onScreen("PLAT-1").x + 380 * viewport().zoom).toBeLessThanOrEqual(1200);
     });
 
     it("jumps to a search match, opening its ancestors", async () => {
@@ -1210,7 +1224,7 @@ describe("cards and boxes (#64)", () => {
     });
     afterAll(() => style.remove());
 
-    it("puts the title on the first line, the key, status, count and bar on the second, and ▸ or ▾ last", async () => {
+    it("puts ▸ or ▾ first, at the left, then the title on the first line, the key, status, count and bar on the second (#95)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const main = card("PLAT-1").querySelector(".card-main")!;
@@ -1218,17 +1232,24 @@ describe("cards and boxes (#64)", () => {
         expect(main.querySelector(".ti")!.textContent).toBe("Self-service onboarding");
         // The bar describes the card's button, which it now sits in.
         expect(main.getAttribute("aria-describedby")).toBe(main.querySelector(".leafbar")!.id);
+        // ▸ is the card's first button, before its main button, 11 in from the left (10 inside the
+        // 1 px border) as ▾ is on a header, and the title starts 8 after it.
         const buttons = [...card("PLAT-1").querySelectorAll("button")];
-        expect(buttons.at(-1)!.getAttribute("aria-label")).toBe("Open PLAT-1 (3 inside)");
+        expect(buttons[0]!.getAttribute("aria-label")).toBe("Open PLAT-1 (3 inside)");
+        expect(buttons[0]!.nextElementSibling!.contains(main)).toBe(true);
+        expect(getComputedStyle(buttons[0]!).marginLeft).toBe("10px");
+        expect(getComputedStyle(main).paddingLeft).toBe("8px");
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
         // A leaf has a title and a second line, and no ▸.
         expect(headerLines(card("PLAT-14").querySelector(".card-main")!)).toEqual([["ti"], ["key", "chip"]]);
         expect(card("PLAT-14").querySelector(".toggle")).toBeNull();
+        expect(getComputedStyle(card("PLAT-14").querySelector(".card-main")!).paddingLeft).not.toBe("8px");
         const header = card("PLAT-1").querySelector(".box-hd")!;
         expect(headerLines(header.querySelector(".box-main")!)).toEqual([["ti"], ["key", "chip", "count", "leafbar"]]);
-        expect(header.lastElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1");
+        expect(header.firstElementChild!.getAttribute("aria-label")).toBe("Close PLAT-1");
+        expect(header.firstElementChild!.nextElementSibling!.querySelector(".box-main")).not.toBeNull();
     });
 
     it("shows a cut title in full in a hover card, and an uncut one not at all", async () => {
