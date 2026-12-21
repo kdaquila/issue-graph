@@ -18,6 +18,9 @@
     --prog-fg: var(--mui-palette-ig-activeFg);
     --done-bg: var(--ink);
     --done-fg: var(--bg);
+    /* The page's left and right inset (#94): the header, the address row, the bar and the canvas's
+       zoom controls all start here, so their left edges line up at any width. */
+    --inset: max(2vw, 16px);
 }
 code {
     font-size: 0.92em;
@@ -78,7 +81,7 @@ code {
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 16px;
-    padding: 10px max(2vw, 16px) 8px;
+    padding: 10px var(--inset) 8px;
 }
 /* The mark (#81) beside the title: the pair keeps the title's baseline for the header's row, the
    mark centred on the title's line. */
@@ -111,7 +114,7 @@ code {
     min-width: 220px;
 }
 .live-problem {
-    margin: 0 max(2vw, 16px) 6px;
+    margin: 0 var(--inset) 6px;
     color: var(--bad);
     font-size: 14px;
     white-space: pre-wrap;
@@ -135,7 +138,7 @@ code {
     flex-wrap: wrap;
     align-items: center;
     gap: 14px 12px;
-    padding: 12px max(2vw, 16px) 10px;
+    padding: 12px var(--inset) 10px;
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
 }
@@ -231,6 +234,14 @@ code {
 .search {
     width: 260px;
 }
+/* Search (#94): about 400 px, half again its old 260, the room taken from the address bar. It counts
+   as 260 when the row decides to wrap, so the row wraps where it did, then grows to 400 before the
+   address bar takes the rest: never under 260 while the address bar has room. */
+.address-row .search {
+    width: auto;
+    flex: 1 0 260px;
+    max-width: 400px;
+}
 
 /* The address row (#36): the address bar on the left, taking the room left by Search at the right;
    on a narrow screen Search wraps under it. The two are one row's pair of fields (#45): the same
@@ -241,11 +252,10 @@ code {
     flex-wrap: wrap;
     align-items: center;
     gap: 12px;
-    padding: 10px max(2vw, 16px);
+    padding: 10px var(--inset);
     border-top: 1px solid var(--rule);
 }
 .address-row .search {
-    flex: none;
     margin-top: 0;
     margin-left: auto;
 }
@@ -694,6 +704,11 @@ code {
 }
 .react-flow__node {
     cursor: default;
+}
+/* The zoom and fit buttons (#94) start at the page's inset, in line with the address bar and View;
+   React Flow's panel margin is 15 px otherwise. The canvas starts at the page's left edge. */
+.graph .react-flow__panel.top.left {
+    margin-left: var(--inset);
 }
 .react-flow__controls-button {
     min-height: 0;
