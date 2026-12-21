@@ -129,10 +129,9 @@ function readJson(storage: Storage | undefined, key: string): unknown {
 export function restoreFilters(
     storage: Storage | undefined,
     model: Model,
-    plan: boolean,
 ): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> {
     const input = model.input;
-    const byDefault = defaultFilters(input, plan);
+    const byDefault = defaultFilters(input);
     const { filters, dropped } = sanitize(
         readJson(storage, filtersKey(input)),
         facetsOf(input),

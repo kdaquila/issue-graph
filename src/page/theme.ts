@@ -6,12 +6,10 @@
 import { createTheme } from "@mui/material/styles";
 
 /**
- * The active category's colour (a plan's active step's ring) and an open box's fill, beside MUI's
- * own palette: `--mui-palette-ig-…`. No chip takes a category's colour since #120: a status's chip
+ * An open box's fill, beside MUI's own palette: `--mui-palette-ig-…`. No chip takes a category's colour since #120: a status's chip
  * is the card chip's (`card-chip.ts`).
  */
 interface GraphColours {
-    activeBg: string;
     box: string;
 }
 
@@ -50,7 +48,6 @@ export const theme = createTheme({
                 text: { primary: INK.light, secondary: MUTED.light },
                 divider: "#c9c3b6",
                 ig: {
-                    activeBg: "#2f5f8a",
                     box: "rgb(255 255 255 / 0.35)",
                 },
             },
@@ -66,7 +63,6 @@ export const theme = createTheme({
                 text: { primary: INK.dark, secondary: MUTED.dark },
                 divider: "#3b3833",
                 ig: {
-                    activeBg: "#7fb0dc",
                     box: "rgb(255 255 255 / 0.035)",
                 },
             },

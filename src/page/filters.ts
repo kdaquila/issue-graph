@@ -60,12 +60,10 @@ export const STATUS = "status";
 
 /**
  * The filters a source opens with, and Clear filters and Reset view go back to (#77): Status set to
- * every open and active status, so closed items are hidden by a filter that shows as set. A plan
- * opens whole, done steps and all (#1), so its default sets nothing. An input whose statuses are all
- * closed (or none open) gets no default either: nothing to pick.
+ * every open and active status, so closed items are hidden by a filter that shows as set. An input
+ * whose statuses are all closed (or none open) gets no default: nothing to pick.
  */
-export function defaultFilters(input: Input, plan: boolean): Filters {
-    if (plan) return NO_FILTERS;
+export function defaultFilters(input: Input): Filters {
     const open = input.meta.statuses.filter((s) => s.category !== "closed").map((s) => s.id);
     if (open.length === 0 || open.length === input.meta.statuses.length) return NO_FILTERS;
     // Ordered as the facet lists them (open, then active), so a saved default reads as one.

@@ -1,5 +1,5 @@
 // The address row (#36), the page's first row since #103 folded the header into it: the mark and
-// the name at its left (and, while the server has plans, the Showing picker), then an address bar in the manner of a file
+// the name at its left, then an address bar in the manner of a file
 // explorer's (the selection's path: the source, each ancestor and the
 // selected item, with a › after each node that lists its children), and Search at its right end.
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
@@ -15,10 +15,9 @@ import Popover from "@mui/material/Popover";
 import type { PopperProps } from "@mui/material/Popper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
-import { planInfo } from "../plan/plan.ts";
 import { StatusChip } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Editors.tsx";
@@ -27,11 +26,10 @@ import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";
 
 /**
- * The page's top row (#103): the mark and "Issue Graph", `picker` (the plans' Showing, when there
- * are plans), then, once a graph is on screen, the address bar and Search. Without a graph (loading,
- * missing, refused) it holds the name and the picker only, so a plan can still be switched away from.
+ * The page's top row (#103): the mark and "Issue Graph", then, once a graph is on screen, the
+ * address bar and Search. Without a graph (loading, missing, refused) it holds the name only.
  */
-export function AddressRow({ picker }: { picker?: ReactNode }) {
+export function AddressRow() {
     const ready = useGraph((s) => s.analysis !== null);
     return (
         <Box className="address-row" component="header">
@@ -41,7 +39,6 @@ export function AddressRow({ picker }: { picker?: ReactNode }) {
                     Issue Graph
                 </Typography>
             </div>
-            {picker}
             {ready ? (
                 <>
                     <AddressBar />
@@ -73,7 +70,7 @@ function Search() {
     );
 }
 
-/** The root of every path: the source, named as the status bar names it (a plan by its title). */
+/** The root of every path: the source, by its name. */
 const ROOT = "";
 
 /**
@@ -284,8 +281,7 @@ function AddressBar() {
 
     if (analysis === null || input === null) return null;
     const { model } = analysis;
-    const plan = planInfo(input);
-    const rootName = plan?.title ?? input.source.name ?? input.source.kind ?? "Input";
+    const rootName = input.source.name ?? input.source.kind ?? "Input";
     const folded = Math.min(step, middle);
     const compact = step > middle;
 

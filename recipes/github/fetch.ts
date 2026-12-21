@@ -6,13 +6,12 @@
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
 import { spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
-import { writeAtomic } from "../../src/plan/cli.ts";
 import {
     ISSUES_QUERY,
     LABELS_QUERY,
@@ -450,6 +449,31 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
 }
 
 /** Runs the command line; returns the exit code. */
+/** Writes the text to a temporary file beside the target, then renames it over the target. */
+export function writeAtomic(file: string, text: string): void {
+    const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.${Date.now()}.tmp`);
+    writeFileSync(tmp, text, "utf8");
+    // Windows refuses a rename over a file another process has open for a moment (the server
+    // reading it): try again, briefly, before giving up.
+    for (let attempt = 0; ; attempt++) {
+        try {
+            renameSync(tmp, file);
+            return;
+        } catch (e) {
+            const code = (e as NodeJS.ErrnoException).code;
+            if (attempt >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+                try {
+                    unlinkSync(tmp);
+                } catch {
+                    // Already gone.
+                }
+                throw e;
+            }
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+        }
+    }
+}
+
 export function main(argv: readonly string[], gh: Gh = realGh, now = new Date()): number {
     try {
         const options = parseArgs(argv);
