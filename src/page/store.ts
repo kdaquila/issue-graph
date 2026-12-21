@@ -19,6 +19,7 @@ import {
     saveHidden,
     type FilterState,
 } from "./filter-store.ts";
+import { CORE_FIELDS } from "./fields.ts";
 import { STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import { openable, shownItems, type Link } from "./view.ts";
@@ -348,20 +349,20 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ filters: get().defaultFilters, filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
-            setFilterShown(id, shown) {
-                const { input, hiddenFilters, filters } = get();
-                if (input === null || id === STATUS || hiddenFilters.has(id) !== shown) return;
-                const hidden = new Set(hiddenFilters);
+            setFieldShown(id, shown) {
+                const { input, hiddenFields, filters } = get();
+                if (input === null || CORE_FIELDS.has(id) || hiddenFields.has(id) !== shown) return;
+                const hidden = new Set(hiddenFields);
                 if (shown) hidden.delete(id);
                 else hidden.add(id);
-                // A set filter taken out of the menu is cleared: nothing would show it's set.
+                // A set filter on a field turned off is cleared: nothing would show it's set (#92).
                 const picks = { ...filters.picks };
                 const ranges = { ...filters.ranges };
                 const wasSet = !shown && (id in picks || id in ranges);
                 delete picks[id];
                 delete ranges[id];
                 set({
-                    hiddenFilters: hidden,
+                    hiddenFields: hidden,
                     ...(wasSet ? { filters: { picks, ranges }, filterNote: null, focus: focus(null, "fit") } : {}),
                 });
                 saveHidden(storage, input, hidden);
