@@ -54,33 +54,35 @@ export function SourceLine({ now }: { now: () => number }) {
     );
     return plan !== null ? (
         <Typography component="span" className="source plan-head" aria-live="off">
-            Plan: <strong>{plan.title}</strong>
-            {plan.links.map((l) => (
-                <Link
-                    key={l.rel}
-                    className="plan-link"
-                    href={l.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={l.rel === "pr" ? "The pull request" : "The issue it serves"}
-                >
-                    {l.label}
-                </Link>
-            ))}{" "}
-            · updated {when}
+            <span className="source-text">
+                Plan: <strong>{plan.title}</strong>
+                {plan.links.map((l) => (
+                    <Link
+                        key={l.rel}
+                        className="plan-link"
+                        href={l.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={l.rel === "pr" ? "The pull request" : "The issue it serves"}
+                    >
+                        {l.label}
+                    </Link>
+                ))}{" "}
+                · updated {when}
+            </span>
             {a.stale ? (
                 <span className="stale" role="note">
-                    {" "}
                     ⚠ no change for over {Math.round(PLAN_STALE_MS / 60000)} min: is the session still working?
                 </span>
             ) : null}
         </Typography>
     ) : (
         <Typography component="span" className="source" aria-live="off">
-            <strong>{input.source.name ?? input.source.kind ?? "Input"}</strong>, from {from}, as of {when}
+            <span className="source-text">
+                <strong>{input.source.name ?? input.source.kind ?? "Input"}</strong>, from {from}, as of {when}
+            </span>
             {a.stale ? (
                 <span className="stale" role="note">
-                    {" "}
                     ⚠ more than a day old: fetch a fresh snapshot
                 </span>
             ) : null}

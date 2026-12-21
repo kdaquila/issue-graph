@@ -182,7 +182,11 @@ describe("loading", () => {
     it("warns when the data is more than a day old", async () => {
         const asOf = (JSON.parse(other) as { source: { asOf: string } }).source.asOf;
         render(createElement(App, { engine, fetcher: serve(other), now: () => Date.parse(asOf) + 30 * 3600 * 1000 }));
-        expect(await screen.findByText(/more than a day old/)).toBeTruthy();
+        const warning = await screen.findByText(/more than a day old/);
+        // At the status bar's right end (#103), apart from the source's text, which the ellipsis cuts first.
+        expect(warning.closest(".status-bar")).not.toBeNull();
+        expect(warning.parentElement?.classList.contains("source")).toBe(true);
+        expect(warning.closest(".source-text")).toBeNull();
     });
 });
 

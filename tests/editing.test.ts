@@ -870,6 +870,12 @@ describe("arrows: select, follow and edit on the canvas (#31)", () => {
         pressKey("Delete", field);
         pressKey("Backspace", field);
         expect(store.getState().ops).toEqual([]);
+        // Nor while the side panel shows Changes (#103; the Changes dialog's, #52, before).
+        act(() => store.getState().showPanel("changes"));
+        pressKey("Delete");
+        pressKey("Backspace");
+        expect(store.getState().ops).toEqual([]);
+        act(() => store.getState().showPanel("details"));
 
         pressKey("Delete");
         expect(store.getState().ops).toEqual([

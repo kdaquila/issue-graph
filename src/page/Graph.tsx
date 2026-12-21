@@ -249,10 +249,12 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         if (next === null || !sameArrow(arrow, next)) followArrow(next);
     }, [arrow, pending, shown, followArrow]);
 
-    // Delete or Backspace removes the selected arrow's link, outside text fields (#31).
+    // Delete or Backspace removes the selected arrow's link, outside text fields (#31), and not while
+    // the side panel shows Changes (#103), as the Changes dialog kept them from it (found by /code-review).
+    const onChanges = useGraph((s) => s.panelView === "changes");
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if ((e.key !== "Delete" && e.key !== "Backspace") || typing(e.target)) return;
+            if ((e.key !== "Delete" && e.key !== "Backspace") || typing(e.target) || onChanges) return;
             const only = arrow?.editable === true ? arrow.links[0] : undefined;
             if (only === undefined) return;
             e.preventDefault();
@@ -260,7 +262,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         };
         addEventListener("keydown", onKey);
         return () => removeEventListener("keydown", onKey);
-    }, [arrow, unlink]);
+    }, [arrow, unlink, onChanges]);
 
     // Drag to link (#376): from a card's right handle (the blocker) to another's left (what it
     // blocks). A self-link or one already there is refused while held; a cycle when dropped.
