@@ -287,7 +287,9 @@ export function Filters() {
 /**
  * The clear-filters button (#115), after ⋯ as File Explorer puts its own after the rule: × and how
  * many filters are set away from the source's default ("× 2 filters"), doing what Clear filters in
- * the menu does. Hidden at the default, so it shows only when there's something to clear.
+ * the menu does. Hidden at the default, so it shows only when there's something to clear; it goes
+ * as it's clicked, so the focus moves to the Filters button first rather than falling to the page
+ * (found by /code-review).
  */
 export function ClearFilters() {
     const ready = useGraph((s) => s.analysis !== null);
@@ -307,7 +309,10 @@ export function ClearFilters() {
                 disableFocusRipple
                 startIcon={<Glyph d={CROSS} size={12} />}
                 aria-label={`Clear ${what}`}
-                onClick={clearFilters}
+                onClick={(e) => {
+                    e.currentTarget.closest(".toolbar")?.querySelector<HTMLElement>(".filters-btn")?.focus();
+                    clearFilters();
+                }}
             >
                 {what}
             </Button>

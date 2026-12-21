@@ -1557,9 +1557,11 @@ describe("the bar and the header (#62)", () => {
         expect(clear.classList.contains("MuiButton-outlined")).toBe(true);
         expect(clear.querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
         expect(more.closest(".toolbar > *")!.nextElementSibling).toBe(clear);
-        // It clears back to the default, and goes.
+        // It clears back to the default, and goes, the focus moving to Filters rather than the page.
+        clear.focus();
         fireEvent.click(clear);
         expect(store.getState().filters).toEqual(store.getState().defaultFilters);
+        expect(document.activeElement).toBe(filters);
         expect(within(bar).queryByRole("button", { name: /^Clear/ })).toBeNull();
     });
 
