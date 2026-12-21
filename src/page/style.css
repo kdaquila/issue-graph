@@ -205,19 +205,19 @@ code {
 .more-menu .MuiListItemIcon-root {
     min-width: 30px;
 }
-/* Color by's icon on its name's line, not centred on the name and its setting (measured, #62). */
-.vm-colorby .MuiListItemIcon-root {
+/* Card chip's icon on its name's line, not centred on the name and its setting (measured, #62). */
+.vm-cardchip .MuiListItemIcon-root {
     align-self: flex-start;
     padding-top: 2.875px;
 }
-.vm-colorby .fm-set {
+.vm-cardchip .fm-set {
     font-size: 13px;
 }
-.vm-colorby.on .fm-set {
+.vm-cardchip.on .fm-set {
     color: var(--acc);
     font-weight: 700;
 }
-.vm-colorby.open .fm-go {
+.vm-cardchip.open .fm-go {
     color: var(--acc);
 }
 /* With no graph, its imports under the message (#62). */
@@ -608,43 +608,6 @@ code {
     height: 10px;
     border-radius: 999px;
 }
-/* Color by (#39), the View menu's submenu (#62): its legend, a swatch per option. */
-.cbm-head {
-    display: block;
-    background: none;
-    padding-top: 10px;
-}
-.cbm-legend {
-    list-style: none;
-    margin: 0;
-    padding: 2px 0 8px;
-    max-height: min(320px, 45vh);
-    overflow: auto;
-}
-.cbm-legend li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 3px 16px;
-    font-size: 14px;
-}
-.cbm-legend .nm {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.cbm-legend small {
-    color: var(--mut);
-    font-size: 12px;
-}
-.cb-swatch {
-    flex: none;
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent);
-}
 /* A date or number field's range (#375), in the menu: a from and a to, either open, and Clear. */
 .rng {
     display: flex;
@@ -843,9 +806,10 @@ code {
 }
 
 /* A card and an open box's header are one two-line header (#64): the title on the first line, cut
-   with an ellipsis (the full title in a hover card), and the key, status, count, leaves' bar and
-   edit chips on the second; ▸ or ▾ at its left end, centred across both lines (#95: where a card
-   grows from as it opens, so the toggle stays under the pointer). A node draws one
+   with an ellipsis (the full title in a hover card), and the key, the card chip's field's chips
+   (#110) and the edit chips on the second; ▸ or ▾ at its left end, centred across both lines (#95:
+   where a card grows from as it opens, so the toggle stays under the pointer), carrying the
+   child count's badge (#110). A node draws one
    border in every state (no ring): its width is `--bw`, and the header's padding gives back what a
    thicker border takes, so nothing inside moves when a node is selected. */
 .card,
@@ -905,8 +869,8 @@ code {
 .box .ti {
     font-weight: 600;
 }
-/* The second line clips rather than wraps (a count and two chips, #376's "n edited"); the bar
-   gives way first. */
+/* The second line clips rather than wraps; the card chip's set gives way first (#110), down to its
+   first chip and a "+n". */
 .card .hd,
 .box .hd {
     display: flex;
@@ -920,11 +884,6 @@ code {
 .box .hd > * {
     white-space: nowrap;
     flex-shrink: 0;
-}
-.card .count,
-.box .count {
-    color: var(--mut);
-    font-size: 12px;
 }
 .card.c-closed {
     opacity: 0.6;
@@ -954,21 +913,54 @@ code {
 .card > .toggle + .tip-anchor > .card-main {
     padding-left: 8px;
 }
-.leafbar {
+/* The card chip's set (#110): one chip per value in the option's own colour (`--cc`, its text
+   `--ct`, set inline), as many as fit, then "+n". A faint inner edge in the ink keeps a pale chip
+   (a white label) apart from the card in light and dark. */
+.card .hd > .cchips,
+.box .hd > .cchips {
     display: flex;
-    height: 6px;
-    border-radius: 3px;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
     overflow: hidden;
-    gap: 1px;
 }
-.leafbar span {
-    background: var(--sb);
-    min-width: 3px;
+.cchip {
+    background: var(--cc);
+    color: var(--ct);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+    flex: 0 0 auto;
 }
-.card .hd > .leafbar,
-.box .hd > .leafbar {
-    flex: 0 1 56px;
+.cchips > .cchip:first-child {
+    flex-shrink: 1;
+    min-width: 24px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cchip.more {
+    background: none;
+    color: var(--mut);
+    box-shadow: inset 0 0 0 1px var(--rule);
+    padding: 0 6px;
+}
+/* The child count (#110): a small badge on ▸ or ▾, its parent's shown children, centred on the
+   toggle's foot so it stays clear of the title and key beside it. */
+.toggle .kids {
+    position: absolute;
+    left: 50%;
+    bottom: -8px;
+    transform: translateX(-50%);
     min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--panel);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    pointer-events: none;
 }
 .box {
     --bw: 1.5px;
@@ -999,40 +991,21 @@ code {
 }
 
 /* The selection's two states (#39). Unselected is the card as it is; selected (the clicked item,
-   what it waits on: `m-selected`, `m-up`) a stronger fill and a 3px border in the card's own
-   colour: the accent with Color by off, the colour of its option (`--cb`, set on the card, class
-   `cb`) with it on, whose unselected state is a light tint and the colour as border. The clicked
-   card's border is the ink instead (#64: one border, no ring). Nothing is faded. The tints and the
-   border's mix with the ink keep the ink's text readable on any tracker colour, light or dark
-   (checked in page.md's sources). */
+   what it waits on: `m-selected`, `m-up`) a tint of the accent and a 3px border in it. The clicked
+   card's border is the ink instead (#64: one border, no ring). Nothing is faded. No field colours
+   a card or its border (#110: the card chip carries the field's colour). */
 :root {
-    --tint-u: 14%;
     --tint-s: 45%;
-    --edge-mix: 55%;
 }
 @media (prefers-color-scheme: dark) {
     :root {
-        --tint-u: 16%;
         --tint-s: 32%;
-        --edge-mix: 60%;
     }
 }
 .card,
 .box {
     --k: var(--acc);
     --kb: var(--acc);
-}
-.card.cb,
-.box.cb {
-    --k: var(--cb);
-    --kb: color-mix(in srgb, var(--cb) var(--edge-mix), var(--ink));
-}
-.card.cb {
-    background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
-    border-color: var(--kb);
-}
-.box.cb {
-    border-color: var(--kb);
 }
 .card:is(.m-selected, .m-up),
 .box:is(.m-selected, .m-up) {
@@ -1046,10 +1019,6 @@ code {
 .box.m-selected {
     border-color: var(--ink);
 }
-.box.cb > .box-hd {
-    background: color-mix(in srgb, var(--k) var(--tint-u), var(--panel));
-    border-radius: calc(12px - var(--bw)) calc(12px - var(--bw)) 0 0;
-}
 .box:is(.m-selected, .m-up) > .box-hd {
     background: color-mix(in srgb, var(--k) var(--tint-s), var(--panel));
     border-radius: calc(12px - var(--bw)) calc(12px - var(--bw)) 0 0;
@@ -1058,11 +1027,6 @@ code {
 .card.ctx:not(.m-selected, .m-up),
 .box.ctx > .box-hd {
     opacity: 0.6;
-}
-.card .count.match,
-.box .count.match {
-    color: var(--ink);
-    font-weight: 700;
 }
 /* The full title's hover card (#64), anchored on an empty box over the node's main button. */
 .tip-box {

@@ -1,6 +1,5 @@
-// Words for what the page shows: names from the metadata, the data's age, search matches and leaf
-// statuses. Pure: no DOM, no React.
-import type { Status } from "../../schema/input.ts";
+// Words for what the page shows: names from the metadata, the data's age and search matches.
+// Pure: no DOM, no React.
 import type { Analysis } from "../core/analyse.ts";
 
 /** Names from a metadata list, for an item's labels or assignees. */
@@ -50,25 +49,4 @@ export function search(analysis: Analysis, query: string, limit = 12, among?: re
         else if (item.title.toLowerCase().includes(q)) titled.push(item.id);
     }
     return [...exact, ...keyed, ...titled].slice(0, limit);
-}
-
-/**
- * The statuses of an item's leaves (descendants with no children; none if it has none), counted, in
- * the statuses' defined order: the leaves' bar (#8).
- */
-export function leafStatuses(analysis: Analysis, id: string): { status: Status; n: number }[] {
-    const counts = new Map<string, number>();
-    const stack = [...(analysis.model.children.get(id) ?? [])];
-    for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
-        const kids = analysis.model.children.get(v) ?? [];
-        if (kids.length > 0) stack.push(...kids);
-        else {
-            const s = analysis.model.items.get(v)?.status ?? "";
-            counts.set(s, (counts.get(s) ?? 0) + 1);
-        }
-    }
-    return analysis.model.input.meta.statuses.flatMap((status) => {
-        const n = counts.get(status.id);
-        return n === undefined ? [] : [{ status, n }];
-    });
 }

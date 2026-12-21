@@ -9,7 +9,7 @@
 // menu (#72), `FilterStatus`: a count of what they keep, and the filters' one note. Nothing here
 // names a field: another source's types, statuses and fields just work (.claude/rules/filters.md).
 // The controls are MUI's (#394); the button's funnel is a drawn glyph (#62), the button a
-// command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Color by (menus.tsx).
+// command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Card chip (menus.tsx).
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";

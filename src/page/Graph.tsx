@@ -27,18 +27,17 @@ import {
     memo,
     useCallback,
     useContext,
-    type CSSProperties,
     type MouseEvent,
     type ReactElement,
     useEffect,
-    useId,
     useLayoutEffect,
     useMemo,
     useRef,
     useState,
 } from "react";
 import { label, type Model } from "../core/model.ts";
-import { ChangeChip, itemClass, LeafBar, StatusChip, statusName } from "./chips.tsx";
+import type { Swatch } from "./card-chip.ts";
+import { CardChipSet, ChangeChip, itemClass, statusName } from "./chips.tsx";
 import { editsInside, linkRefusal, type Edit } from "./edits.ts";
 import {
     absolute,
@@ -53,20 +52,20 @@ import {
     type Point,
 } from "./layout.ts";
 import { typing } from "./EditControls.tsx";
-import { coloringOf, GraphStoreContext, useGraph, type SelectedArrow } from "./store.ts";
+import { cardChipsOf, GraphStoreContext, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
 import { marks, type EdgeMark, type NodeMark } from "./trace.ts";
 import { filterView } from "./filter-store.ts";
-import { buildView, matchCounts, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
+import { STATUS, type Facet } from "./filters.ts";
+import { buildView, type Link as LinkPair, type View, type ViewEdge } from "./view.ts";
 
 /**
- * `match`: with a filter on, how many kept items the node stands for (null with none); a node that
- * holds kept items but isn't kept itself is drawn as context.
+ * `children`: its shown children (the toggle's badge, #110); `context`: with a filter on, a node that
+ * holds kept items but isn't kept itself, drawn quieter.
  */
 type ItemData = {
     mark: NodeMark;
     children: number;
     open: boolean;
-    match: number | null;
     context: boolean;
     /** Whether it's an end of the selected arrow (#31). */
     end: boolean;
@@ -576,7 +575,6 @@ function toNodes(
     danglingEnd: string | null,
 ): (CardNode | BoxNode)[] {
     const out: (CardNode | BoxNode)[] = [];
-    const counts = matches === null ? null : matchCounts(view, matches);
     for (const n of view.nodes) {
         const box = layout.nodes.get(n.id);
         if (box === undefined) continue;
@@ -591,7 +589,6 @@ function toNodes(
                 mark,
                 children: n.children.length,
                 open: n.kind === "box",
-                match: counts === null ? null : (counts.get(n.id) ?? 0),
                 context: matches !== null && !matches.has(n.id),
                 end: (arrow !== null && (arrow.source === n.id || arrow.target === n.id)) || danglingEnd === n.id,
             },
@@ -726,15 +723,15 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
  */
 const GRIP = 11;
 
-/** The item's own card (#64): a two-line header, its title over its key, status and, for a parent, its count and leaves' bar, with ▸ to open it at its left end, so it stays under the pointer as the card opens (#95). */
-function Card({ id, data }: NodeProps<CardNode>) {
+/** The item's own card (#64): a two-line header, its title over its key and the card chip's chips (#110), with ▸ to open it at its left end, so it stays under the pointer as the card opens (#95), carrying its child count. */
+function Card({ id, data, width }: NodeProps<CardNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
     const pending = useGraph((s) => s.marks);
-    const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
-    const bar = useId();
+    const chips = useGraph((s) => chipsFor(s, id));
+    const chipName = useGraph((s) => cardChipsOf(s)?.facet);
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -743,8 +740,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
         <div
             className={`card ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
-            }${color === null ? "" : " cb"}`}
-            style={colorStyle(color)}
+            }`}
             data-item={id}
         >
             <Handle
@@ -762,7 +758,7 @@ function Card({ id, data }: NodeProps<CardNode>) {
                     title={`Open ${key}: ${data.children} inside`}
                     onClick={() => toggle(id)}
                 >
-                    ▸
+                    ▸<Kids n={data.children} />
                 </button>
             ) : null}
             <TitleTip label={key} title={item?.title ?? ""}>
@@ -770,16 +766,13 @@ function Card({ id, data }: NodeProps<CardNode>) {
                     type="button"
                     className="card-main"
                     aria-pressed={selected}
-                    aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
-                    aria-describedby={data.children > 0 ? bar : undefined}
+                    aria-label={nodeName(key, item?.title, statusName(analysis, id), chipName, chips)}
                     onClick={() => select(selected ? null : id)}
                 >
                     <span className="ti">{item?.title}</span>
                     <span className="hd">
                         <span className="key">{key}</span>
-                        <StatusChip id={id} />
-                        <Count inside={data.children} match={data.match} />
-                        {data.children > 0 ? <LeafBar id={id} elementId={bar} /> : null}
+                        <CardChipSet chips={chips} room={`${width}|${pending.items.has(id)}|${inside}`} />
                         <ChangeChip id={id} />
                         {inside > 0 ? (
                             <span
@@ -802,16 +795,38 @@ function Card({ id, data }: NodeProps<CardNode>) {
     );
 }
 
-/** A parent's count on its header: "n inside", or with a filter set "n match" (what the filters keep). */
-function Count({ inside, match }: { inside: number; match: number | null }) {
-    if (inside === 0) return null;
-    if (match !== null)
-        return (
-            <span className="count match" title="Items here the filters keep">
-                {match} match
-            </span>
-        );
-    return <span className="count">{inside} inside</span>;
+const NO_CHIPS: readonly Swatch[] = [];
+
+/** An item's chips under the card chip's field (#110); none with None. */
+function chipsFor(s: GraphState, id: string): readonly Swatch[] {
+    return cardChipsOf(s)?.chips(id) ?? NO_CHIPS;
+}
+
+/**
+ * A node's main button's name: its key, title and status, and the card chip's values where its
+ * field isn't Status (the status is always said).
+ */
+function nodeName(
+    key: string,
+    title: string | undefined,
+    status: string,
+    facet: Facet | undefined,
+    chips: readonly Swatch[],
+): string {
+    const field =
+        facet === undefined || facet.id === STATUS || chips.length === 0
+            ? ""
+            : `, ${facet.name}: ${chips.map((c) => c.name).join(", ")}`;
+    return `${key} ${title ?? ""}, ${status}${field}`;
+}
+
+/** The child count's badge on ▸ or ▾ (#110): the toggle's name already says it. */
+function Kids({ n }: { n: number }) {
+    return (
+        <span className="kids" aria-hidden="true">
+            {n}
+        </span>
+    );
 }
 
 /** How long the pointer or keyboard focus rests on a node before its hover card shows (#64). */
@@ -902,19 +917,15 @@ export function isCut(el: HTMLElement): boolean {
     return el.scrollWidth > el.clientWidth + 1;
 }
 
-/** Color by's colour on a card or box (#39), as the `--cb` its CSS reads; none with Color by off. */
-function colorStyle(color: string | null): CSSProperties | undefined {
-    return color === null ? undefined : ({ "--cb": color } as CSSProperties);
-}
-
-/** An open box: its two-line header (title; key, status, count, leaves' bar) with ▾ to close it at its left end (#64, #95); React Flow draws what's in it. */
-function BoxHeader({ id, data }: NodeProps<BoxNode>) {
+/** An open box: its two-line header (title; key and the card chip's chips, #110) with ▾ to close it at its left end (#64, #95), carrying its child count; React Flow draws what's in it. */
+function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
     const analysis = useGraph((s) => s.analysis);
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
-    const color = useGraph((s) => coloringOf(s)?.color(id) ?? null);
-    const bar = useId();
+    const chips = useGraph((s) => chipsFor(s, id));
+    const chipName = useGraph((s) => cardChipsOf(s)?.facet);
+    const edited = useGraph((s) => s.marks.items.has(id));
     if (analysis === null) return null;
     const item = analysis.model.items.get(id);
     const key = label(analysis.model, id);
@@ -922,8 +933,7 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
         <div
             className={`box ${itemClass(analysis, id)} m-${data.mark}${data.context ? " ctx" : ""}${
                 data.end ? " arrow-end" : ""
-            }${color === null ? "" : " cb"}`}
-            style={colorStyle(color)}
+            }`}
             data-item={id}
         >
             {/* An open box takes a dropped link for its own item, on its header or its empty inside
@@ -940,27 +950,24 @@ function BoxHeader({ id, data }: NodeProps<BoxNode>) {
                     type="button"
                     className="toggle nopan"
                     aria-expanded="true"
-                    aria-label={`Close ${key}`}
-                    title={`Close ${key}`}
+                    aria-label={`Close ${key} (${data.children} inside)`}
+                    title={`Close ${key}: ${data.children} inside`}
                     onClick={() => toggle(id)}
                 >
-                    ▾
+                    ▾<Kids n={data.children} />
                 </button>
                 <TitleTip label={key} title={item?.title ?? ""}>
                     <button
                         type="button"
                         className="box-main"
                         aria-pressed={selected}
-                        aria-label={`${key} ${item?.title ?? ""}, ${statusName(analysis, id)}`}
-                        aria-describedby={bar}
+                        aria-label={nodeName(key, item?.title, statusName(analysis, id), chipName, chips)}
                         onClick={() => select(selected ? null : id)}
                     >
                         <span className="ti">{item?.title}</span>
                         <span className="hd">
                             <span className="key">{key}</span>
-                            <StatusChip id={id} />
-                            <Count inside={data.children} match={data.match} />
-                            <LeafBar id={id} elementId={bar} />
+                            <CardChipSet chips={chips} room={`${width}|${edited}`} />
                             <ChangeChip id={id} />
                         </span>
                     </button>
