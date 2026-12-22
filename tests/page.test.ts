@@ -860,10 +860,10 @@ describe("the filters", () => {
         expect([...list.querySelectorAll(".fm-grp")].map((g) => g.textContent)).toEqual(["Open", "Active", "Closed"]);
         // Each after its swatch, in its chip's colour: green, green, purple, purple.
         expect([...list.querySelectorAll<HTMLElement>(".swatch")].map((s) => s.style.background)).toEqual([
-            "rgb(26, 127, 55)",
-            "rgb(26, 127, 55)",
-            "rgb(130, 80, 223)",
-            "rgb(130, 80, 223)",
+            "rgb(35, 134, 54)",
+            "rgb(35, 134, 54)",
+            "rgb(137, 87, 229)",
+            "rgb(137, 87, 229)",
         ]);
         const search = screen.getByRole("textbox", { name: "Search Status" });
         fireEvent.change(search, { target: { value: "do" } });
@@ -1847,10 +1847,10 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         // The fixture's statuses have no colour: the app's defaults, green for both.
-        expect(cardChips("PLAT-12")).toEqual([["To Do", "#1a7f37"]]);
-        expect(cardChips("PLAT-1")).toEqual([["In Progress", "#1a7f37"]]);
+        expect(cardChips("PLAT-12")).toEqual([["To Do", "#238636"]]);
+        expect(cardChips("PLAT-1")).toEqual([["In Progress", "#238636"]]);
         const chip = card("PLAT-12").querySelector<HTMLElement>(".cchip")!;
-        expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#1a7f37"));
+        expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#238636"));
         // Nothing of the field reaches the card itself: no class, no variable, no inline colour.
         for (const el of document.querySelectorAll<HTMLElement>(".card, .box")) {
             expect(el.classList.contains("cb")).toBe(false);

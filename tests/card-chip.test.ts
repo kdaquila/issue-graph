@@ -61,7 +61,7 @@ describe("Card chip", () => {
             expect(status.options.map((o) => cssColor(o.color))).toEqual(swatches(status).map((s) => s.color));
             return Object.fromEntries(swatches(status).map((s) => [s.name, s.color]));
         };
-        const [green, purple, gray] = ["GREEN", "PURPLE", "GRAY"].map(cssColor);
+        const [green, purple, gray] = ["#238636", "#8957e5", "#656c76"];
         const defaults = {
             Draft: gray,
             Backlog: green,
@@ -80,11 +80,11 @@ describe("Card chip", () => {
     });
 
     it("gives a status of another name its category's colour, and reads a name whatever its case", () => {
-        expect(statusColor({ name: "Shaping", category: "open" })).toBe("GREEN");
-        expect(statusColor({ name: "QA", category: "active" })).toBe("GREEN");
-        expect(statusColor({ name: "Shipped", category: "closed" })).toBe("PURPLE");
-        expect(statusColor({ name: "NOT_PLANNED", category: "closed" })).toBe("GRAY");
-        expect(statusColor({ name: " draft ", category: "open" })).toBe("GRAY");
+        expect(statusColor({ name: "Shaping", category: "open" })).toBe("#238636");
+        expect(statusColor({ name: "QA", category: "active" })).toBe("#238636");
+        expect(statusColor({ name: "Shipped", category: "closed" })).toBe("#8957e5");
+        expect(statusColor({ name: "NOT_PLANNED", category: "closed" })).toBe("#656c76");
+        expect(statusColor({ name: " draft ", category: "open" })).toBe("#656c76");
     });
 
     it("gives an item one chip per value, in the options' order, and none with no value", () => {

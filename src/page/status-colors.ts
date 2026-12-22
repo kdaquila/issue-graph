@@ -4,11 +4,16 @@
 // Pure: no DOM, no React, no MUI (.claude/rules/page.md).
 import type { Status, StatusCategory } from "../../schema/input.ts";
 
-/** What each category's statuses take. A value is what `cssColor` reads: GitHub's colour name, or a hex code. */
+/** The colours, as `cssColor` reads them: hex codes. */
+const GREEN = "#238636";
+const PURPLE = "#8957e5";
+const GRAY = "#656c76";
+
+/** What each category's statuses take. */
 const BY_CATEGORY: Readonly<Record<StatusCategory, string>> = {
-    open: "GREEN",
-    active: "GREEN",
-    closed: "PURPLE",
+    open: GREEN,
+    active: GREEN,
+    closed: PURPLE,
 };
 
 /**
@@ -16,9 +21,9 @@ const BY_CATEGORY: Readonly<Record<StatusCategory, string>> = {
  * category can't tell Draft from Backlog, nor Not planned from Done.
  */
 const BY_NAME: ReadonlyMap<string, string> = new Map([
-    ["draft", "GRAY"],
-    ["not planned", "GRAY"],
-    ["duplicate", "GRAY"],
+    ["draft", GRAY],
+    ["not planned", GRAY],
+    ["duplicate", GRAY],
 ]);
 
 /** A status's default colour: its name's where it has one, else its category's. */
