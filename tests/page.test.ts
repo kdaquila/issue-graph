@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import type { Input } from "../schema/input.ts";
 import { App } from "../src/page/App.tsx";
 import { textOn } from "../src/page/card-chip.ts";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
@@ -857,6 +858,13 @@ describe("the filters", () => {
                 .map((o) => o.querySelector(".nm")?.textContent),
         ).toEqual(["To Do", "In Progress", "Done", "Won't Do"]);
         expect([...list.querySelectorAll(".fm-grp")].map((g) => g.textContent)).toEqual(["Open", "Active", "Closed"]);
+        // Each after its swatch, in its chip's colour: green, green, purple, purple.
+        expect([...list.querySelectorAll<HTMLElement>(".swatch")].map((s) => s.style.background)).toEqual([
+            "rgb(26, 127, 55)",
+            "rgb(26, 127, 55)",
+            "rgb(130, 80, 223)",
+            "rgb(130, 80, 223)",
+        ]);
         const search = screen.getByRole("textbox", { name: "Search Status" });
         fireEvent.change(search, { target: { value: "do" } });
         expect(within(list).getAllByRole("menuitemcheckbox")).toHaveLength(3);
@@ -1478,6 +1486,25 @@ describe("cards and boxes (#64)", () => {
         expect(css.getPropertyValue("--bw").trim()).toBe("3px");
     });
 
+    it("fades a closed parent's header when it's open, as its card is, and not what's inside", async () => {
+        const input = JSON.parse(other) as Input;
+        const done = input.meta.statuses.find((s) => s.name === "Done")!.id;
+        const closed = { ...input, items: input.items.map((i) => (i.id === "PLAT-1" ? { ...i, status: done } : i)) };
+        render(createElement(App, { engine, fetcher: serve(JSON.stringify(closed)) }));
+        await waitFor(() => card("PLAT-12"));
+        // Done picked too, so the filters keep PLAT-1 itself, not only as its children's context.
+        pick("status", "Done");
+        await waitFor(() => expect(card("PLAT-1").classList.contains("ctx")).toBe(false));
+        expect(getComputedStyle(card("PLAT-1")).opacity).toBe("0.6");
+        fireEvent.click(document.querySelector('[data-item="PLAT-1"] .toggle')!);
+        await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
+        expect(card("PLAT-1").classList.contains("ctx")).toBe(false);
+        expect(getComputedStyle(card("PLAT-1").querySelector(":scope > .box-hd")!).opacity).toBe("0.6");
+        expect(getComputedStyle(card("PLAT-1")).opacity).not.toBe("0.6");
+        const inside = input.items.find((i) => i.parent === "PLAT-1" && i.status !== done)!;
+        expect(getComputedStyle(card(inside.id)).opacity).not.toBe("0.6");
+    });
+
     it("draws the clicked box's one border in the ink with Card chip on Type too", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
@@ -1816,14 +1843,14 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
         expect(document.querySelector(".cbm-legend")).toBeNull();
     });
 
-    it("shows Status by default, each status in its palette colour with readable text, and tints no card", async () => {
+    it("shows Status by default, each status in its default colour with readable text, and tints no card", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        // The fixture's statuses have no colour: To Do takes the palette's first, In Progress its second.
-        expect(cardChips("PLAT-12")).toEqual([["To Do", "#4e79a7"]]);
-        expect(cardChips("PLAT-1")).toEqual([["In Progress", "#f28e2b"]]);
+        // The fixture's statuses have no colour: the app's defaults, green for both.
+        expect(cardChips("PLAT-12")).toEqual([["To Do", "#1a7f37"]]);
+        expect(cardChips("PLAT-1")).toEqual([["In Progress", "#1a7f37"]]);
         const chip = card("PLAT-12").querySelector<HTMLElement>(".cchip")!;
-        expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#4e79a7"));
+        expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#1a7f37"));
         // Nothing of the field reaches the card itself: no class, no variable, no inline colour.
         for (const el of document.querySelectorAll<HTMLElement>(".card, .box")) {
             expect(el.classList.contains("cb")).toBe(false);

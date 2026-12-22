@@ -1,7 +1,7 @@
 // The small shared pieces: a status chip, an option's swatch, the cards' chips of the card chip's
 // field (#110), and an item chip that jumps to the item. A status is a plain label (#8); since #120
 // its chip, wherever it's drawn, is the card chip's own: the status's colour from `card-chip.ts`
-// (its own, else the palette's by its place), the same as on the cards and in the Filters menu.
+// (its own, else the app's default, status-colors.ts), the same as on the cards and in the Filters menu.
 // The status chip and the cards' chips stay plain spans, as the graph's cards and the pickers draw
 // them hundreds of times; the item chip, a control in the panel, is MUI's Chip (#394), plain since
 // #120: the status's colour is the status chip's to show.
