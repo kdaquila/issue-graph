@@ -19,7 +19,7 @@ import {
     type FilterState,
 } from "./filter-store.ts";
 import { CORE_FIELDS } from "./fields.ts";
-import { STATUS, type Filters } from "./filters.ts";
+import { clearOne, STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
@@ -175,8 +175,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             const expanded = new Set(get().expanded);
             for (const a of ancestors(model, id)) expanded.add(a);
             const shows = (f: Filters) => {
-                const { matches, showDone } = filterView({ analysis, filters: f });
-                return matches === null || shownItems(model, showDone, matches).has(id);
+                const { matches, showDone, under } = filterView({ analysis, filters: f });
+                return matches === null || shownItems(model, showDone, matches, under).has(id);
             };
             // Where Status leaves the item's status out (a closed item under the default, which
             // the Closed items switch used to show), it's added (#77), as a tick in Status would.
@@ -185,7 +185,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             let next = filters;
             if (status !== undefined && picked.length > 0 && !picked.includes(status))
                 next = { ...filters, picks: { ...filters.picks, [STATUS]: [...picked, status] } };
-            // Still hidden by another filter: those are cleared, Status kept, with a note.
+            // Still hidden by another filter (Under among them, for an item outside its subtree,
+            // #130): those are cleared, Status kept, with a note.
             const cleared = !shows(next);
             if (cleared)
                 next = {
@@ -266,8 +267,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             expandAll() {
                 const { analysis } = get();
                 if (analysis === null) return;
-                const { matches, showDone } = filterView(get());
-                set({ expanded: openable(analysis.model, showDone, matches), focus: focus(null, "fit") });
+                // Only what the filters show can open (`openable`): never a hidden item, nor Under's
+                // hidden ancestors (#130).
+                const { matches, showDone, under } = filterView(get());
+                set({ expanded: openable(analysis.model, showDone, matches, under), focus: focus(null, "fit") });
                 save();
             },
             collapseAll() {
@@ -319,6 +322,9 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({ panelOpen });
             },
 
+            openFilterMenu(id) {
+                set({ filterMenu: { id, seq: ++seq } });
+            },
             setPicks(facet, ids) {
                 const picks = { ...get().filters.picks };
                 // Status keeps an empty pick, "Any": with none saved, the source's default would return.
@@ -332,6 +338,29 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 if (range.from === null && range.to === null) delete ranges[id];
                 else ranges[id] = { from: range.from, to: range.to };
                 set({ filters: { ...get().filters, ranges }, filterNote: null, focus: focus(null, "fit") });
+                saveF();
+            },
+            setUnder(id) {
+                const { analysis, filters } = get();
+                if (analysis === null) return;
+                if (id === null) {
+                    if (filters.under == null) return;
+                    const { under: _, ...rest } = filters;
+                    set({ filters: rest, filterNote: null, focus: focus(null, "fit") });
+                } else {
+                    if ((analysis.model.children.get(id)?.length ?? 0) === 0) return;
+                    // The item is opened, so its children show at once; its ancestors are hidden, so
+                    // they're left as they are.
+                    const expanded = new Set(get().expanded);
+                    expanded.add(id);
+                    set({ filters: { ...filters, under: id }, filterNote: null, expanded, focus: focus(null, "fit") });
+                    save();
+                }
+                saveF();
+            },
+            clearFilter(id) {
+                const { filters, defaultFilters } = get();
+                set({ filters: clearOne(filters, id, defaultFilters), filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
             clearFilters() {
@@ -355,7 +384,9 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const unchip = !shown && cardChip === id;
                 set({
                     hiddenFields: hidden,
-                    ...(wasSet ? { filters: { picks, ranges }, filterNote: null, focus: focus(null, "fit") } : {}),
+                    ...(wasSet
+                        ? { filters: { ...filters, picks, ranges }, filterNote: null, focus: focus(null, "fit") }
+                        : {}),
                     ...(unchip ? { cardChip: STATUS } : {}),
                 });
                 saveHidden(storage, input, hidden);

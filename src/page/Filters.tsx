@@ -1,14 +1,15 @@
 // The filters in the bar (#360, #21): one Filters button, opening a
-// menu of rows, one per filter the input's metadata offers (each facet, each date and number range,
-// filters.ts) whose field Manage fields, in the View menu, hasn't turned off (#92; Manage filters,
-// #77, before it), each saying what it's set to; a row opens that filter in a submenu beside the
-// menu, which stays open (#30), or in the menu's place where the window has no room beside it: a
-// searchable checklist, or a range's from and to. Closed items are hidden by Status's default, open
-// and active statuses picked, which counts as set (#77). The menu is held to the window's height
-// below its button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the ⋯
-// menu (#72), `ClearFilters`: how many are set away from the default, and × to clear them (#115,
-// in place of the button's count badge); and the filters' one note. Nothing here
-// names a field: another source's types, statuses and fields just work (.claude/rules/filters.md).
+// menu of rows: Under first (#130, one item's subtree, its ancestors hidden too), then one per filter
+// the input's metadata offers (each facet, each date and number range, filters.ts) whose field Manage
+// fields, in the View menu, hasn't turned off (#92; Manage filters, #77, before it), each saying what
+// it's set to; a row opens that filter in a submenu beside the menu, which stays open (#30), or in the
+// menu's place where the window has no room beside it: a searchable checklist (a radio list for
+// Under), or a range's from and to. Closed items are hidden by Status's default, open and active
+// statuses picked, which counts as set (#77). The menu is held to the window's height below its
+// button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the ⋯ menu (#72),
+// `FilterChips`: one chip per filter set away from the default, its × clearing that one (#132, in
+// place of #115's clear-filters button); and the filters' one note. Nothing here names a field:
+// another source's types, statuses and fields just work (.claude/rules/filters.md).
 // The controls are MUI's (#394); the button's funnel is a drawn glyph (#62), the button a
 // command-bar one (#72, Toolbar.tsx), the submenu's pieces shared with the View menu's Card chip (menus.tsx).
 import Alert from "@mui/material/Alert";
@@ -21,27 +22,43 @@ import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
 import MenuList from "@mui/material/MenuList";
 import Popover from "@mui/material/Popover";
+import Radio from "@mui/material/Radio";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import Chip from "@mui/material/Chip";
+import {
+    Fragment,
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type KeyboardEvent,
+    type ReactNode,
+} from "react";
 import { filterView } from "./filter-store.ts";
 import { BarButton } from "./Toolbar.tsx";
 import {
     active,
-    changedCount,
+    changedFilters,
     counts,
     cssColor,
+    parents,
     pickSummary,
     rangeSummary,
     sameFilters,
+    UNDER,
+    type FilterChip,
+    underName,
     validEnd,
     type Range,
     type RangeFilter,
 } from "./filters.ts";
-import Tooltip from "@mui/material/Tooltip";
 import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
-import { useGraph } from "./store.ts";
+import { GraphStoreContext, useGraph } from "./store.ts";
 
 /**
  * The filter open, if any: one facet's options, or a range; the row it was opened from, and where it
@@ -54,14 +71,19 @@ type View = null | {
     readonly side: Side;
 };
 
-/** A filter picked from a list: a facet. */
+/** A filter picked from a list: Under (one pick, #130) or a facet (several). */
 interface Choice {
     readonly id: string;
     readonly name: string;
     readonly options: readonly ChoiceOption[];
     readonly picked: readonly string[];
+    /** One pick, a radio list (Under). */
+    readonly single?: boolean;
     readonly set: (ids: string[]) => void;
 }
+
+/** Under's "Any" option (#130): no item, so every item shows. Never an item's id (ids are never empty). */
+const ANY = "";
 
 /** The menu's tallest (#77), and the least it's held to on a very short window. */
 const MENU_MAX = 640;
@@ -97,6 +119,7 @@ export function Filters() {
     const hidden = useGraph((s) => s.hiddenFields);
     const setPicks = useGraph((s) => s.setPicks);
     const setRange = useGraph((s) => s.setRange);
+    const setUnder = useGraph((s) => s.setUnder);
     const clearFilters = useGraph((s) => s.clearFilters);
     const { facets, ranges: allRanges, showDone } = useGraph(filterView);
     // The button the menu hangs from, while it is open.
@@ -106,6 +129,24 @@ export function Filters() {
     const [last, setLast] = useState<string | null>(null);
     const rowsRef = useRef<HTMLUListElement>(null);
     const limit = useMenuLimit(anchor);
+    // A chip's request to open the menu (#132), at a filter's submenu once the menu is in (`wanted`).
+    const store = useContext(GraphStoreContext);
+    const group = useRef<HTMLDivElement>(null);
+    const wanted = useRef<string | null>(null);
+    useEffect(
+        () =>
+            store?.subscribe((s, before) => {
+                const ask = s.filterMenu;
+                if (ask === before.filterMenu || ask === null) return;
+                const button = group.current?.querySelector<HTMLElement>(".filters-btn");
+                if (button == null) return;
+                wanted.current = ask.id;
+                setView(null);
+                setLast(ask.id);
+                setAnchor(button);
+            }),
+        [store],
+    );
 
     const model = analysis?.model ?? null;
     const options = useMemo(
@@ -118,10 +159,26 @@ export function Filters() {
                   }),
         [model, facets, showDone],
     );
+    // Under's options (#130): Any, then every item with children, indented by its depth in the tree.
+    const unders = useMemo(
+        (): ChoiceOption[] =>
+            model === null ? [] : [{ id: ANY, name: "Any" }, ...parents(model).map((p) => ({ ...p }))],
+        [model],
+    );
     if (model === null) return null;
+    const under = filters.under ?? null;
 
-    // The rows of the fields Manage fields leaves on (#92).
-    const choices: Choice[] = facets.flatMap((f, i) =>
+    // Under first (#130, as before #77: it narrows the whole graph to one subtree, and the others
+    // filter inside it), then the rows of the fields Manage fields leaves on (#92).
+    const underChoice: Choice = {
+        id: UNDER,
+        name: "Under",
+        options: unders,
+        picked: [under ?? ANY],
+        single: true,
+        set: (ids) => setUnder(ids[0] === undefined || ids[0] === ANY ? null : ids[0]),
+    };
+    const facetChoices: Choice[] = facets.flatMap((f, i) =>
         hidden.has(f.id)
             ? []
             : [
@@ -134,6 +191,7 @@ export function Filters() {
                   },
               ],
     );
+    const choices = [underChoice, ...facetChoices];
     const ranges = allRanges.filter((r) => !hidden.has(r.id));
 
     const close = () => {
@@ -165,6 +223,18 @@ export function Filters() {
         else close();
     };
 
+    // The menu is in: a chip asked for a filter's submenu, so it opens beside its row, as a click would.
+    const entered = () => {
+        const id = wanted.current;
+        wanted.current = null;
+        if (id === null) return;
+        const kind = ranges.some((r) => r.id === id) ? "range" : "choice";
+        const row = rowsRef.current?.querySelector<HTMLElement>(
+            id === UNDER ? "[data-under]" : `[data-${kind === "range" ? "range" : "facet"}="${CSS.escape(id)}"]`,
+        );
+        if (row != null) go(kind, id, row);
+    };
+
     const choice = view?.kind === "choice" ? choices.find((c) => c.id === view.id) : undefined;
     const range = view?.kind === "range" ? ranges.find((r) => r.id === view.id) : undefined;
     const inPlace = view?.side === "place";
@@ -177,7 +247,11 @@ export function Filters() {
                 choice={choice}
                 inPlace={inPlace}
                 onBack={back}
-                onPick={(ids) => choice.set(ids)}
+                onPick={(ids) => {
+                    choice.set(ids);
+                    // A single pick is made: back to the rows, as a radio menu closes.
+                    if (choice.single === true) back();
+                }}
             />
         );
     } else if (range !== undefined) {
@@ -206,13 +280,16 @@ export function Filters() {
                     {choices.map((c) => {
                         const byId = new Map(c.options.map((o) => [o.id, o.name] as const));
                         const names = c.picked.map((p) => byId.get(p) ?? p);
+                        const isUnder = c.id === UNDER;
                         return (
                             <Row
                                 key={c.id}
-                                data={{ "data-facet": c.id }}
+                                data={isUnder ? { "data-under": "" } : { "data-facet": c.id }}
                                 name={c.name}
-                                summary={pickSummary(names)}
-                                on={names.length > 0}
+                                summary={
+                                    isUnder ? (under === null ? "Any" : underName(model, under)) : pickSummary(names)
+                                }
+                                on={isUnder ? under !== null : names.length > 0}
                                 open={isOpen(c.id)}
                                 autoFocus={autoFocus(c.id)}
                                 onOpen={(row) => go("choice", c.id, row)}
@@ -252,7 +329,7 @@ export function Filters() {
     }
 
     return (
-        <Box className="filters" role="group" aria-label="The filters">
+        <Box className="filters" role="group" aria-label="The filters" ref={group}>
             <BarButton
                 className="filters-btn"
                 color="inherit"
@@ -270,6 +347,7 @@ export function Filters() {
                 onKeyDown={keepEscape}
                 anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
                 slotProps={{
+                    transition: { onEntered: entered },
                     paper: {
                         className: "fm fm-limit",
                         role: "dialog",
@@ -284,39 +362,122 @@ export function Filters() {
     );
 }
 
+/** The room kept for "+n" when the chips overflow the bar (its width allowing two digits), and their gap. */
+const MORE_ROOM = 44;
+const CHIP_GAP = 6;
+
+/** The window's width, as React state: the chips' room follows it (#132). */
+function useWindowWidth(): number {
+    return useSyncExternalStore(
+        (on) => {
+            window.addEventListener("resize", on);
+            return () => window.removeEventListener("resize", on);
+        },
+        () => window.innerWidth,
+    );
+}
+
 /**
- * The clear-filters button (#115), after ⋯ as File Explorer puts its own after the rule: × and how
- * many filters are set away from the source's default ("× 2 filters"), doing what Clear filters in
- * the menu does. Hidden at the default, so it shows only when there's something to clear; it goes
- * as it's clicked, so the focus moves to the Filters button first rather than falling to the page
- * (found by /code-review).
+ * One chip per filter set away from the source's default (#132, in place of #115's clear-filters
+ * button), after ⋯: "Name: summary", in the menu's order (Under, the facets, the ranges;
+ * `changedFilters`), so the default Status has none. Its × (or Delete or Backspace on it) puts that
+ * filter alone back to its default, Status to its open and active statuses; its label opens the
+ * Filters menu at that filter's submenu. The row never wraps: where the chips overflow it, as many as
+ * fit stay beside "+n" (at least the first, which gives way with an ellipsis), measured before paint,
+ * again as they or the window's width change; "+n" names the rest and opens the menu.
  */
-export function ClearFilters() {
-    const ready = useGraph((s) => s.analysis !== null);
+export function FilterChips() {
+    const analysis = useGraph((s) => s.analysis);
     const filters = useGraph((s) => s.filters);
     const byDefault = useGraph((s) => s.defaultFilters);
-    const clearFilters = useGraph((s) => s.clearFilters);
-    const n = changedCount(filters, byDefault);
-    if (!ready || n === 0) return null;
-    const what = `${n} filter${n === 1 ? "" : "s"}`;
+    const { facets, ranges } = useGraph(filterView);
+    const width = useWindowWidth();
+    const model = analysis?.model ?? null;
+    if (model === null) return null;
+    const chips = changedFilters(model, facets, ranges, filters, byDefault);
+    if (chips.length === 0) return null;
+    // What the room was measured for: kept as one row (not remounted), so a chip that takes the focus
+    // as another is cleared keeps it.
+    const measure = `${chips.map((c) => `${c.id}=${c.summary}`).join("\u0000")}|${width}`;
+    return <ChipRow chips={chips} measure={measure} />;
+}
+
+function ChipRow({ chips, measure }: { readonly chips: readonly FilterChip[]; readonly measure: string }) {
+    const clearFilter = useGraph((s) => s.clearFilter);
+    const openFilterMenu = useGraph((s) => s.openFilterMenu);
+    const ref = useRef<HTMLDivElement | null>(null);
+    // How many fit, for what was measured; measured again (every chip drawn first) when that changes.
+    const [measured, setMeasured] = useState<{ readonly for: string; readonly fit: number } | null>(null);
+    const fit = measured?.for === measure ? measured.fit : null;
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (el === null || fit !== null || chips.length < 2) return;
+        if (el.scrollWidth <= el.clientWidth) return;
+        const room = el.clientWidth - MORE_ROOM - CHIP_GAP;
+        let used = 0;
+        let n = 0;
+        for (const kid of el.querySelectorAll<HTMLElement>(".fchip")) {
+            const w = kid.offsetWidth + (n === 0 ? 0 : CHIP_GAP);
+            if (used + w > room) break;
+            used += w;
+            n += 1;
+        }
+        setMeasured({ for: measure, fit: Math.max(1, Math.min(n, chips.length - 1)) });
+    }, [chips, fit, measure]);
+    const shown = fit === null ? chips : chips.slice(0, fit);
+    const rest = chips.slice(shown.length);
+    // The chip goes as it's cleared: the focus moves to the next chip, else the one before, else to
+    // the Filters button, rather than falling to the page.
+    const clear = (id: string, el: HTMLElement | null) => {
+        const row = el?.closest(".filter-chips");
+        const all = [...(row?.querySelectorAll<HTMLElement>(".fchip") ?? [])];
+        const at = el === null ? -1 : all.indexOf(el);
+        const next =
+            all[at + 1] ?? all[at - 1] ?? row?.closest(".toolbar")?.querySelector<HTMLElement>(".filters-btn") ?? null;
+        next?.focus();
+        clearFilter(id);
+    };
     return (
-        <Tooltip title="Clear filters">
-            <Button
-                className="clear-filters"
-                variant="outlined"
-                color="inherit"
-                size="small"
-                disableFocusRipple
-                startIcon={<Glyph d={CROSS} size={12} />}
-                aria-label={`Clear ${what}`}
-                onClick={(e) => {
-                    e.currentTarget.closest(".toolbar")?.querySelector<HTMLElement>(".filters-btn")?.focus();
-                    clearFilters();
-                }}
-            >
-                {what}
-            </Button>
-        </Tooltip>
+        <Box
+            ref={ref}
+            className={`filter-chips${fit === null ? " measuring" : ""}`}
+            role="group"
+            aria-label="Filters set"
+        >
+            {shown.map((c) => (
+                <Chip
+                    key={c.id}
+                    className="fchip"
+                    data-chip={c.id}
+                    size="small"
+                    variant="outlined"
+                    label={`${c.name}: ${c.summary}`}
+                    title={`${c.name}: ${c.summary}`}
+                    onClick={() => openFilterMenu(c.id)}
+                    onDelete={(e: { currentTarget: EventTarget | null }) => {
+                        const el =
+                            e.currentTarget instanceof Element ? e.currentTarget.closest<HTMLElement>(".fchip") : null;
+                        clear(c.id, el);
+                    }}
+                    deleteIcon={
+                        <span className="fchip-x" role="button" aria-label={`Clear ${c.name} filter`} title="Clear">
+                            <Glyph d={CROSS} size={12} />
+                        </span>
+                    }
+                />
+            ))}
+            {rest.length === 0 ? null : (
+                <Chip
+                    className="fchip fchip-more"
+                    size="small"
+                    variant="outlined"
+                    label={`+${rest.length}`}
+                    aria-label={`${rest.length} more filters set: open the Filters menu`}
+                    title={rest.map((c) => `${c.name}: ${c.summary}`).join("\n")}
+                    onClick={() => openFilterMenu(null)}
+                />
+            )}
+        </Box>
     );
 }
 
@@ -409,6 +570,8 @@ export interface ChoiceOption {
     readonly color?: string;
     /** A heading the option sits under (a status's category). */
     readonly group?: string;
+    /** How far to indent it (Under's tree, #130). */
+    readonly depth?: number;
 }
 
 interface ChoiceListProps {
@@ -427,12 +590,15 @@ interface ChoiceListProps {
  * the search with the caret at its start, goes back to the rows.
  */
 export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps) {
-    const { name, options, picked } = choice;
+    const { name, options, picked, single = false } = choice;
     const [query, setQuery] = useState("");
     const list = useRef<HTMLUListElement>(null);
     const q = query.trim().toLowerCase();
     const shown = q === "" ? options : options.filter((o) => o.name.toLowerCase().includes(q));
-    const toggle = (id: string) => onPick(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+    const toggle = (id: string) => {
+        if (single) onPick([id]);
+        else onPick(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+    };
     const onSearchKey = (e: KeyboardEvent) => {
         if (e.key === "ArrowDown") {
             e.preventDefault();
@@ -449,6 +615,7 @@ export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps)
             }
         }
     };
+    const Mark = single ? Radio : Checkbox;
     const items: ReactNode[] = [];
     let group: string | undefined;
     for (const o of shown) {
@@ -465,12 +632,13 @@ export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps)
         items.push(
             <MenuItem
                 key={o.id}
-                role="menuitemcheckbox"
+                role={single ? "menuitemradio" : "menuitemcheckbox"}
                 aria-checked={selected}
                 className="fm-opt"
+                style={o.depth === undefined ? undefined : { paddingLeft: 8 + 16 * o.depth }}
                 onClick={() => toggle(o.id)}
             >
-                <Checkbox
+                <Mark
                     size="small"
                     checked={selected}
                     tabIndex={-1}

@@ -274,7 +274,7 @@ describe("saved views", () => {
     it("keeps known picks, drops unknown ones and counts them", () => {
         const { filters, dropped } = sanitize(
             {
-                // A view from before #77 holds Under: dropped without a word.
+                // Under (#130; a view from before #77 may hold it too): kept, its item having children.
                 under: "PLAT-2",
                 picks: {
                     [fieldFacet("cf-team")]: ["t-core", "t-gone"],
@@ -287,6 +287,7 @@ describe("saved views", () => {
             model,
         );
         expect(filters).toEqual({
+            under: "PLAT-2",
             picks: { [fieldFacet("cf-team")]: ["t-core"], labels: ["ux"] },
             ranges: {},
         });
@@ -315,8 +316,10 @@ describe("saved views", () => {
         expect(sanitize({ picks: { labels: ["ux"] } }, list, model).filters.ranges).toEqual({});
     });
 
-    it("drops Under quietly (#77), and ignores what isn't a view", () => {
-        expect(sanitize({ under: "PLAT-13", picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 0 });
+    it("drops an Under whose item is gone or has no children, counted (#130), and ignores what isn't a view", () => {
+        expect(sanitize({ under: "PLAT-13", picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 1 });
+        expect(sanitize({ under: "PLAT-999", picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 1 });
+        expect(sanitize({ under: 7, picks: {} }, list, model)).toEqual({ filters: NO_FILTERS, dropped: 0 });
         expect(sanitize("junk", list, model)).toEqual({ filters: NO_FILTERS, dropped: 0 });
     });
 

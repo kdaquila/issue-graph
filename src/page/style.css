@@ -406,20 +406,56 @@ code {
     align-items: center;
     gap: 14px 12px;
 }
-/* The clear-filters button after ⋯ (#115): outlined and compact, × and how many are set, in the
-   ink; shorter than the bar's 32 px buttons, centred on them, a ring on keyboard focus as theirs. */
-.clear-filters {
+/* One chip per filter set (#132, after ⋯, in place of #115's clear-filters button): outlined and
+   compact in the ink, "Name: summary" and a 12 px ×, 26 px tall to centre on the bar's 32 px buttons,
+   each at most 240 px, its label cut with an ellipsis. The row takes the bar's rest and never wraps
+   (at least 200 px, so on a narrow window it goes under the buttons as a whole); what doesn't fit is
+   folded into "+n" (`ChipRow`), measured with every chip at its own width (`.measuring`), and then the
+   first chip alone may give way. */
+.filter-chips {
+    display: flex;
+    flex: 1 1 200px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+.fchip {
+    flex: none;
+    max-width: 240px;
     height: 26px;
-    padding: 0 10px;
-    border-radius: 8px;
     border-color: var(--rule);
+    border-radius: 8px;
     font-size: 13px;
-    white-space: nowrap;
 }
-.clear-filters .MuiButton-startIcon {
-    margin: 0 6px 0 0;
+.filter-chips:not(.measuring) .fchip:first-child {
+    flex: 0 1 auto;
+    min-width: 0;
 }
-.clear-filters.Mui-focusVisible {
+.fchip .MuiChip-label {
+    padding: 0 6px 0 10px;
+}
+.fchip-more .MuiChip-label {
+    padding: 0 10px;
+}
+.fchip-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin: 0 4px 0 0;
+    border-radius: 50%;
+    color: var(--mut);
+    cursor: pointer;
+}
+.fchip-x:hover {
+    color: var(--ink);
+    background: var(--mui-palette-action-hover);
+}
+.fchip.Mui-focusVisible {
     outline: 2px solid var(--acc);
     outline-offset: 1px;
 }
