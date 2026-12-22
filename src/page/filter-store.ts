@@ -15,6 +15,7 @@ import {
     sanitize,
     showsClosed,
     STATUS,
+    underOf,
     type Facet,
     type Filters,
     type Range,
@@ -33,11 +34,28 @@ export interface FilterState {
      * menu, the Details panel and Card chip (#107, #110) alike. Saved per source; never a core field (`CORE_FIELDS`).
      */
     readonly hiddenFields: ReadonlySet<string>;
+    /**
+     * A request to open the Filters menu (#132: a chip's label, or "+n"), at one filter's submenu (its
+     * id) or at its rows (null); `seq` tells two of the same apart. The menu acts on each new one.
+     */
+    readonly filterMenu: { readonly id: string | null; readonly seq: number } | null;
 
+    /** Asks the Filters menu to open, at a filter (its id) or at its rows (null). */
+    openFilterMenu(id: string | null): void;
     /** Sets a facet's picks (an empty list clears it; Status keeps it, as "Any"). */
     setPicks(facet: string, ids: readonly string[]): void;
     /** Sets a range's ends (both null clears it). */
     setRange(id: string, range: Range): void;
+    /**
+     * Keeps only an item with children and its descendants (#130), its ancestors hidden too, opening
+     * the item; null clears it. An item that's gone or has no children is refused.
+     */
+    setUnder(id: string | null): void;
+    /**
+     * Puts one filter back to the source's default (#132, a chip's ×): Under (`UNDER`) to unset, a
+     * facet to the default's picks (Status to its open and active ones, the rest to none), a range to open.
+     */
+    clearFilter(id: string): void;
     /** Back to the source's default (#77): for an input, Status's open and active statuses. */
     clearFilters(): void;
     dismissFilterNote(): void;
@@ -57,6 +75,8 @@ export interface FilterView {
     readonly matches: ReadonlySet<string> | null;
     /** Whether closed items show (`showsClosed`): Status sets nothing, or a closed status is picked. */
     readonly showDone: boolean;
+    /** Under's item (#130), drawn at the top level with its ancestors hidden; null when unset. */
+    readonly under: string | null;
 }
 
 const FILTERS_KEY = "issue-graph:filters:1:";
@@ -92,7 +112,7 @@ export function rangesOf(input: Input): RangeFilter[] {
     return list;
 }
 
-const EMPTY: FilterView = { facets: [], ranges: [], matches: null, showDone: true };
+const EMPTY: FilterView = { facets: [], ranges: [], matches: null, showDone: true, under: null };
 
 /** The view's filter, memoised on the analysis and the picks, so selectors return one object. */
 export function filterView(s: { readonly analysis: Analysis | null; readonly filters: Filters }): FilterView {
@@ -107,6 +127,7 @@ export function filterView(s: { readonly analysis: Analysis | null; readonly fil
         ranges,
         matches: matching(model, list, s.filters, ranges),
         showDone: showsClosed(model.input, s.filters),
+        under: underOf(s.filters),
     };
     viewMemo.set(model, { filters: s.filters, view });
     return view;
@@ -147,7 +168,7 @@ export function restoreFilters(
         delete ranges[id];
     }
     return {
-        filters: { picks, ranges },
+        filters: { ...filters, picks, ranges },
         defaultFilters: byDefault,
         filterNote: droppedNote(dropped),
         hiddenFields,
@@ -206,9 +227,13 @@ export function saveFilters(storage: Storage | undefined, input: Input, filters:
     }
 }
 
-export const NO_FILTER_STATE: Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> = {
+export const NO_FILTER_STATE: Pick<
+    FilterState,
+    "filters" | "defaultFilters" | "filterNote" | "hiddenFields" | "filterMenu"
+> = {
     filters: NO_FILTERS,
     defaultFilters: NO_FILTERS,
     filterNote: null,
     hiddenFields: NOTHING_HIDDEN,
+    filterMenu: null,
 };

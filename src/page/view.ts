@@ -3,6 +3,7 @@
 // merged with a count. Pure: no DOM, no React (.claude/rules/page.md; #354, section 9).
 import type { Analysis } from "../core/analyse.ts";
 import { isAncestor, isClosed, type Model } from "../core/model.ts";
+import { subtree } from "./filters.ts";
 
 export interface ViewOptions {
     /** The parents opened into boxes. */
@@ -11,6 +12,11 @@ export interface ViewOptions {
     readonly showDone: boolean;
     /** The items the filters keep (null: no filter). The rest are hidden, unless they hold a kept item. */
     readonly matches?: ReadonlySet<string> | null;
+    /**
+     * Under's item (#130), or null: it's drawn at the top level, and nothing outside its subtree is,
+     * its ancestors included, though they hold kept items.
+     */
+    readonly under?: string | null;
 }
 
 export interface ViewNode {
@@ -55,12 +61,20 @@ const NONE: readonly string[] = [];
 
 /**
  * The items shown at all: open ones (closed ones too if asked) that the filters keep, and any item
- * with a shown descendant.
+ * with a shown descendant; with Under (#130), only those in its item's subtree, so its ancestors
+ * never show.
  */
-export function shownItems(model: Model, showDone: boolean, matches: ReadonlySet<string> | null = null): Set<string> {
+export function shownItems(
+    model: Model,
+    showDone: boolean,
+    matches: ReadonlySet<string> | null = null,
+    under: string | null = null,
+): Set<string> {
     const shown = new Set<string>();
+    const inside = under === null ? null : subtree(model, under);
     const ids = [...model.items.keys()].toSorted((a, b) => (model.depth.get(b) ?? 0) - (model.depth.get(a) ?? 0));
     for (const id of ids) {
+        if (inside !== null && !inside.has(id)) continue;
         const kids = model.children.get(id) ?? NONE;
         const own = (showDone || !isClosed(model, id)) && (matches === null || matches.has(id));
         if (own || kids.some((c) => shown.has(c))) shown.add(id);
@@ -68,15 +82,24 @@ export function shownItems(model: Model, showDone: boolean, matches: ReadonlySet
     return shown;
 }
 
-/** The parents that can open: those with a shown child. */
-export function openable(model: Model, showDone: boolean, matches: ReadonlySet<string> | null = null): Set<string> {
-    const shown = shownItems(model, showDone, matches);
+/**
+ * The parents that can open: those with a shown child. Expand all opens these, so it never opens an
+ * item the filters hide, nor (with Under, #130) one of Under's hidden ancestors.
+ */
+export function openable(
+    model: Model,
+    showDone: boolean,
+    matches: ReadonlySet<string> | null = null,
+    under: string | null = null,
+): Set<string> {
+    const shown = shownItems(model, showDone, matches, under);
     return new Set([...shown].filter((id) => (model.children.get(id) ?? NONE).some((c) => shown.has(c))));
 }
 
 export function buildView(analysis: Analysis, options: ViewOptions): View {
     const { model } = analysis;
-    const shown = shownItems(model, options.showDone, options.matches ?? null);
+    const under = options.under ?? null;
+    const shown = shownItems(model, options.showDone, options.matches ?? null, under);
     const nodes: ViewNode[] = [];
     const standIn = new Map<string, string>();
 
@@ -93,7 +116,9 @@ export function buildView(analysis: Analysis, options: ViewOptions): View {
         standIn.set(id, by);
         for (const c of model.children.get(id) ?? NONE) if (shown.has(c)) hide(c, by);
     };
-    for (const r of model.roots) if (shown.has(r)) visit(r, null);
+    // Under's item is the one top-level node (#130); else the tree's roots.
+    const tops = under === null ? model.roots : [under];
+    for (const r of tops) if (shown.has(r)) visit(r, null);
 
     const byId = new Map(nodes.map((n) => [n.id, n] as const));
     const merged = new Map<string, { source: string; target: string; links: Link[] }>();

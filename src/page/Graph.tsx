@@ -51,6 +51,7 @@ import {
     type LayoutEngine,
     type Point,
 } from "./layout.ts";
+import { BoxMenu, mainOf, menuPoint, openFromKey, type BoxMenuAt } from "./BoxMenu.tsx";
 import { typing } from "./EditControls.tsx";
 import { cardChipsOf, GraphStoreContext, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
 import { filterView } from "./filter-store.ts";
@@ -131,7 +132,7 @@ export function Graph({ engine }: { engine: LayoutEngine }) {
 function GraphInner({ engine }: { engine: LayoutEngine }) {
     const analysis = useGraph((s) => s.analysis);
     const expanded = useGraph((s) => s.expanded);
-    const { matches, showDone } = useGraph(filterView);
+    const { matches, showDone, under } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
     const select = useGraph((s) => s.select);
     const link = useGraph((s) => s.link);
@@ -150,10 +151,12 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         c.connection.inProgress ? c.connection.fromHandle.type : (c.connectionClickStartHandle?.type ?? null),
     );
     const [notice, setNotice] = useState<string | null>(null);
+    // A box's right-click menu (#131), while one is open.
+    const [boxMenu, setBoxMenu] = useState<BoxMenuAt | null>(null);
 
     const view = useMemo(
-        () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches })),
-        [analysis, expanded, showDone, matches],
+        () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches, under })),
+        [analysis, expanded, showDone, matches, under],
     );
     const [laid, setLaid] = useState<{ view: View; layout: Layout } | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -425,6 +428,18 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         },
         [select],
     );
+    // A right-click on a card or an open box (or Shift+F10 or the context-menu key on its main
+    // button, which dispatch a contextmenu there, `openFromKey`) opens its menu (#131), the browser's
+    // own kept from it; the empty canvas keeps the browser's. The main button takes the focus first,
+    // so the menu gives it back as it closes.
+    const nodeMenu = useCallback((e: MouseEvent, node: AnyNode) => {
+        if (node.type !== "card" && node.type !== "box") return;
+        const el = (e.target as Element).closest(".react-flow__node");
+        if (el === null) return;
+        e.preventDefault();
+        mainOf(el)?.focus({ preventScroll: true });
+        setBoxMenu({ id: node.id, ...menuPoint(el, e.clientX, e.clientY) });
+    }, []);
     useEffect(() => {
         if (notice === null) return;
         const t = setTimeout(() => setNotice(null), 6000);
@@ -467,6 +482,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 edgesFocusable={false}
                 elementsSelectable={false}
                 onNodeClick={nodeClick}
+                onNodeContextMenu={nodeMenu}
                 onPaneClick={() => {
                     select(null);
                     setDangling(null);
@@ -481,6 +497,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 <FocusOnRequest laid={pending ? null : laid} />
                 <PanToFocused laid={laid} />
             </ReactFlow>
+            <BoxMenu at={boxMenu} onClose={() => setBoxMenu(null)} />
             {pending ? (
                 <p className="graph-status" role="status">
                     Laying out…
@@ -750,6 +767,7 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
                     aria-pressed={selected}
                     aria-label={nodeName(key, item?.title, statusName(analysis, id), chipName, chips)}
                     onClick={() => select(selected ? null : id)}
+                    onKeyDown={openFromKey}
                 >
                     <span className="ti">{item?.title}</span>
                     <span className="hd">
@@ -936,6 +954,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
                         aria-pressed={selected}
                         aria-label={nodeName(key, item?.title, statusName(analysis, id), chipName, chips)}
                         onClick={() => select(selected ? null : id)}
+                        onKeyDown={openFromKey}
                     >
                         <span className="ti">{item?.title}</span>
                         <span className="hd">

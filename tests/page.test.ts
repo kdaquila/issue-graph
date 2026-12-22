@@ -719,9 +719,30 @@ function rangeNames(): string[] {
 /** What a filter's row says it's set to. */
 function summary(facet: string): string {
     openFilters();
-    const row = document.querySelector<HTMLElement>(`.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`);
+    const row = filterRow(facet);
     if (row === null) throw new Error(`no filter ${facet}`);
     return row.querySelector(".fm-set")?.textContent ?? "";
+}
+
+/** A filter's row in the open menu, by its id (`under` for Under, #130). */
+function filterRow(facet: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+        facet === "under" ? ".fm [data-under]" : `.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`,
+    );
+}
+
+/** The bar's filter chips' labels, in order (#132); none at the default. */
+function chips(): string[] {
+    return [...document.querySelectorAll<HTMLElement>(".filter-chips .fchip")].map(
+        (c) => c.querySelector(".MuiChip-label")?.textContent ?? "",
+    );
+}
+
+/** A filter's chip in the bar, by its filter's id (#132). */
+function filterChip(id: string): HTMLElement {
+    const c = document.querySelector<HTMLElement>(`.filter-chips [data-chip="${id}"]`);
+    if (c === null) throw new Error(`no chip ${id}`);
+    return c;
 }
 
 /** Closes the Filters menu as a person would, with Escape: from a filter, then from the rows. */
@@ -736,7 +757,7 @@ async function closeFilters(): Promise<void> {
 /** Opens a filter from the menu's rows. */
 function openFilter(facet: string): void {
     openFilters();
-    const row = document.querySelector<HTMLElement>(`.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`);
+    const row = filterRow(facet);
     if (row === null) throw new Error(`no filter ${facet}`);
     fireEvent.click(row);
 }
@@ -801,23 +822,25 @@ describe("the filters", () => {
     it("sit behind one Filters button, not in a row under the bar", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        // Status's default is set, but it's the default: no badge, and nothing to clear (#115).
+        // Status's default is set, but it's the default: no badge, and no chip (#115, #132).
         const button = screen.getByRole("button", { name: "Filters" });
-        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
+        expect(chips()).toEqual([]);
         expect(button.getAttribute("aria-expanded")).toBe("false");
         expect(document.querySelector("[data-facet], [data-range]")).toBeNull();
         expect(within(document.querySelector<HTMLElement>(".filters")!).queryAllByRole("combobox")).toHaveLength(0);
         expect(within(document.querySelector<HTMLElement>(".filters")!).getAllByRole("button")).toEqual([button]);
         fireEvent.click(button);
         expect(screen.getByRole("dialog", { name: "Filters" })).toBeTruthy();
-        // A row per filter: no Closed items switch, no Under (#77).
+        // A row per filter: no Closed items switch (#77); Under first again (#130), set to Any.
         const menu = screen.getByRole("menu", { name: "Filters" });
-        expect(within(menu).getAllByRole("menuitem")).toHaveLength(6);
+        expect(within(menu).getAllByRole("menuitem")).toHaveLength(7);
         expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
-        expect(menu.textContent).not.toMatch(/Closed items|Under/);
+        expect(menu.textContent).not.toMatch(/Closed items/);
+        expect(within(menu).getAllByRole("menuitem")[0]).toBe(filterRow("under"));
+        expect(summary("under")).toBe("Any");
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("type")).toBe("Any");
-        expect(document.activeElement).toBe(menu.querySelector('[data-facet="type"]'));
+        expect(document.activeElement).toBe(filterRow("under"));
     });
 
     it("search a filter's options, pick several with the list kept open, and step back with Escape", async () => {
@@ -1004,8 +1027,8 @@ describe("the filters", () => {
         pick("status", "Done");
         await waitFor(() => card("PLAT-5"));
         expect(summary("status")).toBe("3 selected");
-        // Away from the default: the clear button after ⋯ says so (#115).
-        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true }).textContent).toBe("1 filter");
+        // Away from the default: Status's chip after ⋯ says so (#132).
+        expect(chips()).toEqual(["Status: 3 selected"]);
         // Clear filters goes back to the default, not to everything shown.
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull());
@@ -1015,8 +1038,8 @@ describe("the filters", () => {
         fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /To Do/ }));
         fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /In Progress/ }));
         await waitFor(() => card("PLAT-5"));
-        // Any is away from the default too: Clear would go back from it.
-        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
+        // Any is away from the default too: its chip would go back from it.
+        expect(chips()).toEqual(["Status: Any"]);
         await closeFilters();
         cleanup();
 
@@ -1030,7 +1053,7 @@ describe("the filters", () => {
         expect(summary("status")).toBe("To Do, In Progress");
     });
 
-    it("load a view saved with Closed items and Under cleanly (#77)", async () => {
+    it("load a view saved before #77 with Closed items and Under, Under kept as its item has children (#130)", async () => {
         localStorage.setItem(
             "issue-graph:view:1:synthetic:PLAT",
             JSON.stringify({ expanded: ["PLAT-1"], showDone: true }),
@@ -1041,8 +1064,10 @@ describe("the filters", () => {
         );
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-2"));
-        // Under is dropped and Status is the default's: Labels alone to clear (#115).
-        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
+        // Under is back (#130): a view saved before #77 loads it, its item still there with children,
+        // and Status is the default's: Under and Labels to clear.
+        expect(chips()).toEqual(["Under: PLAT-2", "Labels: backend"]);
+        expect(summary("under")).toMatch(/^PLAT-2 /);
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("labels")).toBe("backend");
         expect(screen.queryByText(/saved filter pick/)).toBeNull();
@@ -1129,14 +1154,14 @@ describe("the filters", () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         pick("labels", "backend");
-        await waitFor(() => expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy());
+        await waitFor(() => expect(chips()).toEqual(["Labels: backend"]));
         await closeFilters();
         openManageFields();
         expect(fieldRow("labels").textContent).toMatch(/Filtered: turning it off clears its filter/);
         expect(fieldRow("milestone").textContent).not.toMatch(/Filtered/);
         fireEvent.click(fieldSwitch("Labels"));
         // Nothing filters the graph from a field that's off: its filter went with it, back to the default.
-        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
+        expect(chips()).toEqual([]);
         expect(fieldRow("labels").textContent).not.toMatch(/Filtered/);
         fireEvent.click(fieldSwitch("Labels"));
         fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -1223,17 +1248,18 @@ describe("the filters", () => {
 
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("assignees")).toBe("Grace");
-        expect(screen.getByRole("button", { name: "Clear 1 filter", hidden: true })).toBeTruthy();
+        expect(chips()).toEqual(["Assignees: Grace"]);
         pick("status", "Done");
         expect(summary("status")).toBe("3 selected");
-        expect(screen.getByRole("button", { name: "Clear 2 filters", hidden: true }).textContent).toBe("2 filters");
+        // One chip per filter set, in the menu's order (#132).
+        expect(chips()).toEqual(["Status: 3 selected", "Assignees: Grace"]);
 
         openFilters();
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
         await waitFor(() => card("PLAT-12"));
         expect(summary("status")).toBe("To Do, In Progress");
         expect(summary("assignees")).toBe("Any");
-        expect(screen.queryByRole("button", { name: /^Clear \d+ filters?$/, hidden: true })).toBeNull();
+        expect(chips()).toEqual([]);
     });
 
     it("are saved per source, survive a reload and a renamed field, and drop what's gone with a note", async () => {
@@ -1553,13 +1579,13 @@ describe("the bar and the header (#62)", () => {
         }
     });
 
-    it("has a separator between Filters and ⋯, and the clear-filters button after ⋯, not a badge (#72, #94, #115)", async () => {
+    it("has a separator between Filters and ⋯, and a chip per set filter after ⋯, not a badge (#72, #94, #132)", async () => {
         const store = createGraphStore();
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
-        // At the default (Status's, #77) there's nothing to clear: no button.
-        expect(within(bar).queryByRole("button", { name: /^Clear/ })).toBeNull();
+        // At the default (Status's, #77) there's nothing to clear: no chip.
+        expect(within(bar).queryByRole("group", { name: "Filters set" })).toBeNull();
         const facet = filterView(store.getState()).facets[0];
         expect(facet).toBeTruthy();
         act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
@@ -1573,18 +1599,20 @@ describe("the bar and the header (#62)", () => {
         // Nothing comes between: the separator is the element after Filters' wrapper, ⋯'s group after it.
         expect(filters.closest(".toolbar > *")!.nextElementSibling).toBe(sep);
         expect(sep.nextElementSibling).toBe(more.closest(".toolbar > *"));
-        // The pick, Status's default not counted: "× 1 filter", outlined, right after ⋯'s group.
-        const clear = within(bar).getByRole("button", { name: "Clear 1 filter" });
-        expect(clear.textContent).toBe("1 filter");
-        expect(clear.classList.contains("MuiButton-outlined")).toBe(true);
-        expect(clear.querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
-        expect(more.closest(".toolbar > *")!.nextElementSibling).toBe(clear);
-        // It clears back to the default, and goes, the focus moving to Filters rather than the page.
-        clear.focus();
-        fireEvent.click(clear);
+        // The pick, Status's default not counted: one outlined chip, right after ⋯'s group (#132).
+        const set = within(bar).getByRole("group", { name: "Filters set" });
+        expect(more.closest(".toolbar > *")!.nextElementSibling).toBe(set);
+        expect(chips()).toEqual([`${facet!.name}: ${facet!.options[0]!.name}`]);
+        const one = filterChip(facet!.id);
+        expect(one.classList.contains("MuiChip-outlined")).toBe(true);
+        const x = within(one).getByRole("button", { name: `Clear ${facet!.name} filter`, hidden: true });
+        expect(x.querySelector("svg.glyph")).toBeTruthy();
+        // Its × clears it back to the default, and it goes, the focus moving to Filters rather than the page.
+        one.focus();
+        fireEvent.click(x);
         expect(store.getState().filters).toEqual(store.getState().defaultFilters);
         expect(document.activeElement).toBe(filters);
-        expect(within(bar).queryByRole("button", { name: /^Clear/ })).toBeNull();
+        expect(within(bar).queryByRole("group", { name: "Filters set" })).toBeNull();
     });
 
     it("shows the match count in the status bar under the graph, not in the bar (#94)", async () => {
@@ -2155,5 +2183,257 @@ describe("the address row (#36)", () => {
             delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
             delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
         }
+    });
+});
+
+/**
+ * Stubs jsdom's widths for the filter chips (#132): the row's room, and each chip's width; the row
+ * overflows once its chips' widths and gaps pass its room. The sizes it returns can be changed; put
+ * back as the test ends.
+ */
+function stubChipWidths(row: number, each: number): { row: number; each: number } {
+    const sizes = { row, each };
+    const proto = HTMLElement.prototype;
+    const before = (name: string) => Object.getOwnPropertyDescriptor(proto, name);
+    const saved = ["offsetWidth", "clientWidth", "scrollWidth"].map((n) => [n, before(n)] as const);
+    const offset = before("offsetWidth")?.get;
+    Object.defineProperty(proto, "offsetWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+            return this.classList.contains("fchip") ? sizes.each : (offset?.call(this) ?? 0);
+        },
+    });
+    Object.defineProperty(proto, "clientWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+            return this.classList.contains("filter-chips") ? sizes.row : 0;
+        },
+    });
+    Object.defineProperty(proto, "scrollWidth", {
+        configurable: true,
+        get(this: HTMLElement) {
+            const n = this.querySelectorAll(".fchip").length;
+            return this.classList.contains("filter-chips") ? n * sizes.each + Math.max(0, n - 1) * 6 : 0;
+        },
+    });
+    onTestFinished(() => {
+        for (const [n, d] of saved) {
+            if (d === undefined) Reflect.deleteProperty(proto, n);
+            else Object.defineProperty(proto, n, d);
+        }
+    });
+    return sizes;
+}
+
+/** A node's main button (the one a right-click or Shift+F10 opens its menu from, #131). */
+function mainButton(id: string): HTMLElement {
+    return card(id).querySelector<HTMLElement>(":scope .card-main, :scope > .box-hd .box-main")!;
+}
+
+/** The open box menu (#131), for an item's key. */
+function boxMenu(key: string): HTMLElement {
+    return screen.getByRole("menu", { name: `${key}'s menu` });
+}
+
+describe("Only under (#130), the box menu (#131) and the filter chips (#132)", () => {
+    it("picks Under from a searchable radio list of the items with children, hiding its ancestors, kept over a reload", async () => {
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        openFilter("under");
+        const list = screen.getByRole("menu", { name: "Under" });
+        const options = within(list).getAllByRole("menuitemradio");
+        expect(options.map((o) => o.textContent?.split(" ")[0])).toEqual([
+            "Any",
+            "PLAT-1",
+            "PLAT-2",
+            "PLAT-4",
+            "PLAT-6",
+            "PLAT-3",
+            "PLAT-12",
+        ]);
+        expect(options[0]!.getAttribute("aria-checked")).toBe("true");
+        // Indented by depth in the tree.
+        expect(options[4]!.style.paddingLeft).toBe("56px");
+        const search = screen.getByRole("textbox", { name: "Search Under" });
+        fireEvent.change(search, { target: { value: "PLAT-4" } });
+        fireEvent.keyDown(search, { key: "Enter" });
+        // A radio's pick steps back to the rows.
+        await waitFor(() => expect(screen.queryByRole("menu", { name: "Under" })).toBeNull());
+        expect(summary("under")).toMatch(/^PLAT-4 /);
+        await closeFilters();
+        // PLAT-4 drawn at the top level (opened), its ancestors and everything else hidden.
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-1"]')).toBeNull());
+        expect(card("PLAT-4").classList.contains("box")).toBe(true);
+        expect(document.querySelector('[data-item="PLAT-2"], [data-item="PLAT-12"]')).toBeNull();
+        expect(screen.getByText("4 of 14 match")).toBeTruthy();
+        expect(chips()).toEqual(["Under: PLAT-4"]);
+        cleanup();
+
+        render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-4"));
+        expect(chips()).toEqual(["Under: PLAT-4"]);
+        expect(document.querySelector('[data-item="PLAT-1"]')).toBeNull();
+        // Any clears it.
+        openFilter("under");
+        fireEvent.click(
+            within(screen.getByRole("menu", { name: "Under" })).getByRole("menuitemradio", { name: /^Any/ }),
+        );
+        await waitFor(() => card("PLAT-1"));
+        expect(summary("under")).toBe("Any");
+        await closeFilters();
+        expect(chips()).toEqual([]);
+    });
+
+    it("never shows Under's ancestors through Expand all, and Collapse all leaves its item alone at the top", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        act(() => store.getState().setUnder("PLAT-6"));
+        await viewItem("Expand all");
+        await waitFor(() => card("PLAT-9"));
+        expect(document.querySelector('[data-item="PLAT-4"], [data-item="PLAT-2"], [data-item="PLAT-1"]')).toBeNull();
+        expect(document.querySelectorAll(".react-flow__node")).toHaveLength(2); // PLAT-6 and PLAT-9 (PLAT-8 is Done)
+        await viewItem("Collapse all");
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-9"]')).toBeNull());
+        expect([...document.querySelectorAll("[data-item]")].map((n) => n.getAttribute("data-item"))).toEqual([
+            "PLAT-6",
+        ]);
+        expect(card("PLAT-6").classList.contains("card")).toBe(true);
+    });
+
+    it("opens a box's menu by a right-click, sets Under from it in the filters' state, and stops it", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        // The empty canvas keeps the browser's menu.
+        expect(fireEvent.contextMenu(document.querySelector(".react-flow__pane")!)).toBe(true);
+        expect(screen.queryByRole("menu", { name: /'s menu$/ })).toBeNull();
+        // On a box: the page's own, the browser's prevented.
+        expect(fireEvent.contextMenu(mainButton("PLAT-1"), { clientX: 0, clientY: 0 })).toBe(false);
+        const menu = boxMenu("PLAT-1");
+        expect(
+            within(menu)
+                .getAllByRole("menuitem")
+                .map((i) => i.textContent),
+        ).toEqual(["Show only under PLAT-1"]);
+        fireEvent.click(within(menu).getByRole("menuitem", { name: "Show only under PLAT-1" }));
+        await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-1's menu" })).toBeNull());
+        expect(store.getState().filters.under).toBe("PLAT-1");
+        // The same state the menu's row and the chips show.
+        expect(summary("under")).toMatch(/^PLAT-1 /);
+        await closeFilters();
+        expect(chips()).toEqual(["Under: PLAT-1"]);
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+
+        // On Under's own box: only Stop; on another, both.
+        await waitFor(() => card("PLAT-2"));
+        fireEvent.contextMenu(mainButton("PLAT-2"));
+        expect(
+            within(boxMenu("PLAT-2"))
+                .getAllByRole("menuitem")
+                .map((i) => i.textContent),
+        ).toEqual(["Show only under PLAT-2", "Stop showing only under PLAT-1"]);
+        fireEvent.keyDown(boxMenu("PLAT-2"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-2's menu" })).toBeNull());
+        fireEvent.contextMenu(mainButton("PLAT-1"));
+        const stop = within(boxMenu("PLAT-1")).getByRole("menuitem", { name: "Stop showing only under PLAT-1" });
+        expect(within(boxMenu("PLAT-1")).getAllByRole("menuitem")).toHaveLength(1);
+        fireEvent.click(stop);
+        await waitFor(() => card("PLAT-12"));
+        expect(store.getState().filters.under ?? null).toBeNull();
+        expect(chips()).toEqual([]);
+    });
+
+    it("offers Show only under disabled on a leaf, and opens from the keyboard, Escape giving the focus back", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^Open PLAT-12/ }));
+        await waitFor(() => card("PLAT-13"));
+        fireEvent.contextMenu(mainButton("PLAT-13"));
+        const item = within(boxMenu("PLAT-13")).getByRole("menuitem", { name: /^Show only under PLAT-13/ });
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.textContent).toMatch(/Nothing under it/);
+        fireEvent.click(item);
+        expect(store.getState().filters.under ?? null).toBeNull();
+        fireEvent.keyDown(boxMenu("PLAT-13"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-13's menu" })).toBeNull());
+
+        // Shift+F10, and the context-menu key, on a focused box.
+        const main = mainButton("PLAT-12");
+        act(() => main.focus());
+        fireEvent.keyDown(main, { key: "F10", shiftKey: true });
+        expect(boxMenu("PLAT-12")).toBeTruthy();
+        // Escape closes it and goes no further: the selection stays, the focus back on the box.
+        fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-12's menu" })).toBeNull());
+        expect(document.activeElement).toBe(mainButton("PLAT-12"));
+        fireEvent.keyDown(mainButton("PLAT-12"), { key: "ContextMenu" });
+        fireEvent.click(within(boxMenu("PLAT-12")).getByRole("menuitem", { name: "Show only under PLAT-12" }));
+        await waitFor(() => expect(store.getState().filters.under).toBe("PLAT-12"));
+    });
+
+    it("shows a chip per set filter, × clearing that one alone, Status back to its default, the menu opened from its label", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(fielded) }));
+        await waitFor(() => card("PLAT-12"));
+        expect(chips()).toEqual([]);
+        // Under set from the box menu shows a chip, and its × clears it.
+        fireEvent.contextMenu(mainButton("PLAT-1"));
+        fireEvent.click(within(boxMenu("PLAT-1")).getByRole("menuitem", { name: "Show only under PLAT-1" }));
+        await waitFor(() => expect(chips()).toEqual(["Under: PLAT-1"]));
+        fireEvent.click(within(filterChip("under")).getByRole("button", { name: "Clear Under filter", hidden: true }));
+        expect(chips()).toEqual([]);
+        expect(store.getState().filters.under ?? null).toBeNull();
+
+        act(() => {
+            store.getState().setPicks(STATUS, []);
+            store.getState().setPicks("labels", ["backend"]);
+        });
+        expect(chips()).toEqual(["Status: Any", "Labels: backend"]);
+        // Status's × goes back to its default, not to Any, and leaves Labels, which takes the focus.
+        act(() => filterChip(STATUS).focus());
+        fireEvent.click(within(filterChip(STATUS)).getByRole("button", { name: "Clear Status filter", hidden: true }));
+        expect(chips()).toEqual(["Labels: backend"]);
+        expect(document.activeElement).toBe(filterChip("labels"));
+        expect(store.getState().filters.picks[STATUS]).toEqual(store.getState().defaultFilters.picks[STATUS]);
+        // Delete on a focused chip clears it too.
+        const labels = filterChip("labels");
+        act(() => labels.focus());
+        fireEvent.keyDown(labels, { key: "Delete" });
+        fireEvent.keyUp(labels, { key: "Delete" });
+        expect(chips()).toEqual([]);
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" }));
+
+        // Many, with jsdom's widths stubbed: a 600 px row, each chip 150 px. Every chip fits until the
+        // row overflows; then as many as fit beside "+n" (three of four here), which names the rest.
+        const sizes = stubChipWidths(600, 150);
+        act(() => {
+            store.getState().setUnder("PLAT-2");
+            store.getState().setPicks(STATUS, []);
+            store.getState().setPicks("labels", ["backend"]);
+        });
+        expect(chips()).toEqual(["Under: PLAT-2", "Status: Any", "Labels: backend"]);
+        act(() => store.getState().setRange("field:cf-points", { from: "2", to: null }));
+        expect(chips()).toEqual(["Under: PLAT-2", "Status: Any", "Labels: backend", "+1"]);
+        expect(document.querySelector(".fchip-more")!.getAttribute("title")).toBe("Story points: From 2");
+        // A narrower window measures again: one chip and "+3", never none.
+        sizes.row = 300;
+        await withWindowWidth(700, async () => {
+            act(() => window.dispatchEvent(new Event("resize")));
+            expect(chips()).toEqual(["Under: PLAT-2", "+3"]);
+        });
+        sizes.row = 600;
+        act(() => window.dispatchEvent(new Event("resize")));
+        expect(chips()).toEqual(["Under: PLAT-2", "Status: Any", "Labels: backend", "+1"]);
+        fireEvent.click(document.querySelector<HTMLElement>(".fchip-more")!);
+        await waitFor(() => expect(screen.getByRole("menu", { name: "Filters" })).toBeTruthy());
+        await closeFilters();
+        // A chip's label opens the menu at its filter's submenu.
+        fireEvent.click(filterChip(STATUS));
+        await waitFor(() => expect(screen.getByRole("menu", { name: "Status" })).toBeTruthy());
+        // jsdom measures no room beside the menu, so it takes the menu's place, with ‹ back to the rows.
+        expect(screen.getByRole("button", { name: "Back to the filters" })).toBeTruthy();
+        await closeFilters();
     });
 });
