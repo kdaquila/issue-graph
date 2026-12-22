@@ -31,7 +31,7 @@ code {
 
 /* A chip: a status's (#120) or a card chip's take their colours from `.cchip`; one without a
    colour (a status the input lacks) is a plain outline. A card's status category is a class of its
-   own (`c-open`, `c-active`, `c-closed`): it fades a closed card, and colours no chip since #120. */
+   own (`c-open`, `c-active`, `c-closed`): it fades a closed card or box header, and colours no chip since #120. */
 .chip {
     display: inline-block;
     background: none;
@@ -892,7 +892,10 @@ code {
     white-space: nowrap;
     flex-shrink: 0;
 }
-.card.c-closed {
+/* A closed item is faded, open or shut: an open box in its header alone, as what's inside it has
+   its own state. */
+.card.c-closed,
+.box.c-closed > .box-hd {
     opacity: 0.6;
 }
 .toggle {

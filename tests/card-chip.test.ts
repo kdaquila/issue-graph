@@ -16,6 +16,7 @@ import {
     textOn,
 } from "../src/page/card-chip.ts";
 import { cssColor, facets } from "../src/page/filters.ts";
+import { statusColor } from "../src/page/status-colors.ts";
 import { otherWithFields, readJson } from "./helpers.ts";
 
 const fielded = analyse(otherWithFields() as Input);
@@ -50,9 +51,40 @@ describe("Card chip", () => {
         ]);
         const plat = swatches(list.find((f) => f.id === "field:cf-plat")!);
         expect(plat.map((s) => s.color)).toEqual([PALETTE[0], PALETTE[1], PALETTE[2]]);
-        // The fixture's statuses have no colour, so the palette in their order: Status's chips too.
-        const status = swatches(list.find((f) => f.id === "status")!);
-        expect(status.map((s) => s.color)).toEqual(PALETTE.slice(0, status.length));
+    });
+
+    it("gives a status GitHub's colour by default, and its own from the input where it has one", () => {
+        const input = structuredClone(sample.model.input);
+        const colours = () => {
+            const status = facets(input).find((f) => f.id === "status")!;
+            // The Filters menu reads the option's own colour, the chips and the panel the swatch's.
+            expect(status.options.map((o) => cssColor(o.color))).toEqual(swatches(status).map((s) => s.color));
+            return Object.fromEntries(swatches(status).map((s) => [s.name, s.color]));
+        };
+        const [green, purple, gray] = ["#238636", "#8957e5", "#656c76"];
+        const defaults = {
+            Draft: gray,
+            Backlog: green,
+            Todo: green,
+            "In progress": green,
+            "In review": green,
+            Done: purple,
+            "Not planned": gray,
+            Duplicate: gray,
+        };
+        expect(colours()).toEqual(defaults);
+        input.meta.statuses.find((s) => s.name === "Todo")!.color = "ff8800";
+        // One that isn't a colour is as good as none.
+        input.meta.statuses.find((s) => s.name === "Done")!.color = "plaid";
+        expect(colours()).toEqual({ ...defaults, Todo: "#ff8800" });
+    });
+
+    it("gives a status of another name its category's colour, and reads a name whatever its case", () => {
+        expect(statusColor({ name: "Shaping", category: "open" })).toBe("#238636");
+        expect(statusColor({ name: "QA", category: "active" })).toBe("#238636");
+        expect(statusColor({ name: "Shipped", category: "closed" })).toBe("#8957e5");
+        expect(statusColor({ name: "NOT_PLANNED", category: "closed" })).toBe("#656c76");
+        expect(statusColor({ name: " draft ", category: "open" })).toBe("#656c76");
     });
 
     it("gives an item one chip per value, in the options' order, and none with no value", () => {
@@ -71,7 +103,7 @@ describe("Card chip", () => {
     it("gives the panel Status's swatches always, another facet's only where its options have colours (#120)", () => {
         const list = facets(fielded.model.input);
         const of = (id: string) => optionSwatches(list.find((f) => f.id === id)!);
-        // Status's are its card chips' colours, the palette here, keyed by the status's id.
+        // Status's are its card chips' colours, keyed by the status's id.
         const status = of("status")!;
         expect([...status.values()]).toEqual(swatches(list.find((f) => f.id === "status")!));
         expect(status.get("10001")?.name).toBe("In Progress");

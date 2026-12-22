@@ -9,6 +9,7 @@
 import type { Input, Item } from "../../schema/input.ts";
 import type { Model } from "../core/model.ts";
 import { isClosed, label } from "../core/model.ts";
+import { statusColor } from "./status-colors.ts";
 
 /** One option of a facet: an id from the metadata, its name, and where it has them, a colour and a group. */
 export interface FacetOption {
@@ -141,14 +142,18 @@ export function facets(input: Input): Facet[] {
             types.map((t) => opt(t.id, t.name, t.color)),
             (i) => one(i.type),
         );
-    // Grouped by category, open first, each group in the metadata's own order.
+    // Grouped by category, open first, each group in the metadata's own order. A status with no colour
+    // of its own takes the app's default here, so the menu, the cards and the panel all show the same.
     const statuses = (["open", "active", "closed"] as const).flatMap((c) =>
         meta.statuses.filter((s) => s.category === c),
     );
     out.push({
         id: STATUS,
         name: "Status",
-        options: statuses.map((s) => ({ ...opt(s.id, s.name, s.color), group: CATEGORY_NAMES[s.category] })),
+        options: statuses.map((s) => ({
+            ...opt(s.id, s.name, cssColor(s.color) ?? cssColor(statusColor(s))),
+            group: CATEGORY_NAMES[s.category],
+        })),
         values: (i) => [i.status],
     });
     for (const f of meta.fields ?? []) {

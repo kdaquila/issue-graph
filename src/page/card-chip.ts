@@ -2,11 +2,12 @@
 // from the facets the Filters menu lists (Type, Status, each select field, Milestone, Labels,
 // Assignees, Author), Status by default. An option's colour is its own from the input where it has
 // one (a hex code or one of GitHub's names), else the built-in palette's, by the option's place
-// among the facet's options; its text is dark or white, whichever reads better on that colour. An
+// among the facet's options (a status always has one: `facets` gives it the app's default,
+// status-colors.ts); its text is dark or white, whichever reads better on that colour. An
 // item shows one chip per value, in the options' order; an item with no value shows none.
 // Pure: no DOM, no React (.claude/rules/page.md).
 import type { Model } from "../core/model.ts";
-import { cssColor, NO_VALUE, STATUS, type Facet } from "./filters.ts";
+import { cssColor, NO_VALUE, type Facet } from "./filters.ts";
 
 /**
  * The built-in palette, for options the tracker gives no colour: mid-tone hues (Tableau 10's), each
@@ -60,11 +61,11 @@ export function swatches(facet: Facet): Swatch[] {
 /**
  * The swatches the side panel shows beside a facet's options (#120), by option id, in the card
  * chip's colours (`swatches`), so a status or an option looks the same on a card, in the Filters
- * menu and in the panel: Status's always (its chips are the cards' by default), another facet's
- * only where some option has a colour of its own, and none (null) where none has.
+ * menu and in the panel: a facet's only where some option has a colour, as Status's always do
+ * (status-colors.ts), and none (null) where none has.
  */
 export function optionSwatches(facet: Facet): ReadonlyMap<string, Swatch> | null {
-    if (facet.id !== STATUS && !facet.options.some((o) => cssColor(o.color) !== undefined)) return null;
+    if (!facet.options.some((o) => cssColor(o.color) !== undefined)) return null;
     return new Map(swatches(facet).map((s) => [s.id, s]));
 }
 
