@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cantRun, Failed, fetchInput, main, parseArgs, type Gh, whyFailed } from "../recipes/github/fetch.ts";
+import type { StatusNode } from "../recipes/github/queries.ts";
+import type { Status } from "../schema/input.ts";
 import { validateInput } from "../src/core/validate.ts";
 import { fakeGh, ISSUES, type RecordedIssue } from "./fake-gh.ts";
 
@@ -20,6 +22,9 @@ const elsewhere = (n: number) => ({
     url: `https://github.com/example-org/far/issues/${n}`,
     repository: { nameWithOwner: "example-org/far" },
 });
+
+/** The names of GitHub's statuses that one of the input's stands for. */
+const named = (s: Status) => (s.ext!["github"] as { statuses: { name: string }[] }).statuses.map((n) => n.name);
 
 /** A gh whose every answer is GitHub refusing. */
 const failingGh: Gh = () => JSON.stringify({ errors: [{ message: "Could not resolve to a Repository" }] });
@@ -42,18 +47,36 @@ describe("fetchInput", async () => {
         expect(input.schema).toBe("issue-graph/input@2.1");
     });
 
-    it("maps the native statuses to categories, and nothing more", () => {
-        expect(input.meta.statuses.map((s) => [s.id, s.category])).toEqual([
-            ["draft", "open"],
-            ["backlog", "open"],
-            ["todo", "open"],
-            ["in-progress", "active"],
-            ["in-review", "active"],
-            ["done", "closed"],
-            ["not-planned", "closed"],
-            ["duplicate", "closed"],
+    it("groups GitHub's default statuses into the app's four, and keeps what each stands for", () => {
+        expect(input.meta.statuses.map((s) => [s.id, s.name, s.category, named(s)])).toEqual([
+            ["todo", "Todo", "open", ["Draft", "Backlog", "Todo"]],
+            ["in-progress", "In Progress", "active", ["In progress", "In review"]],
+            ["done", "Done", "closed", ["Done"]],
+            ["cancelled", "Cancelled", "closed", ["Not planned", "Duplicate"]],
         ]);
-        expect(input.meta.statuses[0]?.ext).toEqual({ github: { id: "IS_kgAA" } });
+    });
+
+    it("leaves any other status as it is, one with a default's name in another category too", async () => {
+        const gh = fakeGh((op, data) => {
+            if (op === "Repo") {
+                const statuses = (data["repository"] as { planningStatuses: { nodes: StatusNode[] } }).planningStatuses;
+                const add = (id: string, name: string, key: string, state: string) =>
+                    statuses.nodes.push({ id, name, category: { key, state, stateReason: null } } as StatusNode);
+                add("IS_blocked", "Blocked", "started", "OPEN");
+                add("IS_done", "Done", "started", "OPEN");
+            }
+            if (op === "Issues") {
+                const issues = (data["repository"] as { issues: { nodes: RecordedIssue[] } }).issues.nodes;
+                for (const i of issues) if (i.number === 358) i.status = { id: "IS_blocked", name: "Blocked" };
+            }
+        });
+        const out = await fetchInput(gh, {}, NOW);
+        expect(out.input.meta.statuses.slice(4).map((s) => [s.id, s.name, s.category])).toEqual([
+            ["blocked", "Blocked", "active"],
+            ["done-2", "Done", "active"],
+        ]);
+        expect(out.input.items.find((i) => i.id === "358")?.status).toBe("blocked");
+        expect(validateInput(out.input).ok).toBe(true);
     });
 
     it("keeps the fields' kinds and their options in order, and writes no profile", () => {
@@ -84,11 +107,11 @@ describe("fetchInput", async () => {
         });
         expect([item("356").rank, item("358").rank]).toEqual([0, 1]);
         expect(item("35")).toMatchObject({ labels: ["documentation"], assignees: ["avery-q"], milestone: "1" });
-        expect(item("356").ext).toEqual({ github: { nodeId: expect.stringMatching(/^I_/) } });
+        expect(item("356").ext).toEqual({ github: { nodeId: expect.stringMatching(/^I_/), status: "Done" } });
     });
 
     it("infers a missing status from the issue's state and reason, and says so", () => {
-        expect(item("61")).toMatchObject({ status: "not-planned", ext: { github: { statusInferred: true } } });
+        expect(item("61")).toMatchObject({ status: "cancelled", ext: { github: { statusInferred: true } } });
         expect(counts.inferredStatus).toBe(1);
     });
 
