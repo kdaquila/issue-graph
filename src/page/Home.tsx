@@ -36,7 +36,11 @@ export function Home({ fetcher, now, go, lost }: HomeProps) {
                     There's no page at this address: a repository's is <code>/owner/name</code>.
                 </Typography>
             ) : null}
-            <OpenBox choicesFor={(text) => choices(text, opened.list ?? [], mine.list ?? [])} go={go} />
+            <OpenBox
+                choicesFor={(text) => choices(text, opened.list ?? [], mine.list ?? [])}
+                reading={reading}
+                go={go}
+            />
             {opened.reason === null ? null : (
                 <Typography role="alert">The repositories opened before can't be listed. {opened.reason}</Typography>
             )}
@@ -76,9 +80,9 @@ export function Home({ fetcher, now, go, lost }: HomeProps) {
             <Typography role="status" className="muted">
                 {opened.reason === null && mine.reason === null
                     ? reading
-                        ? "Looking for your repositories…"
+                        ? LOOKING
                         : rows.length === 0
-                          ? "None of your repositories has issues yet. The box above finds the others."
+                          ? "None of your repositories has issues, leaving out the archived ones. The box above finds them all."
                           : null
                     : null}
             </Typography>
@@ -87,11 +91,21 @@ export function Home({ fetcher, now, go, lost }: HomeProps) {
 }
 
 /** The box: what's typed narrows the choices; Enter or Open takes the first, or the one the arrows reach. */
-function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; go: (path: string) => void }) {
+interface OpenBoxProps {
+    readonly choicesFor: (text: string) => Choice[];
+    /** Whether more choices may still come. */
+    readonly reading: boolean;
+    readonly go: (path: string) => void;
+}
+
+function OpenBox({ choicesFor, reading, go }: OpenBoxProps) {
     const [text, setText] = useState("");
     const [refused, setRefused] = useState(false);
     const typed = text.trim() !== "";
     const options = choicesFor(text);
+    // What Enter would take, for Open to take the same. Not what the pointer merely crossed on its way.
+    const highlighted = useRef<string | null>(null);
+    const wrong = refused && !(typed && options.length > 0);
     const open = (choice: Choice) => {
         // Empty again if the browser's Back brings this page back.
         setText("");
@@ -102,9 +116,9 @@ function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; g
             className="home-open"
             onSubmit={(e) => {
                 e.preventDefault();
-                const first = typed ? options[0] : undefined;
-                if (first === undefined) setRefused(true);
-                else open(first);
+                const pick = options.find((c) => c.name === highlighted.current) ?? (typed ? options[0] : undefined);
+                if (pick === undefined) setRefused(true);
+                else open(pick);
             }}
         >
             <Autocomplete<Choice, false, false, false>
@@ -114,8 +128,13 @@ function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; g
                 inputValue={text}
                 onInputChange={(_, v, reason) => {
                     if (reason !== "input") return;
+                    highlighted.current = null;
                     setText(v);
                     setRefused(false);
+                }}
+                onHighlightChange={(_, choice, reason) => {
+                    // The list closing, as the focus moves to Open, highlights nothing: the last one stands.
+                    if (choice !== null && reason !== "mouse") highlighted.current = choice.name;
                 }}
                 onChange={(_, choice) => {
                     if (choice !== null) open(choice);
@@ -129,22 +148,29 @@ function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; g
                 // The arrow's names: MUI's "Open" is the button's here.
                 openText="Show the repositories"
                 closeText="Hide the repositories"
-                noOptionsText="No match. Type another's as owner/name."
+                noOptionsText={reading ? LOOKING : "No match. Type another's as owner/name."}
                 renderOption={({ key, ...props }, c) => (
                     <li key={key} {...props} className={`${props.className ?? ""} home-choice`}>
                         <span className="ti">{c.name}</span>
                         <span className="home-note">{noteOf(c)}</span>
                     </li>
                 )}
-                slotProps={{ listbox: { "aria-label": "Repositories" } }}
+                // MUI names the list after the field, which would win over its own name.
+                slotProps={{ listbox: { "aria-label": "Repositories", "aria-labelledby": undefined } }}
                 renderInput={(params) => (
                     <TextField
                         {...params}
                         autoFocus
                         label="Open a repository"
                         placeholder="Search yours, or type owner/name"
-                        error={refused}
-                        helperText={refused ? "Type it as owner/name." : " "}
+                        error={wrong}
+                        helperText={
+                            !wrong
+                                ? " "
+                                : typed && reading
+                                  ? "Still looking: wait, or type owner/name."
+                                  : "Type it as owner/name."
+                        }
                         slotProps={{
                             ...params.slotProps,
                             inputLabel: { ...params.slotProps.inputLabel, shrink: true },
@@ -165,6 +191,8 @@ function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; g
         </form>
     );
 }
+
+const LOOKING = "Looking for your repositories…";
 
 /** What tells 1Password, LastPass, Bitwarden and Dashlane that a field isn't theirs to fill. */
 const NO_PASSWORDS = {

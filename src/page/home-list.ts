@@ -42,22 +42,26 @@ export function rowsOf(opened: readonly Opened[], mine: readonly Listed[]): Row[
 }
 
 /**
- * What the box offers for what's typed: every repository whose `owner/name` holds it, the one it names
- * exactly first, then the `owner/name` itself where it's none of them. With nothing typed, all of them.
+ * What the box offers for what's typed: the repository it names in full first, one of these or not
+ * (`acme/app` is never taken for `acme/app-old`), then every one whose `owner/name` holds it. With nothing typed, all of them.
  */
 export function choices(text: string, opened: readonly Opened[], mine: readonly Listed[]): Choice[] {
-    const known = new Set(mine.map(key));
+    const known = new Map(mine.map((m) => [key(m), m]));
+    const before = new Set(opened.map(key));
+    // In the list's order, so those that come later never take the first place from one already offered.
     const all: Choice[] = [
-        ...mine.map((m) => ({ name: m.name, listed: m })),
-        ...opened.filter((o) => !known.has(key(o))).map((o) => ({ name: o.name })),
+        ...opened.map((o) => {
+            const m = known.get(key(o));
+            return m === undefined ? { name: o.name } : { name: o.name, listed: m };
+        }),
+        ...mine.filter((m) => !before.has(key(m))).map((m) => ({ name: m.name, listed: m })),
     ];
     const wanted = text.trim().toLowerCase();
     if (wanted === "") return all;
-    const exact = all.filter((c) => key(c) === wanted);
-    const found = [...exact, ...all.filter((c) => key(c) !== wanted && key(c).includes(wanted))];
     const project = parseProject(text);
-    if (project !== null && exact.length === 0) found.push({ name: projectName(project), typed: true });
-    return found;
+    const typed: Choice[] = project === null ? [] : [{ name: projectName(project), typed: true }];
+    const exact = all.filter((c) => key(c) === wanted);
+    return [...(exact.length > 0 ? exact : typed), ...all.filter((c) => key(c) !== wanted && key(c).includes(wanted))];
 }
 
 /** What's said beside a choice. */

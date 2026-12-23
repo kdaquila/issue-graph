@@ -549,12 +549,12 @@ describe("the home page", () => {
         await screen.findByRole("link", { name: /acme\/new/ });
         fireEvent.mouseDown(theBox());
         expect(offered()).toEqual([
+            "else/docsopened before",
             "acme/new4 open",
             "acme/app2 open",
             "acme/bareno issues",
             "acme/old1 open, archived",
             "acme/done0 open",
-            "else/docsopened before",
         ]);
         type("BA");
         expect(offered()).toEqual(["acme/bareno issues"]);
@@ -567,7 +567,7 @@ describe("the home page", () => {
 
     it("opens another's typed as owner/name, and refuses anything else", async () => {
         const went = show(home([]));
-        expect(await screen.findByText(/^None of your repositories has issues yet\./)).toBeTruthy();
+        expect(await screen.findByText(/^None of your repositories has issues,/)).toBeTruthy();
         type("acme");
         expect(screen.getByText("No match. Type another's as owner/name.")).toBeTruthy();
         fireEvent.blur(theBox());
@@ -581,6 +581,37 @@ describe("the home page", () => {
         // What's typed stays as the focus moves to Open.
         fireEvent.click(screen.getByRole("button", { name: "Open" }));
         expect(went).toEqual(["/acme/app"]);
+    });
+
+    it("opens the one the arrows reached by Open as by Enter, not the one the pointer crossed", async () => {
+        const went = show(home([], () => Response.json(MINE)));
+        await screen.findByRole("link", { name: /acme\/new/ });
+        type("acme");
+        fireEvent.keyDown(theBox(), { key: "ArrowDown" });
+        fireEvent.mouseMove(screen.getByRole("option", { name: /acme\/old/ }));
+        fireEvent.blur(theBox());
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(went).toEqual(["/acme/app"]);
+    });
+
+    it("doesn't call it no match while the list is still coming", async () => {
+        const answer = Promise.withResolvers<Response>();
+        show(home([], () => answer.promise));
+        await screen.findByRole("combobox", { name: "Open a repository" });
+        type("new");
+        await screen.findAllByText("Looking for your repositories…");
+        expect(screen.queryByText(/^No match/)).toBeNull();
+        fireEvent.submit(theBox().closest("form")!);
+        expect(screen.getByText("Still looking: wait, or type owner/name.")).toBeTruthy();
+        await act(async () => answer.resolve(Response.json(MINE)));
+        expect(offered()).toEqual(["acme/new4 open"]);
+        expect(screen.queryByText(/^Still looking/)).toBeNull();
+        expect(screen.getByRole("listbox", { name: "Repositories" })).toBeTruthy();
+    });
+
+    it("says it leaves out archived ones when nothing's listed", async () => {
+        show(home([], () => Response.json([listed("acme/old", 1, 3, true)])));
+        expect(await screen.findByText(/^None of your repositories has issues, leaving out the archived/)).toBeTruthy();
     });
 
     it("tells the password managers the box isn't theirs", async () => {
@@ -598,6 +629,13 @@ describe("the home page", () => {
 });
 
 describe("what the box offers (#147)", () => {
+    it("keeps the first in place as the rest come in", () => {
+        const opened = [{ name: "acme/app-old", asOf: OLD }];
+        const first = (all: Listed[]) => choices("app", opened, all)[0]!.name;
+        expect(first([])).toBe("acme/app-old");
+        expect(first([listed("acme/app", 2), listed("acme/app-old", 1)])).toBe("acme/app-old");
+    });
+
     const mine = [listed("acme/app-old", 1), listed("acme/app", 2)];
     const names = (text: string) => choices(text, [], mine).map((c) => [c.name, c.typed === true]);
 
@@ -608,11 +646,11 @@ describe("what the box offers (#147)", () => {
         ]);
     });
 
-    it("offers what's typed last, where it's none of them", () => {
+    it("puts an owner/name typed in full first, one of them or not", () => {
         expect(names("acme/ap")).toEqual([
+            ["acme/ap", true],
             ["acme/app-old", false],
             ["acme/app", false],
-            ["acme/ap", true],
         ]);
         expect(names("nobody")).toEqual([]);
     });
