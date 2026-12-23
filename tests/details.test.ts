@@ -183,8 +183,11 @@ describe("an item's details, read only (#141)", () => {
 
     it("shows each value as text, None where there's none, and every field", async () => {
         await open("PLAT-4", withFields());
-        expect(["Status", "Priority", "Component", "Due", "Estimate", "Notes"].map((n) => [n, valueOf(n)])).toEqual([
+        expect(
+            ["Status", "Type", "Priority", "Component", "Due", "Estimate", "Notes"].map((n) => [n, valueOf(n)]),
+        ).toEqual([
             ["Status", "In Progress"],
+            ["Type", "Story"],
             ["Priority", "None"],
             ["Component", "Web"],
             ["Due", "None"],
@@ -218,6 +221,8 @@ describe("an item's details, read only (#141)", () => {
         await open("PLAT-3", JSON.stringify(doc));
         expect(part("Body").querySelector("strong")?.textContent).toBe("bold");
         expect(part("Body").querySelector("img")).toBeNull();
+        // Nor is it shown as text.
+        expect(valueOf("Body")).not.toContain("<img");
     });
 
     it("has nothing to edit with: no field, picker or button but the relations' lines and the title bar's", async () => {
@@ -343,6 +348,13 @@ describe("the details' link and scroll (#57)", () => {
         expect(getComputedStyle(md).maxHeight).toMatch(/^(none|)$/);
         expect(getComputedStyle(panel().querySelector(".panel-body")!).overflow).toBe("auto");
     });
+
+    it("cuts no option's name: a long one wraps", async () => {
+        await open("PLAT-4", withFields());
+        const name = getComputedStyle(part("Component").querySelector(".opt-name .nm")!);
+        expect(name.whiteSpace).not.toBe("nowrap");
+        expect(name.overflow).not.toBe("hidden");
+    });
 });
 
 /** An arrow's hit area on the graph, by its edge id (`source->target`). */
@@ -350,6 +362,11 @@ function arrow(id: string): Element {
     const el = document.querySelector(`[data-edge="${id}"] .link-hit`);
     if (el === null) throw new Error(`no arrow ${id}`);
     return el;
+}
+
+/** An arrow's tooltip. */
+function tip(id: string): string | null | undefined {
+    return arrow(id).parentElement!.querySelector("title")?.textContent;
 }
 
 /** The links the panel lists for a selected arrow. */
@@ -421,6 +438,14 @@ describe("arrows: select and follow (#31)", () => {
         expect(within(panel()).getByText(/PLAT-10 is inside PLAT-3, drawn closed/)).toBeTruthy();
     });
 
+    it("says each link it stands for in its tooltip, a line each for a merged one", async () => {
+        const store = await open();
+        expect(tip("PLAT-1->PLAT-12")).toBe("PLAT-1 blocks PLAT-12");
+        act(() => store.getState().toggle("PLAT-1"));
+        await waitFor(() => arrow("PLAT-2->PLAT-3"));
+        expect(tip("PLAT-2->PLAT-3")).toBe("PLAT-2 blocks PLAT-3\nPLAT-7 blocks PLAT-10");
+    });
+
     it("lists the real link of an arrow drawn to a closed box", async () => {
         const store = await open();
         act(() => {
@@ -472,6 +497,17 @@ describe("the graph is read only (#141)", () => {
         expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12");
         expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
         expect(panel().querySelectorAll(".details button")).toHaveLength(0);
+    });
+
+    it("gives every arrow a hit area that takes the pointer, wider than its line", async () => {
+        await open();
+        const hit = arrow("PLAT-1->PLAT-12");
+        for (let el: Element | null = hit; el !== null; el = el.parentElement)
+            expect(getComputedStyle(el).pointerEvents).not.toBe("none");
+        // A transparent stroke still takes the pointer; no stroke at all wouldn't.
+        const drawn = getComputedStyle(hit);
+        expect(drawn.getPropertyValue("stroke")).toBe("rgba(0, 0, 0, 0)");
+        expect(drawn.getPropertyValue("stroke-width")).toContain("14px");
     });
 
     it("starts no link from a card or a box: its handles are hidden, take no pointer and connect nothing", async () => {

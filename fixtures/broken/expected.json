@@ -11,6 +11,7 @@
         "$.items[0].parent: Item \"A\"'s parent \"Z\" isn't an item in the file. Every reference must resolve: a producer includes everything an included item points at."
     ],
     "duplicate-id.json": ["$.items[2].id: Duplicate item id \"A\": $.items[0].id has it too."],
+    "empty-name.json": ["$.meta.statuses[0].name: Should not be empty."],
     "missing-as-of.json": ["$.source.asOf: Required, but missing."],
     "not-issue-graph.json": ["$.schema: Not an Issue Graph document: `schema` should be issue-graph/input@2.0."],
     "not-json.json": ["$: Not JSON:"],

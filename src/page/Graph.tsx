@@ -147,7 +147,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         const edge =
             shown.edges.find((e) => e.id === arrow.id) ??
             shown.edges.find((e) => e.links.some((l) => l.blocker === first?.blocker && l.item === first?.item));
-        const next = edge === undefined ? null : arrowOf(shown, edge);
+        const next = edge === undefined ? null : arrowOf(edge);
         if (next === null || !sameArrow(arrow, next)) followArrow(next);
     }, [arrow, pending, shown, followArrow]);
 
@@ -155,7 +155,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
     const edgeClick = useCallback(
         (_: MouseEvent, e: LinkEdge) => {
             if (shown === null || e.data === undefined) return;
-            selectArrow(arrow?.id === e.id ? null : arrowOf(shown, e.data.edge));
+            selectArrow(arrow?.id === e.id ? null : arrowOf(e.data.edge));
         },
         [shown, arrow, selectArrow],
     );
@@ -288,7 +288,7 @@ function toEdges(view: View, layout: Layout, selected: string | null): LinkEdge[
 const SELECTED_Z = 1000;
 
 /** What the store keeps of a selected arrow. */
-export function arrowOf(view: View, e: ViewEdge): SelectedArrow {
+function arrowOf(e: ViewEdge): SelectedArrow {
     return { id: e.id, source: e.source, target: e.target, links: e.links };
 }
 

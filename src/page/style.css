@@ -1067,6 +1067,10 @@ code {
     font-weight: 600;
     line-height: 32px;
 }
+/* A long unbroken value (a URL, an id) wraps rather than widening the panel (#141). */
+.details {
+    overflow-wrap: anywhere;
+}
 /* An item's link at the source, the details' first line, above Title (#120; the title bar's from
    #82): one line, cut with an ellipsis. */
 .details > .source-link {
@@ -1169,19 +1173,20 @@ code {
     font-size: 14px;
 }
 /* An option's name after its colour's swatch (#120), as the Filters menu shows it: the details'
-   Status, Type and select fields. */
+   Status, Type and select fields. A long one wraps, its swatch on the first line. */
 .opt-name {
     display: inline-flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 8px;
     min-width: 0;
     max-width: 100%;
     vertical-align: middle;
 }
+.opt-name .swatch {
+    margin-top: calc((1lh - 10px) / 2);
+}
 .opt-name .nm {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
 }
 .opt-names {
     display: flex;
@@ -1254,7 +1259,7 @@ code {
     }
 }
 /* The selected arrow (#31), after the links' other rules so it wins over them: thicker, in the
-   accent, on top, its ends marked and its cards bordered in the accent (#64); the rest of the graph stays as it is. */
+   accent, on top, its cards bordered in the accent (#64); the rest of the graph stays as it is. */
 .link.sel .link-line,
 .link.sel.hover .link-line {
     stroke: var(--acc);
