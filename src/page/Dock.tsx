@@ -52,12 +52,12 @@ export function Main({ engine, now, retry }: { engine: LayoutEngine; now: () => 
                     // the panel's pixels unless 70% of the window cuts it, saves nothing.
                     const group = groupEl.current;
                     const sep = separator.current;
-                    const share = layout["details"];
-                    if (group === null || sep === null || share === undefined) return;
+                    const graph = layout["graph"];
+                    if (group === null || sep === null || graph === undefined) return;
                     if (!meta.isUserInteraction && document.activeElement !== sep) return;
                     // The layout is in percent of the panes' room (the group less the splitter); the pane's
                     // own size isn't up to date yet when the keys move it.
-                    const px = (share / 100) * (group.clientWidth - sep.offsetWidth);
+                    const px = ((100 - graph) / 100) * (group.clientWidth - sep.offsetWidth);
                     if (px > 0) setDockSize(px, px <= DOCK_COLLAPSED + 1);
                 }}
             >
@@ -69,8 +69,10 @@ export function Main({ engine, now, retry }: { engine: LayoutEngine; now: () => 
                 {narrow ? null : (
                     <>
                         <Separator elementRef={separator} className="dock-sep" aria-label="Resize the details panel" />
+                        {/* No id, so each return from under 900px is a new pane to the library, at the store's
+                            size: with one, it gave the pane the share it had when it went, which stuck an open
+                            panel at the strip's 40px when a selection had opened it below. */}
                         <Pane
-                            id="details"
                             panelRef={details}
                             collapsible
                             collapsedSize={DOCK_COLLAPSED}

@@ -70,7 +70,9 @@ export function createDockSlice(
         dockCollapsed: saved.collapsed,
         setDockSize(width, collapsed) {
             const { dockWidth } = get();
-            const next = !collapsed && Number.isFinite(width) && width >= DOCK_MIN ? Math.round(width) : dockWidth;
+            // Rounded first: at the least width, the splitter's rounded share gives a hair under it.
+            const px = Math.round(width);
+            const next = !collapsed && Number.isFinite(px) && px >= DOCK_MIN ? px : dockWidth;
             set({ dockWidth: next, dockCollapsed: collapsed });
             writeDock(storage, { width: next, collapsed });
         },

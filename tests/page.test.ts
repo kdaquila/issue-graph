@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } 
 import type { Input } from "../schema/input.ts";
 import { App } from "../src/page/App.tsx";
 import { textOn } from "../src/page/card-chip.ts";
-import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
+import { DOCK_COLLAPSED, DOCK_KEY, DOCK_MIN, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP } from "../src/page/glyph.tsx";
@@ -141,6 +141,14 @@ function wobblyClick(el: Element): void {
 const savedDock = (): unknown => JSON.parse(localStorage.getItem(DOCK_KEY) ?? "null") as unknown;
 const splitter = (): HTMLElement | null => screen.queryByRole("separator", { name: "Resize the details panel" });
 const sidePanel = (): HTMLElement => screen.getByRole("complementary");
+/**
+ * Whether the docked pane is `px` wide, within 2 (a share is rounded): its share of the panes' room, which is
+ * two panes of 1200 px, as every element here is (beforeAll).
+ */
+const paneIs = (px: number): boolean => {
+    const pane = sidePanel().closest<HTMLElement>("[data-panel]")!;
+    return Math.abs(Number(pane.style.flexGrow) * 2400 - px) < 2;
+};
 /** With nothing selected the docked panel (#73: always, on a wide window) shows only its placeholder. */
 const placeholderOnly = (): boolean =>
     within(sidePanel()).queryByText("Select a card or an arrow to see its details") !== null &&
@@ -401,6 +409,9 @@ describe("the graph", () => {
             store.getState().setDockSize(100, false);
             expect(store.getState().dockWidth).toBe(612);
             expect(createGraphStore(localStorage).getState().dockWidth).toBe(612);
+            // Dragged to the least: the splitter's rounded share gives a hair under it.
+            store.getState().setDockSize(279.996, false);
+            expect(savedDock()).toEqual({ width: DOCK_MIN, collapsed: false });
 
             for (const bad of ["not json", "null", '{"docked":"yes","width":-5,"collapsed":1}', '{"width":"wide"}']) {
                 localStorage.setItem(DOCK_KEY, bad);
@@ -435,6 +446,52 @@ describe("the graph", () => {
                 // The width is kept for a wider window.
                 expect(savedDock()).toEqual({ width: 520, collapsed: false });
             } finally {
+                window.matchMedia = was;
+            }
+        });
+
+        it("comes back from under 900px at the store's size, whatever changed meanwhile", async () => {
+            localStorage.setItem(DOCK_KEY, JSON.stringify({ width: 520, collapsed: false }));
+            const was = window.matchMedia;
+            let narrow = false;
+            const heard = new Set<() => void>();
+            window.matchMedia = ((query: string) => ({
+                get matches() {
+                    return narrow && query.includes("max-width: 899.98px");
+                },
+                media: query,
+                addEventListener: (_: string, f: () => void) => heard.add(f),
+                removeEventListener: (_: string, f: () => void) => heard.delete(f),
+                addListener() {},
+                removeListener() {},
+                onchange: null,
+                dispatchEvent: () => false,
+            })) as unknown as typeof window.matchMedia;
+            const resize = (to: boolean): void =>
+                act(() => {
+                    narrow = to;
+                    for (const f of heard) f();
+                });
+            try {
+                render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
+                await waitFor(() => card("PLAT-12"));
+                fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
+                expect(paneIs(DOCK_COLLAPSED)).toBe(true);
+                resize(true);
+                expect(splitter()).toBeNull();
+                // A selection opens it (#73) while there's no pane to open.
+                fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
+                resize(false);
+                expect(splitter()).not.toBeNull();
+                expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
+                expect(paneIs(520)).toBe(true);
+                // Collapsed again, it's still the strip after another trip.
+                fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
+                resize(true);
+                resize(false);
+                expect(paneIs(DOCK_COLLAPSED)).toBe(true);
+            } finally {
+                cleanup();
                 window.matchMedia = was;
             }
         });
