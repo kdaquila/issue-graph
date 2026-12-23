@@ -14,6 +14,7 @@ import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
 import type { Listed } from "../../src/server/source.ts";
 import { writeAtomic } from "../../src/server/write.ts";
+import { shownAs } from "./statuses.ts";
 import {
     ISSUE_LIST_QUERY,
     ISSUES_PAGE,
@@ -377,26 +378,39 @@ export async function fetchInput(
     const full = repo.nameWithOwner;
     const counts: Counts = { open: 0, closed: 0, external: 0, inferredStatus: 0, droppedValues: 0 };
 
-    // Statuses: GitHub's native ones with their categories, or open and closed without them.
+    // Statuses: GitHub's native ones, its defaults grouped into the app's own four (statuses.ts), or
+    // open and closed without them. Each native one knows the status it's shown as.
     const statusId = slugger();
     const native = repo.planningStatuses?.nodes ?? [];
-    const statuses: (Status & { github?: { id: string; state: string; reason: string | null } })[] =
-        native.length > 0
-            ? native.map((s) => ({
-                  id: statusId(s.name),
-                  name: s.name,
-                  category: CATEGORIES[s.category?.key ?? ""] ?? (s.category?.state === "CLOSED" ? "closed" : "open"),
-                  github: { id: s.id, state: s.category?.state ?? "OPEN", reason: s.category?.stateReason ?? null },
-              }))
-            : [
-                  { id: "open", name: "Open", category: "open", github: { id: "", state: "OPEN", reason: null } },
-                  {
-                      id: "closed",
-                      name: "Closed",
-                      category: "closed",
-                      github: { id: "", state: "CLOSED", reason: null },
-                  },
-              ];
+    const statuses: Status[] = [];
+    const natives = native.map((s) => {
+        const category =
+            CATEGORIES[s.category?.key ?? ""] ?? (s.category?.state === "CLOSED" ? "closed" : ("open" as const));
+        const label = shownAs(s.name, category);
+        let shown = statuses.find((x) => x.name === label && x.category === category);
+        if (shown === undefined) {
+            shown = { id: statusId(label), name: label, category, ext: { github: { statuses: [] } } };
+            statuses.push(shown);
+        }
+        (shown.ext!["github"] as { statuses: unknown[] }).statuses.push({ id: s.id, name: s.name });
+        return {
+            id: s.id,
+            name: s.name,
+            state: s.category?.state ?? "OPEN",
+            reason: s.category?.stateReason ?? null,
+            shown: shown.id,
+        };
+    });
+    if (natives.length === 0) {
+        statuses.push(
+            { id: "open", name: "Open", category: "open" },
+            { id: "closed", name: "Closed", category: "closed" },
+        );
+        natives.push(
+            { id: "", name: "Open", state: "OPEN", reason: null, shown: "open" },
+            { id: "", name: "Closed", state: "CLOSED", reason: null, shown: "closed" },
+        );
+    }
 
     // Types and fields, with GitHub's ids kept in ext, which nothing in the app reads.
     const typeId = slugger();
@@ -479,16 +493,16 @@ export async function fetchInput(
         let status =
             issue.status === null
                 ? undefined
-                : (statuses.find((s) => s.github?.id === issue.status?.id) ??
-                  statuses.find((s) => same(s.name, issue.status?.name ?? "")));
+                : (natives.find((s) => s.id === issue.status?.id) ??
+                  natives.find((s) => same(s.name, issue.status?.name ?? "")));
         const inferred = status === undefined;
         if (status === undefined) {
             const state = issue.state;
-            const candidates = statuses.filter((s) => s.github?.state === state);
+            const candidates = natives.filter((s) => s.state === state);
             status =
-                candidates.find((s) => s.github?.reason !== null && s.github?.reason === issue.stateReason) ??
+                candidates.find((s) => s.reason !== null && s.reason === issue.stateReason) ??
                 candidates[0] ??
-                statuses[0]!;
+                natives[0]!;
             counts.inferredStatus++;
         }
 
@@ -513,6 +527,7 @@ export async function fetchInput(
         }
 
         const github: Record<string, unknown> = { nodeId: issue.id };
+        if (issue.status !== null) github["status"] = issue.status.name;
         if (inferred) github["statusInferred"] = true;
         const item: Item = {
             id: itemId(issue),
@@ -520,7 +535,7 @@ export async function fetchInput(
             title: issue.title,
             body: issue.body,
             url: issue.url,
-            status: status.id,
+            status: status.shown,
             type: issue.issueType === null ? null : (typeByGithub.get(issue.issueType.id) ?? null),
             parent: issue.parent === null || !ours(issue.parent) ? null : itemId(issue.parent),
             blockedBy: issue.blockedBy.nodes.filter(ours).map(itemId),
@@ -553,10 +568,7 @@ export async function fetchInput(
         schema: "issue-graph/input@2.1",
         source: { kind: "github", name: full, url: repo.url, asOf, producer: PRODUCER, limits: LIMITS },
         meta: {
-            statuses: statuses.map(({ github, ...s }) => ({
-                ...s,
-                ...(github === undefined || github.id === "" ? {} : { ext: { github: { id: github.id } } }),
-            })),
+            statuses,
             types,
             fields,
             labels,

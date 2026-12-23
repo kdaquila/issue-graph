@@ -53,7 +53,7 @@ describe("Card chip", () => {
         expect(plat.map((s) => s.color)).toEqual([PALETTE[0], PALETTE[1], PALETTE[2]]);
     });
 
-    it("gives a status GitHub's colour by default, and its own from the input where it has one", () => {
+    it("gives a status the app's colour by default, and its own from the input where it has one", () => {
         const input = structuredClone(sample.model.input);
         const colours = () => {
             const status = facets(input).find((f) => f.id === "status")!;
@@ -61,16 +61,16 @@ describe("Card chip", () => {
             expect(status.options.map((o) => cssColor(o.color))).toEqual(swatches(status).map((s) => s.color));
             return Object.fromEntries(swatches(status).map((s) => [s.name, s.color]));
         };
-        const [green, purple, gray] = ["#238636", "#8957e5", "#656c76"];
+        const [blue, green, purple, red] = ["#1f6feb", "#238636", "#8957e5", "#da3633"];
         const defaults = {
-            Draft: gray,
-            Backlog: green,
-            Todo: green,
+            Draft: blue,
+            Backlog: blue,
+            Todo: blue,
             "In progress": green,
             "In review": green,
             Done: purple,
-            "Not planned": gray,
-            Duplicate: gray,
+            "Not planned": red,
+            Duplicate: red,
         };
         expect(colours()).toEqual(defaults);
         input.meta.statuses.find((s) => s.name === "Todo")!.color = "ff8800";
@@ -80,11 +80,12 @@ describe("Card chip", () => {
     });
 
     it("gives a status of another name its category's colour, and reads a name whatever its case", () => {
-        expect(statusColor({ name: "Shaping", category: "open" })).toBe("#238636");
+        expect(statusColor({ name: "Shaping", category: "open" })).toBe("#1f6feb");
         expect(statusColor({ name: "QA", category: "active" })).toBe("#238636");
         expect(statusColor({ name: "Shipped", category: "closed" })).toBe("#8957e5");
-        expect(statusColor({ name: "NOT_PLANNED", category: "closed" })).toBe("#656c76");
-        expect(statusColor({ name: " draft ", category: "open" })).toBe("#656c76");
+        expect(statusColor({ name: "NOT_PLANNED", category: "closed" })).toBe("#da3633");
+        expect(statusColor({ name: " cancelled ", category: "closed" })).toBe("#da3633");
+        expect(statusColor({ name: "Cancelled", category: "open" })).toBe("#1f6feb");
     });
 
     it("gives an item one chip per value, in the options' order, and none with no value", () => {

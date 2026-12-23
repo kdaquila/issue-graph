@@ -876,9 +876,9 @@ describe("the filters", () => {
                 .map((o) => o.querySelector(".nm")?.textContent),
         ).toEqual(["To Do", "In Progress", "Done", "Won't Do"]);
         expect([...list.querySelectorAll(".fm-grp")].map((g) => g.textContent)).toEqual(["Open", "Active", "Closed"]);
-        // Each after its swatch, in its chip's colour: green, green, purple, purple.
+        // Each after its swatch, in its chip's colour: blue, green, purple, purple.
         expect([...list.querySelectorAll<HTMLElement>(".swatch")].map((s) => s.style.background)).toEqual([
-            "rgb(35, 134, 54)",
+            "rgb(31, 111, 235)",
             "rgb(35, 134, 54)",
             "rgb(137, 87, 229)",
             "rgb(137, 87, 229)",
@@ -1761,7 +1761,7 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         // The fixture's statuses have no colour: the app's defaults, green for both.
-        expect(cardChips("PLAT-12")).toEqual([["To Do", "#238636"]]);
+        expect(cardChips("PLAT-12")).toEqual([["To Do", "#1f6feb"]]);
         expect(cardChips("PLAT-1")).toEqual([["In Progress", "#238636"]]);
         const chip = card("PLAT-12").querySelector<HTMLElement>(".cchip")!;
         expect(chip.style.getPropertyValue("--ct")).toBe(textOn("#238636"));

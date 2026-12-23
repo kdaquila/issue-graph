@@ -50,7 +50,7 @@ Your snapshots are in the clone's `.data/` folder, which git ignores, so they st
 
 ## Read the page
 
-- **Cards** show an issue's title, its number and its status, named as GitHub names it. A parent's chevron, with a badge counting the children shown, opens it into a box of them and closes it again.
+- **Cards** show an issue's title, its number and its status: **Todo** (GitHub's Draft, Backlog and Todo), **In Progress** (In progress and In review), **Done**, or **Cancelled** (Not planned and Duplicate). Any other status shows under its own name. A parent's chevron, with a badge counting the children shown, opens it into a box of them and closes it again.
 - **Arrows** are blocked-by links, from the blocker to what waits. A link to an issue inside a closed box is drawn to the box, and links between the same two cards merge into one with a count. A dashed arrow joins issues under different parents.
 - **Click a card or an arrow** to see its details in the panel on the right: an issue's fields, blockers, what it blocks, children and text, with a link to it on GitHub. Escape clears the selection. A link to another repository's issue is listed there as text, not drawn.
 - **Closed issues are hidden at first:** the Status filter leaves them out. Tick their statuses in **Filters** to show them.
