@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } 
 import type { Input } from "../schema/input.ts";
 import { App } from "../src/page/App.tsx";
 import { textOn } from "../src/page/card-chip.ts";
-import { DOCK_COLLAPSED, DOCK_KEY, DOCK_WIDTH } from "../src/page/dock-slice.ts";
+import { DOCK_COLLAPSED, DOCK_KEY, DOCK_MIN, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP } from "../src/page/glyph.tsx";
@@ -409,6 +409,9 @@ describe("the graph", () => {
             store.getState().setDockSize(100, false);
             expect(store.getState().dockWidth).toBe(612);
             expect(createGraphStore(localStorage).getState().dockWidth).toBe(612);
+            // Dragged to the least: the splitter's rounded share gives a hair under it.
+            store.getState().setDockSize(279.996, false);
+            expect(savedDock()).toEqual({ width: DOCK_MIN, collapsed: false });
 
             for (const bad of ["not json", "null", '{"docked":"yes","width":-5,"collapsed":1}', '{"width":"wide"}']) {
                 localStorage.setItem(DOCK_KEY, bad);
