@@ -869,13 +869,13 @@ describe("the filters", () => {
         await waitFor(() => expect(card("PLAT-12").classList.contains("m-selected")).toBe(true));
         openFilter("status");
         const list = screen.getByRole("menu", { name: "Status" });
-        // Grouped by category, every status offered, closed ones too.
+        // Open ones first, every status offered, closed ones too, and no headings.
         expect(
             within(list)
                 .getAllByRole("menuitemcheckbox")
                 .map((o) => o.querySelector(".nm")?.textContent),
         ).toEqual(["To Do", "In Progress", "Done", "Won't Do"]);
-        expect([...list.querySelectorAll(".fm-grp")].map((g) => g.textContent)).toEqual(["Open", "Active", "Closed"]);
+        expect(list.querySelector(".fm-grp")).toBeNull();
         // Each after its swatch, in its chip's colour: blue, green, purple, purple.
         expect([...list.querySelectorAll<HTMLElement>(".swatch")].map((s) => s.style.background)).toEqual([
             "rgb(31, 111, 235)",

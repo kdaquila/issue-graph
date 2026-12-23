@@ -1,5 +1,5 @@
-// The filters, discovered from the input's metadata (#354, section 7): type, status (grouped by its
-// category), every single- and multi-select field, milestone, labels, assignees and author, each a
+// The filters, discovered from the input's metadata (#354, section 7): type, status (open
+// ones first), every single- and multi-select field, milestone, labels, assignees and author, each a
 // facet of options in their defined order with a "No …" option for items lacking a value (#375);
 // a from-to range on every date and number field (#375); and Under (#130), one item's subtree. Picks
 // are or-ed within a facet and and-ed across them, and with the ranges and Under. Closed items are
@@ -16,7 +16,7 @@ export interface FacetOption {
     readonly id: string;
     readonly name: string;
     readonly color?: string;
-    /** The status's category, for the status facet's groups. */
+    /** The heading it sits under: a milestone's, Open or Closed. */
     readonly group?: string;
 }
 
@@ -117,7 +117,6 @@ export const NO_VALUE = "";
 
 const NONE: readonly string[] = [];
 const ONLY_NO_VALUE: readonly string[] = [NO_VALUE];
-const CATEGORY_NAMES = { open: "Open", active: "Active", closed: "Closed" } as const;
 
 /** The facets an input's metadata offers, in a fixed order: type, status, the fields as listed, labels, assignees. */
 export function facets(input: Input): Facet[] {
@@ -142,7 +141,7 @@ export function facets(input: Input): Facet[] {
             types.map((t) => opt(t.id, t.name, t.color)),
             (i) => one(i.type),
         );
-    // Grouped by category, open first, each group in the metadata's own order. A status with no colour
+    // By category, open first, each in the metadata's own order, with no headings. A status with no colour
     // of its own takes the app's default here, so the menu, the cards and the panel all show the same.
     const statuses = (["open", "active", "closed"] as const).flatMap((c) =>
         meta.statuses.filter((s) => s.category === c),
@@ -150,10 +149,7 @@ export function facets(input: Input): Facet[] {
     out.push({
         id: STATUS,
         name: "Status",
-        options: statuses.map((s) => ({
-            ...opt(s.id, s.name, cssColor(s.color) ?? cssColor(statusColor(s))),
-            group: CATEGORY_NAMES[s.category],
-        })),
+        options: statuses.map((s) => opt(s.id, s.name, cssColor(s.color) ?? cssColor(statusColor(s)))),
         values: (i) => [i.status],
     });
     for (const f of meta.fields ?? []) {

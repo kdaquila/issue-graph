@@ -29,7 +29,7 @@ A change to how the page looks also gets a visual check before its review: serve
 ## Commands
 
 - `npm install`, once.
-- `npm run start`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). `/<owner>/<name>` is a repository's graph, refreshed from GitHub on each load; `/` lists yours, those opened before first. Snapshots are kept in `.data/` (git-ignored). With 5181 taken `start` stops: `-- --port <n>` picks another. `ISSUE_GRAPH_INPUT=<file>` shows that one file at `/`, never refreshed (the fixtures).
+- `npm run start`: build, then serve the page on 127.0.0.1:5181 (`npm run dev` on 5180 while developing). `/<owner>/<name>` is a repository's graph, refreshed from GitHub on each load; `/` lists yours, those opened before first. Snapshots are kept in `.data/` (git-ignored). With 5181 taken `start` uses the next free port up to 5199 and prints it; `-- --port <n>` picks one. `ISSUE_GRAPH_INPUT=<file>` shows that one file at `/`, never refreshed (the fixtures).
 - `npm run issue-graph -- validate <file>`: checks an input, offline; prints its summary, or each problem as `$.path: sentence`.
 - `npm run fetch:github -- [options]`: reads a GitHub repository's issues through the user's `gh`, read-only, into `.data/input.json`, for the commands below; prints counts only. The page doesn't need it. Its options are in [docs/producing-input.md](docs/producing-input.md). The server's own snapshots, `.data/github/<owner>/<name>/input.json` (lower case), serve those commands as well.
 - `npm run issue-graph -- report [--only <section>]... <input>`: the analysis as text (critical, cycles, checks), `#n [Status] title` lines.

@@ -116,18 +116,19 @@ describe("facets from the metadata", () => {
         expect(milestone(more)?.map((o) => `${o.group}:${o.name}`)).toEqual(["Open:Q1", "Closed:Q0"]);
     });
 
-    it("groups statuses by category, open first, closed ones included", () => {
+    it("lists statuses by category, open first, closed ones included, with no headings", () => {
         const status = facets(sample).find((f) => f.id === "status");
-        expect(status?.options.map((o) => `${o.group}:${o.name}`)).toEqual([
-            "Open:Draft",
-            "Open:Backlog",
-            "Open:Todo",
-            "Active:In progress",
-            "Active:In review",
-            "Closed:Done",
-            "Closed:Not planned",
-            "Closed:Duplicate",
+        expect(status?.options.map((o) => o.name)).toEqual([
+            "Draft",
+            "Backlog",
+            "Todo",
+            "In progress",
+            "In review",
+            "Done",
+            "Not planned",
+            "Duplicate",
         ]);
+        expect(status?.options.every((o) => o.group === undefined)).toBe(true);
     });
 
     it("leaves out what the metadata doesn't have: no types, no type filter", () => {

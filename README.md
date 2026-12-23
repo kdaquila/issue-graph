@@ -30,13 +30,13 @@ It builds the page, then serves it until you stop it (Ctrl+C). One server shows 
 
 **How it refreshes.** The first visit reads every issue, which takes about five seconds for a few hundred. After that the last snapshot shows at once, and a fresh one takes its place without moving what you're looking at. Only loading the page refreshes it, so reload to refresh again (a snapshot under 30 seconds old is reused). If GitHub can't be reached, the graph stays as it was, and the page says why, with a **Try again** button.
 
-**The port is fixed,** so bookmarks keep working: if another program has 5181, the server says so and stops. To use another port:
+**The port** is 5181. If that's busy, the server takes the next free one, up to 5199, and prints its address. Bookmarks to 5181 won't reach it there, and your saved views (filters, open boxes) belong to the port they were made on. To pick the port yourself:
 
 ```
 npm run start -- --port 5190
 ```
 
-Only one server runs per clone, whatever the port. If it says "Found another Vite preview process for this project", yours is already running: use that one, or stop it first.
+With `--port`, a busy port stops the server rather than moving it. Starting the app while it's already running gives you a second copy on the next port; stop either with Ctrl+C.
 
 **To update the app,** stop the server, then:
 
