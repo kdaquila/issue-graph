@@ -62,7 +62,7 @@ paths:
     - A missing file or snapshot is a 204, over a 404: a first visit is no error, and the browser's console would call it one.
     - A folder for a name Windows can't have (`con`, a last dot) goes between tildes, which no name holds, over refusing such a repository.
     - `ISSUE_GRAPH_INPUT` replaces the home page only, over turning the repositories' pages off: one less state for the page to explain.
-    - No progress counts on a first visit, over streaming them: the one request stays a plain one, for a wait of up to half a minute that comes once per repository.
+    - No progress counts on a first visit, over streaming them: the one request stays a plain one, for a wait that comes once per repository (up to half a minute then, about five seconds since #148).
     - Vite in dev also serves any file under the clone (`/@fs/…`), to every local port's page by default, the snapshots among them (found in review, reproduced): `.data/` is denied (`server.fs.deny`, beside Vite's own list, which naming one replaces) and `cors` is off, both held by a test on the real configuration. `vite preview` serves only the build.
     - The app's requests are under `/-/`, over `/data/`, which hid the repositories of a GitHub owner called `data` (found in review).
     - Vite checks `Host` and the port by itself, but lets any IP address and any `.localhost` name through, and answers other local ports' pages; the handler's own check is stricter, and tested.

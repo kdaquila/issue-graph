@@ -14,12 +14,15 @@ import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
 import { writeAtomic } from "../../src/server/write.ts";
 import {
+    ISSUE_LIST_QUERY,
+    ISSUES_PAGE,
     ISSUES_QUERY,
     LABELS_QUERY,
     MILESTONES_QUERY,
     REPO_QUERY,
     USERS_QUERY,
     type Connection,
+    type IssueListPage,
     type IssueNode,
     type IssueRef,
     type LabelNode,
@@ -173,6 +176,85 @@ async function paged<T>(
     }
 }
 
+/** How many calls to `gh` run at once: enough to be quick, few enough for GitHub and this machine. */
+const GH_AT_ONCE = 8;
+
+/** The same `gh`, `n` calls at a time, the rest waiting their turn. Once one fails, all the others fail with its reason: those waiting never run. */
+function atMost(n: number, gh: Gh): Gh {
+    const waiting: (() => void)[] = [];
+    let running = 0;
+    let stopped = false;
+    const failed = Promise.withResolvers<never>();
+    // Every call is told of it; with none left to tell, it's no unhandled one.
+    failed.promise.catch(() => {});
+    return async (args, input) => {
+        // A call that ends hands its place to the next one waiting.
+        if (running < n) running++;
+        else await new Promise<void>((go) => waiting.push(go));
+        try {
+            if (stopped) return await failed.promise;
+            return await Promise.race([gh(args, input), failed.promise]);
+        } catch (e) {
+            stopped = true;
+            // Only the first is kept.
+            failed.reject(e);
+            return await failed.promise;
+        } finally {
+            const next = waiting.shift();
+            if (next === undefined) running--;
+            else next();
+        }
+    };
+}
+
+/**
+ * Every issue of the repository, its pages read side by side: a page starts after the last issue of
+ * the one before, so the issues' cursors are listed first (`ISSUE_LIST_QUERY`), each page asked for
+ * as soon as the list reaches its start. An issue deleted meanwhile, or moved in from elsewhere, can
+ * leave one listed that no page brought: then they're all read again, one page after another.
+ */
+async function readIssues(gh: Gh, owner: string, name: string, progress: (n: number) => void): Promise<IssueNode[]> {
+    let read = 0;
+    const page = (after: string | null): Promise<IssueNode[]> => {
+        const run = graphql<{ repository: { issues: { nodes: IssueNode[] } } | null }>(gh, ISSUES_QUERY, {
+            owner,
+            name,
+            after,
+        }).then((data) => {
+            const nodes = data.repository?.issues.nodes ?? [];
+            progress((read += nodes.length));
+            return nodes;
+        });
+        // Its failure is thrown where the pages are gathered, below; until then it's no unhandled one.
+        run.catch(() => {});
+        return run;
+    };
+    const pages = [page(null)];
+    const listed: string[] = [];
+    let after: string | null = null;
+    for (;;) {
+        // Each page's cursor comes from the one before.
+        // oxlint-disable-next-line no-await-in-loop
+        const data: { repository: { issues: IssueListPage } | null } = await graphql(gh, ISSUE_LIST_QUERY, {
+            owner,
+            name,
+            after,
+        });
+        if (data.repository === null) throw new Failed(`No repository ${owner}/${name}, or gh can't see it.`);
+        const { edges, pageInfo } = data.repository.issues;
+        edges.forEach(({ cursor, node }, k) => {
+            listed.push(node.id);
+            const more = k < edges.length - 1 || pageInfo.hasNextPage;
+            if (more && listed.length % ISSUES_PAGE === 0) pages.push(page(cursor));
+        });
+        if (!pageInfo.hasNextPage) break;
+        after = pageInfo.endCursor;
+    }
+    const issues = new Map((await Promise.all(pages)).flat().map((i) => [i.id, i]));
+    if (listed.every((id) => issues.has(id))) return [...issues.values()];
+    return paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, progress);
+}
+
 /** The repository gh sees from the current folder. */
 async function currentRepo(gh: Gh): Promise<string> {
     return (await gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])).trim();
@@ -240,18 +322,25 @@ function checkComplete(issue: IssueNode, what: string, c: Connection<unknown>): 
 
 /** Reads the repository and its issues, and builds the input. `now` is the snapshot's `asOf`. */
 export async function fetchInput(
-    gh: Gh,
+    run: Gh,
     options: Pick<Options, "repo">,
     now: Date,
     progress: (line: string) => void = () => {},
 ): Promise<{ input: Input; counts: Counts }> {
+    const gh = atMost(GH_AT_ONCE, run);
     const repoName = options.repo ?? (await currentRepo(gh));
     const [owner, name, extra] = repoName.split("/");
     if (owner === undefined || name === undefined || owner === "" || name === "" || extra !== undefined) {
         throw new Failed(`--repo takes owner/name, not "${repoName}".`);
     }
     const asOf = now.toISOString().replace(/\.\d{3}Z$/, "Z");
-    const repoData: { repository: RepoNode | null } = await graphql(gh, REPO_QUERY, { owner, name });
+    const [repoData, labelNodes, userNodes, milestoneNodes, issues] = await Promise.all([
+        graphql<{ repository: RepoNode | null }>(gh, REPO_QUERY, { owner, name }),
+        paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name),
+        paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name),
+        paged<MilestoneNode>(gh, MILESTONES_QUERY, "milestones", owner, name),
+        readIssues(gh, owner, name, (n) => progress(`Read ${n} issues…`)),
+    ]);
     const repo = repoData.repository;
     if (repo === null) throw new Failed(`No repository ${repoName}, or gh can't see it.`);
     const full = repo.nameWithOwner;
@@ -314,8 +403,7 @@ export async function fetchInput(
         fieldByGithub.set(node.id, field);
     }
 
-    progress("Reading labels, people and milestones…");
-    const labels = (await paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name)).map((l) => ({
+    const labels = labelNodes.map((l) => ({
         id: l.name,
         name: l.name,
         ...(l.color === null ? {} : { color: `#${l.color.toLowerCase()}` }),
@@ -327,8 +415,8 @@ export async function fetchInput(
         if (!people.has(u.login)) people.set(u.login, { id: u.login, name: u.name || u.login, url: u.url });
         return u.login;
     };
-    for (const u of await paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name)) person(u);
-    const milestones = (await paged<MilestoneNode>(gh, MILESTONES_QUERY, "milestones", owner, name)).map((m) => ({
+    for (const u of userNodes) person(u);
+    const milestones = milestoneNodes.map((m) => ({
         id: String(m.number),
         name: m.title,
         ...(m.dueOn === null ? {} : { dueOn: m.dueOn.slice(0, 10) }),
@@ -337,9 +425,6 @@ export async function fetchInput(
 
     // The repository's issues, and nothing else: one repository at a time (#24). An issue it points
     // at that isn't one of them (another repository's) stays a link, kept on the item as text.
-    const issues = await paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, (n) =>
-        progress(`Read ${n} issues…`),
-    );
     const own = new Set(issues.map((i) => i.id));
     const ours = (ref: IssueRef) => own.has(ref.id);
 
