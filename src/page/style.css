@@ -644,6 +644,11 @@ code {
     margin: 2rem auto;
     padding: 0 1rem;
 }
+/* Focused by the page alone, as the button that had the focus goes (#140): no ring. */
+.message:focus,
+.status-bar:focus {
+    outline: none;
+}
 .problems code {
     font-weight: 600;
 }

@@ -31,12 +31,23 @@ function localData(): Plugin {
     };
 }
 
+/** Vite's own list (8.4.1), which naming one replaces; a test compares them. */
+const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
+
 export default defineConfig({
     root: "src/page",
     // Served from this machine only, so a chunk's size costs no download: ELK alone is 1.5 MB.
     build: { outDir: "../../dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
     plugins: [react(), localData()],
-    server: { host: "127.0.0.1", port: 5180, strictPort: false },
+    server: {
+        host: "127.0.0.1",
+        port: 5180,
+        strictPort: false,
+        // In dev Vite serves any file under the clone (`/@fs/…`), to every local port's page by default:
+        // the snapshots go through the handler's guard alone, and no other page reads anything.
+        cors: false,
+        fs: { deny: [...VITE_DENIES, "**/.data/**"] },
+    },
     // A fixed address: with 5181 taken it says so and stops, rather than moving to another port.
     preview: { host: "127.0.0.1", port: 5181, strictPort: true },
 });

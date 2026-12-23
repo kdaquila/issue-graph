@@ -8,8 +8,8 @@ import { projectName, type Project } from "../server/project.ts";
 import type { Opened } from "../server/snapshots.ts";
 
 /** Where the server offers the file ISSUE_GRAPH_INPUT names, and the repositories. */
-export const INPUT_URL = "/data/input.json";
-export const PROJECTS_URL = "/data/projects";
+export const INPUT_URL = "/-/input.json";
+export const PROJECTS_URL = "/-/projects";
 
 /** What the page shows in the graph's place, or the graph (`ready`). */
 export type Loaded =

@@ -7,11 +7,12 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseProject, projectName } from "../server/project.ts";
 import type { Opened } from "../server/snapshots.ts";
 import { age } from "./describe.ts";
 import { loadOpened, reasonOf } from "./load.ts";
+import { useRestored } from "./useLoad.ts";
 
 interface HomeProps {
     readonly fetcher: typeof fetch;
@@ -70,16 +71,25 @@ export function Home({ fetcher, now, go, lost }: HomeProps) {
 
 function Recent({ fetcher, now }: Pick<HomeProps, "fetcher" | "now">) {
     const [got, setGot] = useState<{ opened: Opened[] } | { reason: string } | null>(null);
-    useEffect(() => {
-        let live = true;
+    // The latest reading: an earlier one's answer is dropped.
+    const run = useRef(0);
+    const read = useCallback(() => {
+        const mine = ++run.current;
+        const live = () => run.current === mine;
         loadOpened(fetcher).then(
-            (opened) => live && setGot({ opened }),
-            (e: unknown) => live && setGot({ reason: reasonOf(e) }),
+            (opened) => live() && setGot({ opened }),
+            (e: unknown) => live() && setGot({ reason: reasonOf(e) }),
         );
-        return () => {
-            live = false;
-        };
     }, [fetcher]);
+    const stop = useCallback(() => {
+        run.current++;
+    }, []);
+    useEffect(() => {
+        read();
+        return stop;
+    }, [read, stop]);
+    // Back from a repository opened since, the list is read again.
+    useRestored(read);
     if (got === null) return null;
     if ("reason" in got)
         return <Typography role="alert">The repositories opened before can't be listed. {got.reason}</Typography>;

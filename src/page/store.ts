@@ -283,7 +283,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 const next = derive(fresh, s.edits);
                 const { items } = next.analysis.model;
                 const carried = carryFilters(s, next.analysis.model);
-                const there = s.arrow?.links.every((l) => items.get(l.item)?.blockedBy.includes(l.blocker));
+                // A merged arrow stays selected on the links it has left.
+                const links = s.arrow?.links.filter((l) => items.get(l.item)?.blockedBy.includes(l.blocker)) ?? [];
                 set({
                     ...next,
                     base: fresh,
@@ -292,7 +293,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     expanded: new Set([...s.expanded].filter((id) => items.has(id))),
                     cardChip: chipFacet(next.input, carried.hiddenFields, s.cardChip),
                     selected: s.selected !== null && items.has(s.selected) ? s.selected : null,
-                    arrow: there === true ? s.arrow : null,
+                    arrow: s.arrow === null || links.length === 0 ? null : { ...s.arrow, links },
                     ...carried,
                 });
                 if (carried.filterNote !== s.filterNote) saveF();

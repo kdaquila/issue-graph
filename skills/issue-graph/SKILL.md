@@ -22,13 +22,13 @@ A local web app that reads a project's issues from a file and shows their graph;
 4. **Validate:** `node "$IG/src/cli/main.ts" validate "$P/input.json"` prints one line, the items and statuses counted.
 5. **Serve:** a server already up is reused only if it serves _this_ project's file (each repository has its own, and a server reads the one it was started with). Compare the `asOf` it serves with the one just written (5181 is the default port; use the one a server of this session gave):
     ```
-    node -e "fetch('http://127.0.0.1:5181/data/input.json').then(r=>r.json()).then(d=>console.log(d.source.asOf===require(process.argv[1]).source.asOf?'same':'other')).catch(()=>console.log('none'))" "$P/input.json"
+    node -e "fetch('http://127.0.0.1:5181/-/input.json').then(r=>r.json()).then(d=>console.log(d.source.asOf===require(process.argv[1]).source.asOf?'same':'other')).catch(()=>console.log('none'))" "$P/input.json"
     ```
     `same`: reuse it, since the page reads the file on every load. `other` or `none`: start the server in the background, pointing it at the project's file with `ISSUE_GRAPH_INPUT`:
     ```
     ISSUE_GRAPH_INPUT="$P/input.json" npm run --prefix "$IG" serve
     ```
-    (In PowerShell: `$env:ISSUE_GRAPH_INPUT = "$P\input.json"; npm run --prefix "$IG" serve`.) It builds, then serves on 127.0.0.1:5181; wait for its output's `Local:` line, which gives the port. If 5181 is taken it says so and stops: add `-- --port <n>` to ask for another (5182, say).
+    (In PowerShell: `$env:ISSUE_GRAPH_INPUT = "$P\input.json"; npm run --prefix "$IG" serve`.) It builds, then serves on 127.0.0.1:5181; wait for its output's `Local:` line, which gives the port. If 5181 is taken it says so and stops: add `-- --port <n>` to ask for another (5182, say). If it says "Found another Vite preview process", a server from this plugin is already up, for another project or an older start: Vite allows one per folder whatever the port, so add `-- --port <n> --bypass-lock`.
 6. **Give the link:** `http://127.0.0.1:<port>/`. A reload after a new fetch shows the new snapshot. The server runs until it's stopped.
 
 To refresh, fetch again (step 3) and reload the page.

@@ -8,7 +8,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { age } from "./describe.ts";
 import { MatchCount } from "./Filters.tsx";
 import { useGraph } from "./store.ts";
@@ -17,7 +17,7 @@ export function StatusBar({ now }: { now: () => number }) {
     const ready = useGraph((s) => s.analysis !== null);
     if (!ready) return null;
     return (
-        <Box className="status-bar" role="status" aria-label="Status">
+        <Box className="status-bar" role="status" aria-label="Status" tabIndex={-1}>
             <MatchCount />
             <SourceLine now={now} />
         </Box>
@@ -63,13 +63,19 @@ export function SourceLine({ now }: { now: () => number }) {
 
 /**
  * Why the graph on screen couldn't be refreshed (#140), with a way to try again. Between the canvas
- * and the status bar: the canvas is shorter by it at the foot, so nothing drawn moves.
+ * and the status bar: the canvas is shorter by it at the foot, so nothing drawn moves. Trying again
+ * takes it away, its button with it, so the focus goes to the status bar below, which says
+ * "refreshing…".
  */
 export function RefreshFailed({ retry }: { retry: () => void }) {
     const freshness = useGraph((s) => s.freshness);
     if (freshness.state !== "failed") return null;
+    const again = (e: MouseEvent<HTMLElement>) => {
+        e.currentTarget.closest(".refresh-failed")?.parentElement?.querySelector<HTMLElement>(".status-bar")?.focus();
+        retry();
+    };
     return (
-        <Alert severity="warning" className="refresh-failed" action={<Button onClick={retry}>Try again</Button>}>
+        <Alert severity="warning" className="refresh-failed" action={<Button onClick={again}>Try again</Button>}>
             Not refreshed: this is the graph as it was. {freshness.reason}
         </Alert>
     );

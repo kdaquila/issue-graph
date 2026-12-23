@@ -127,27 +127,37 @@ function Body({ loaded, name, engine, now, retry }: BodyProps) {
             return <Problems problems={loaded.problems} />;
         case "reading":
             return (
-                <main className="message" role="status">
-                    <Typography variant="h6" component="h2">
-                        Reading {name}
-                    </Typography>
-                    <LinearProgress className="reading" aria-label={`Reading ${name}`} />
-                    <Typography className="muted">
-                        It's the first visit, so there's no graph to show yet. A few hundred issues take up to half a
-                        minute.
-                    </Typography>
+                <main className="message" tabIndex={-1}>
+                    <div role="status">
+                        <Typography variant="h6" component="h2">
+                            Reading {name}
+                        </Typography>
+                        <LinearProgress className="reading" aria-label={`Reading ${name}`} />
+                        <Typography className="muted">
+                            It's the first visit, so there's no graph to show yet. A few hundred issues take up to half
+                            a minute.
+                        </Typography>
+                    </div>
                 </main>
             );
         case "failed":
             return (
-                <main className="message">
+                <main className="message" tabIndex={-1}>
                     <Typography variant="h6" component="h2">
                         Couldn't read {name}
                     </Typography>
                     <Typography role="alert" className="reason">
                         {loaded.reason}
                     </Typography>
-                    <Button variant="contained" color="primary" onClick={retry}>
+                    <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={(e) => {
+                            // The button goes as the reading starts; the focus stays on the page's main part.
+                            e.currentTarget.closest("main")?.focus();
+                            retry();
+                        }}
+                    >
                         Try again
                     </Button>
                 </main>

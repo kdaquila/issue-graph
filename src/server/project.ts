@@ -1,6 +1,6 @@
 // A project's address, `owner/name`, checked strictly: it comes from a URL or a text box and goes on
 // to name a folder and a question to the source, so only what a repository can be called passes. Pure:
-// the server and the page (route.ts) share it.
+// the server and the page (useLoad.ts, Home.tsx) share it.
 
 export interface Project {
     readonly owner: string;

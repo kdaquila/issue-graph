@@ -216,8 +216,7 @@ export function Filters() {
     };
     // Escape steps back: from a filter to the rows (closing its submenu), from the rows out of the
     // menu (MUI's Modal calls onClose with "escapeKeyDown"); it goes no further, to the page's Escape,
-    // which clears the selection: the window's listener sees the native event unless it's stopped (as
-    // Paste… does). A click outside the menu and its submenu closes both.
+    // which clears the selection: the window's listener sees the native event unless it's stopped. A click outside the menu and its submenu closes both.
     const onClose = (_: unknown, reason: "backdropClick" | "escapeKeyDown") => {
         if (reason === "escapeKeyDown" && view !== null) back();
         else close();

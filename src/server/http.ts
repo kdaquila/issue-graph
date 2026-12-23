@@ -1,13 +1,14 @@
 // The server's own requests, ahead of the app's files (vite.config.ts), in `npm run dev` and `npm run
 // serve` alike (.claude/rules/stack.md):
 //
-//   GET  /data/input.json                       the file ISSUE_GRAPH_INPUT names; 204 without one
-//   GET  /data/projects                         the projects opened before
-//   GET  /data/projects/<owner>/<name>          its saved snapshot; 204 if there's none
-//   POST /data/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there; 502 with why not
-//   GET  /<owner>/<name>                        the app's page
+//   GET  /-/input.json                       the file ISSUE_GRAPH_INPUT names; 204 without one
+//   GET  /-/projects                         the projects opened before
+//   GET  /-/projects/<owner>/<name>          its saved snapshot; 204 if there's none
+//   POST /-/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there; 502 with why not
+//   GET  /<owner>/<name>                     the app's page
 //
-// A refresh runs a program, so everything under /data/ answers this machine's own page alone.
+// `-` can't be an owner's name, so these hide no repository's page. A refresh runs a program, so
+// everything under /-/ answers this machine's own page alone.
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { projectAt, projectOf } from "./project.ts";
@@ -47,13 +48,13 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
         const [, , what, owner, name, action, extra] = path.split("/");
         const refresh = action === "refresh";
         const wanted = refresh ? "POST" : "GET";
-        if (path === "/data/input.json" || path === "/data/projects" || (what === "projects" && name !== undefined)) {
+        if (path === "/-/input.json" || path === "/-/projects" || (what === "projects" && name !== undefined)) {
             if (req.method !== wanted) {
                 res.setHeader("Allow", wanted);
                 return refuse(res, 405, `This takes ${wanted}.`);
             }
         }
-        if (path === "/data/input.json") {
+        if (path === "/-/input.json") {
             if (inputFile === null) return send(res, 204);
             let text: string;
             try {
@@ -63,7 +64,7 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
             }
             return send(res, 200, text);
         }
-        if (path === "/data/projects") return send(res, 200, JSON.stringify(await snapshots.opened()));
+        if (path === "/-/projects") return send(res, 200, JSON.stringify(await snapshots.opened()));
         if (what !== "projects" || name === undefined || (action !== undefined && !refresh) || extra !== undefined)
             return refuse(res, 404, "There's nothing here.");
         const project = projectOf(owner, name);
@@ -74,7 +75,7 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
     };
     return (req, res, next) => {
         const path = (req.url ?? "").split("?")[0]!;
-        if (path === "/data" || path.startsWith("/data/")) {
+        if (path === "/-" || path.startsWith("/-/")) {
             answer(req, res, path).catch((e: unknown) => {
                 if (e instanceof SourceError) refuse(res, 502, e.message);
                 else refuse(res, 500, `The app's server failed: ${e instanceof Error ? e.message : String(e)}`);

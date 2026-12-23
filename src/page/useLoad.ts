@@ -1,10 +1,22 @@
 // Loading what the page's address names (#140). A repository's saved snapshot shows at once and a
 // fresh one takes its place when the server has it; `/` is the home page, or a developer's one file.
-// Once per page load, and on Try again: no timer, and nothing on coming back to the tab.
+// Once per page load, a page the browser's Back brings back whole counted as one, and on Try again:
+// no timer, and nothing on coming back to the tab.
 import { useCallback, useEffect, useRef } from "react";
 import { projectAt } from "../server/project.ts";
 import { loadInput, loadSaved, reasonOf, refresh } from "./load.ts";
 import { useGraph } from "./store.ts";
+
+/** Runs `again` when the browser shows this page again as it was left (its back/forward cache): no effect runs then. */
+export function useRestored(again: () => void): void {
+    useEffect(() => {
+        const onShow = (e: PageTransitionEvent) => {
+            if (e.persisted) again();
+        };
+        addEventListener("pageshow", onShow);
+        return () => removeEventListener("pageshow", onShow);
+    }, [again]);
+}
 
 /** Loads the address into the store; returns what Try again runs. */
 export function useLoad(fetcher: typeof fetch, path: string): () => void {
@@ -62,8 +74,14 @@ export function useLoad(fetcher: typeof fetch, path: string): () => void {
     useEffect(() => {
         shown.current = null;
         void load();
-        return stop;
+        // Leaving cuts off a request under way: its failure is no news to a page that may be restored.
+        addEventListener("pagehide", stop);
+        return () => {
+            removeEventListener("pagehide", stop);
+            stop();
+        };
     }, [load, stop]);
+    useRestored(load);
 
     return useCallback(() => void load(), [load]);
 }
