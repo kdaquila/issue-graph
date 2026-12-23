@@ -17,7 +17,7 @@ import { CHEVRON_DOWN, CHEVRON_UP } from "../src/page/glyph.tsx";
 import { sideFor } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
-import { loadInput, readInput } from "../src/page/load.ts";
+import { loadInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
 import { otherWithFields } from "./helpers.ts";
 
@@ -78,17 +78,6 @@ function cardChipRow(): HTMLElement {
     const back = screen.queryByRole("button", { name: "Back to the View menu" });
     if (back !== null) fireEvent.click(back);
     return screen.getByRole("menuitem", { name: /^Card chip/ });
-}
-
-/** Import from clipboard (#62): the ⋯ menu's item, or the button shown while there's no graph. */
-async function importClipboard() {
-    const button = screen.queryByRole("button", { name: "Import from clipboard" });
-    if (button !== null) {
-        fireEvent.click(button);
-        return;
-    }
-    fireEvent.click(await screen.findByRole("button", { name: /^More/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Import from clipboard" }));
 }
 
 /** React Flow's viewport, read from the transform it writes. */
@@ -172,6 +161,7 @@ describe("loading", () => {
     it("loads from the local server, and says when there's no file", async () => {
         expect(((await loadInput(serve(other))) as { state: string }).state).toBe("ready");
         expect(await loadInput(serve("", 404))).toEqual({ state: "missing" });
+        expect(await loadInput(async () => new Response(null, { status: 204 }))).toEqual({ state: "home" });
         expect((await loadInput(serve("{"))).state).toBe("refused");
     });
 
@@ -191,11 +181,10 @@ describe("loading", () => {
         expect(copied).toMatch(/^\$\.items\[1\]\.parent: /);
     });
 
-    it("says there's no input yet when the server has none", async () => {
+    it("says when the developer's file isn't there", async () => {
         render(createElement(App, { engine, fetcher: serve("", 404) }));
-        await screen.findByText(/no/, { selector: "p" });
-        expect(screen.getByRole("button", { name: "Import from file" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Import from clipboard" })).toBeTruthy();
+        expect((await screen.findByText(/names isn't there/)).textContent).toMatch(/ISSUE_GRAPH_INPUT/);
+        expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("warns when the data is more than a day old", async () => {
@@ -646,31 +635,6 @@ describe("the graph", () => {
         expect(within(screen.getByRole("complementary")).getByRole("region", { name: "Parent" }).textContent).toMatch(
             /PLAT-6/,
         );
-    });
-
-    it("keeps a pasted input when the server answers after it", async () => {
-        const later = Promise.withResolvers<Response>();
-        const slow = (() => later.promise) as typeof fetch;
-        render(createElement(App, { engine, fetcher: slow }));
-        await importClipboard();
-        await screen.findByRole("dialog", { name: "Paste an input" });
-        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
-        fireEvent.click(screen.getByRole("button", { name: "Load" }));
-        await waitFor(() => card("PLAT-1"));
-        await act(async () => later.resolve(new Response("", { status: 404 })));
-        expect(screen.getByText(/pasted text/)).toBeTruthy();
-        expect(screen.queryByText(/no .*input\.json/)).toBeNull();
-    });
-
-    it("reads a pasted input", async () => {
-        render(createElement(App, { engine, fetcher: serve("", 404) }));
-        await importClipboard();
-        await screen.findByRole("dialog", { name: "Paste an input" });
-        fireEvent.change(screen.getByRole("textbox", { name: "The input's JSON" }), { target: { value: other } });
-        fireEvent.click(screen.getByRole("button", { name: "Load" }));
-        await waitFor(() => card("PLAT-1"));
-        expect(screen.getByText(/pasted text/)).toBeTruthy();
-        expect(readInput(other).state).toBe("ready");
     });
 });
 
@@ -1528,7 +1492,7 @@ describe("the bar and the header (#62)", () => {
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const groups = [...bar.querySelectorAll("[role='group']")].map((g) => g.getAttribute("aria-label"));
-        expect(groups).toEqual(["View", "The filters", "Import and copy"]);
+        expect(groups).toEqual(["View", "The filters", "Copy"]);
         for (const name of ["Undo", "Redo", "Expand all", "Collapse all", "Open file…", "Paste…"])
             expect(screen.queryByRole("button", { name })).toBeNull();
         expect(within(bar).queryByRole("button", { name: /^Changes/ })).toBeNull();
@@ -1593,7 +1557,7 @@ describe("the bar and the header (#62)", () => {
         const opens: [HTMLElement, () => HTMLElement][] = [
             [view, () => screen.getByRole("dialog", { name: "View" })],
             [filters, () => screen.getByRole("dialog", { name: "Filters" })],
-            [more, () => screen.getByRole("menu", { name: "Import and copy" })],
+            [more, () => screen.getByRole("menu", { name: "Copy" })],
         ];
         for (const [button, menu] of opens) {
             fireEvent.click(button);
@@ -1662,7 +1626,7 @@ describe("the bar and the header (#62)", () => {
         expect(status.lastElementChild).toBe(source);
         expect(source.getAttribute("aria-live")).toBe("off");
         // Without the source's name, which the address bar shows (#115).
-        expect(source.textContent).toMatch(/^From the local server, as of /);
+        expect(source.textContent).toMatch(/^From a file, as of /);
         expect(source.textContent).not.toMatch(/PLAT/);
         expect(within(bar).queryByText(/match/)).toBeNull();
         expect(bar.querySelector(".filter-count")).toBeNull();
@@ -1730,63 +1694,17 @@ describe("the bar and the header (#62)", () => {
         });
     });
 
-    it("imports from a file through the ⋯ menu", async () => {
+    it("has Copy changes alone in the ⋯ menu, and takes no file, pasted or dropped (#140)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        const input = screen.getByLabelText<HTMLInputElement>("Open an input file");
-        let clicked = 0;
-        input.addEventListener("click", () => void clicked++);
         fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-        const items = within(screen.getByRole("menu", { name: "Import and copy" })).getAllByRole("menuitem");
-        expect(items.map((i) => i.textContent)).toEqual([
-            "Import from file",
-            "Import from clipboard",
-            "Copy changes to clipboard",
-        ]);
-        for (const item of items) expect(item.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
-        fireEvent.click(items[0]!);
-        expect(clicked).toBe(1);
+        const items = within(screen.getByRole("menu", { name: "Copy" })).getAllByRole("menuitem");
+        expect(items.map((i) => i.textContent)).toEqual(["Copy changes to clipboard"]);
+        expect(items[0]!.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
+        expect(document.querySelector("input[type='file']")).toBeNull();
         const file = new File([fielded], "fielded.json", { type: "application/json" });
-        fireEvent.change(input, { target: { files: [file] } });
-        expect(await screen.findByText(/fielded\.json/)).toBeTruthy();
-    });
-
-    it("imports from the clipboard at once, or opens the paste dialog where the browser refuses", async () => {
-        // What the clipboard holds, or null where the browser refuses to read it.
-        let held: string | null = other;
-        Object.defineProperty(navigator, "clipboard", {
-            configurable: true,
-            value: {
-                readText: async () => {
-                    if (held === null) throw new DOMException("Denied", "NotAllowedError");
-                    return held;
-                },
-            },
-        });
-        try {
-            render(createElement(App, { engine, fetcher: serve("", 404) }));
-            await importClipboard();
-            await waitFor(() => card("PLAT-1"));
-            expect(screen.getByText(/pasted text/)).toBeTruthy();
-            expect(screen.queryByRole("dialog")).toBeNull();
-            // Text that isn't JSON opens the dialog with it, the graph left as it was.
-            held = "see https://example.com";
-            await importClipboard();
-            const shown = await screen.findByRole("dialog", { name: "Paste an input" });
-            expect(within(shown).getByRole("note").textContent).toMatch(/doesn't hold JSON/);
-            expect(within(shown).getByRole<HTMLTextAreaElement>("textbox", { name: "The input's JSON" }).value).toBe(
-                held,
-            );
-            expect(card("PLAT-1")).toBeTruthy();
-            fireEvent.click(within(shown).getByRole("button", { name: "Cancel" }));
-            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-            held = null;
-            await importClipboard();
-            const dialog = await screen.findByRole("dialog", { name: "Paste an input" });
-            expect(within(dialog).getByRole("note").textContent).toMatch(/didn't let the page read the clipboard/);
-        } finally {
-            Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-        }
+        // Not taken: the browser's own default is left alone.
+        expect(fireEvent.drop(document.querySelector(".page")!, { dataTransfer: { files: [file] } })).toBe(true);
     });
 
     it("has Copy changes off with its reason while nothing's pending, and copies once there is", async () => {
@@ -1807,7 +1725,7 @@ describe("the bar and the header (#62)", () => {
             fireEvent.mouseOver(copy);
             expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "No pending edits to copy");
             act(() => {
-                fireEvent.keyDown(screen.getByRole("menu", { name: "Import and copy" }), { key: "Escape" });
+                fireEvent.keyDown(screen.getByRole("menu", { name: "Copy" }), { key: "Escape" });
             });
             await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
             act(() => store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Account settings page" }));

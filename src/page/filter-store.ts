@@ -152,14 +152,32 @@ export function restoreFilters(
     model: Model,
 ): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> {
     const input = model.input;
+    return checkFilters(readJson(storage, filtersKey(input)), restoreHidden(storage, input), model);
+}
+
+/**
+ * The filters on screen, carried over to a fresh snapshot of the same source (#140) as a reload
+ * would restore them: Status, while it's the default, takes the new default. A note stays up unless
+ * this drops a pick, which says so.
+ */
+export function carryFilters(
+    s: Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields">,
+    model: Model,
+): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> {
+    const known = new Set(managedFields(model.input).map((f) => f.id));
+    const hidden = new Set([...s.hiddenFields].filter((id) => known.has(id)));
+    const next = checkFilters(lessDefault(s.filters, s.defaultFilters), hidden, model);
+    return { ...next, filterNote: next.filterNote ?? s.filterNote };
+}
+
+function checkFilters(
+    saved: unknown,
+    hiddenFields: ReadonlySet<string>,
+    model: Model,
+): Pick<FilterState, "filters" | "defaultFilters" | "filterNote" | "hiddenFields"> {
+    const input = model.input;
     const byDefault = defaultFilters(input);
-    const { filters, dropped } = sanitize(
-        readJson(storage, filtersKey(input)),
-        facetsOf(input),
-        model,
-        rangesOf(input),
-    );
-    const hiddenFields = restoreHidden(storage, input);
+    const { filters, dropped } = sanitize(saved, facetsOf(input), model, rangesOf(input));
     const picks = { ...filters.picks };
     const ranges = { ...filters.ranges };
     if (!(STATUS in picks) && byDefault.picks[STATUS] !== undefined) picks[STATUS] = byDefault.picks[STATUS];
@@ -205,6 +223,16 @@ function pickOf(ids: readonly string[]): Filters {
     return { picks: { [STATUS]: ids }, ranges: {} };
 }
 
+/** The filters without Status while it's the source's default. */
+function lessDefault(filters: Filters, byDefault: Filters): Filters {
+    const status = filters.picks[STATUS];
+    const standard = byDefault.picks[STATUS];
+    if (status === undefined || standard === undefined || !sameFilters(pickOf(status), pickOf(standard)))
+        return filters;
+    const { [STATUS]: _, ...rest } = filters.picks;
+    return { ...filters, picks: rest };
+}
+
 const NOTHING_HIDDEN: ReadonlySet<string> = new Set();
 
 /**
@@ -213,15 +241,8 @@ const NOTHING_HIDDEN: ReadonlySet<string> = new Set();
  * picked if it's open or active, rather than hidden by a list saved before it existed.
  */
 export function saveFilters(storage: Storage | undefined, input: Input, filters: Filters, byDefault: Filters): void {
-    const status = filters.picks[STATUS];
-    const standard = byDefault.picks[STATUS];
-    let saved = filters;
-    if (status !== undefined && standard !== undefined && sameFilters(pickOf(status), pickOf(standard))) {
-        const { [STATUS]: _, ...rest } = filters.picks;
-        saved = { ...filters, picks: rest };
-    }
     try {
-        storage?.setItem(filtersKey(input), JSON.stringify(saved));
+        storage?.setItem(filtersKey(input), JSON.stringify(lessDefault(filters, byDefault)));
     } catch {
         // A full or refused store only loses the memory of the filters.
     }

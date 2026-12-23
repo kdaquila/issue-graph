@@ -5,13 +5,14 @@
 //
 // Its decisions are in .claude/rules/github-recipe.md; producing an input for any tracker is
 // docs/producing-input.md.
-import { spawnSync } from "node:child_process";
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
+import { writeAtomic } from "../../src/server/write.ts";
 import {
     ISSUES_QUERY,
     LABELS_QUERY,
@@ -28,8 +29,8 @@ import {
     type UserNode,
 } from "./queries.ts";
 
-/** Runs `gh` with these arguments and this standard input; returns its standard output, or throws. */
-export type Gh = (args: readonly string[], input?: string) => string;
+/** Runs `gh` with these arguments and this standard input; gives its standard output, or throws. */
+export type Gh = (args: readonly string[], input?: string) => string | Promise<string>;
 
 /** An expected failure, shown as one line without a stack. */
 export class Failed extends Error {}
@@ -74,40 +75,94 @@ const USAGE = `Usage: node recipes/github/fetch.ts [options]
 
 // --- gh -------------------------------------------------------------------------------------------
 
-/** The real `gh`, found on PATH. */
-export const realGh: Gh = (args, input) => {
-    const done = spawnSync("gh", args, {
-        input,
-        encoding: "utf8",
-        maxBuffer: 1 << 30,
-        windowsHide: true,
-    });
-    if (done.error !== undefined) throw new Failed(`gh can't be run (${done.error.message}). Is it installed?`);
-    if (done.status !== 0) throw new Failed(`gh ${args.slice(0, 2).join(" ")} failed: ${done.stderr.trim()}`);
-    return done.stdout;
-};
+/** How long one call to `gh` may take: a connection that hangs is given up, not waited on for ever. */
+const GH_TIMEOUT_MS = 60_000;
 
-/** Runs one GraphQL query; returns its `data`, or throws GitHub's errors. */
-function graphql<T>(gh: Gh, query: string, variables: Record<string, unknown>): T {
-    const text = gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables }));
-    const response = JSON.parse(text) as { data?: T; errors?: { message: string }[] };
+/** The real `gh`, found on PATH: run without a shell, and without blocking (the server runs it too). */
+export const realGh: Gh = (args, input) =>
+    new Promise((done, fail) => {
+        const child = spawn("gh", args, { windowsHide: true, timeout: GH_TIMEOUT_MS });
+        const out: Buffer[] = [];
+        const err: Buffer[] = [];
+        child.stdout.on("data", (b: Buffer) => out.push(b));
+        child.stderr.on("data", (b: Buffer) => err.push(b));
+        child.on("error", (e: NodeJS.ErrnoException) => fail(new Failed(cantRun(e))));
+        child.on("close", (code, signal) => {
+            if (code === 0) done(Buffer.concat(out).toString("utf8"));
+            else if (signal !== null) fail(new Failed(`gh gave no answer in ${GH_TIMEOUT_MS / 1000} seconds.`));
+            else fail(new Failed(whyFailed(code, Buffer.concat(err).toString("utf8"))));
+        });
+        // A `gh` that stops before reading its input closes the pipe: its exit says why.
+        child.stdin.on("error", () => {});
+        child.stdin.end(input ?? "");
+    });
+
+/** Why `gh` didn't start, in plain words. */
+export function cantRun(e: { code?: string | undefined; message: string }): string {
+    if (e.code === "ENOENT")
+        return "The GitHub CLI, gh, isn't installed, or isn't on the PATH the app was started with. It's at https://cli.github.com.";
+    return `gh can't be run (${e.message}).`;
+}
+
+/** Why `gh` failed, in plain words, from its exit code and what it wrote (gh 2.107.0's wording). */
+export function whyFailed(code: number | null, stderr: string): string {
+    const said = stderr.trim().replace(/^gh: /, "");
+    // gh exits with 4 when it needs a login; a login that's no longer good is GitHub's 401.
+    if (code === 4 || /HTTP 401|Bad credentials/i.test(said))
+        return "gh isn't signed in to GitHub. Run `gh auth login` in a terminal.";
+    if (
+        /error connecting to|dial tcp|proxyconnect|no such host|connection (refused|reset)|network is unreachable|TLS handshake|i\/o timeout/i.test(
+            said,
+        )
+    )
+        return "GitHub can't be reached. Is this machine online?";
+    return noRepository(said) ?? `gh failed: ${said === "" ? `it stopped with ${code}` : said}`;
+}
+
+/** GraphQL's words for a repository it can't find, made plain; null for anything else. */
+function noRepository(message: string): string | null {
+    return /Could not resolve to a Repository/i.test(message)
+        ? "GitHub has no such repository, or this gh login can't see it."
+        : null;
+}
+
+/** Runs one GraphQL query; gives its `data`, or throws GitHub's errors. */
+async function graphql<T>(gh: Gh, query: string, variables: Record<string, unknown>): Promise<T> {
+    const text = await gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables }));
+    let response: { data?: T; errors?: { message: string }[] };
+    try {
+        response = JSON.parse(text) as typeof response;
+    } catch {
+        // Without the parser's words: they quote what was read.
+        throw new Failed("GitHub's answer wasn't JSON.");
+    }
     if (response.errors !== undefined && response.errors.length > 0) {
-        throw new Failed(`GitHub said: ${response.errors.map((e) => e.message).join("; ")}`);
+        const said = response.errors.map((e) => e.message).join("; ");
+        throw new Failed(noRepository(said) ?? `GitHub said: ${said}`);
     }
     if (response.data === undefined) throw new Failed("GitHub sent no data.");
     return response.data;
 }
 
 /** Every node of a repository connection, a page at a time. */
-function paged<T>(gh: Gh, query: string, key: string, owner: string, name: string, progress?: (n: number) => void) {
+async function paged<T>(
+    gh: Gh,
+    query: string,
+    key: string,
+    owner: string,
+    name: string,
+    progress?: (n: number) => void,
+): Promise<T[]> {
     const nodes: T[] = [];
     let after: string | null = null;
     for (;;) {
-        const data: { repository: Record<string, { pageInfo: PageInfo; nodes: T[] }> | null } = graphql(gh, query, {
-            owner,
-            name,
-            after,
-        });
+        // Each page's cursor comes from the one before.
+        // oxlint-disable-next-line no-await-in-loop
+        const data: { repository: Record<string, { pageInfo: PageInfo; nodes: T[] }> | null } = await graphql(
+            gh,
+            query,
+            { owner, name, after },
+        );
         if (data.repository === null) throw new Failed(`No repository ${owner}/${name}, or gh can't see it.`);
         const page = data.repository[key];
         if (page === undefined) throw new Failed(`GitHub's answer has no ${key}.`);
@@ -119,8 +174,8 @@ function paged<T>(gh: Gh, query: string, key: string, owner: string, name: strin
 }
 
 /** The repository gh sees from the current folder. */
-function currentRepo(gh: Gh): string {
-    return gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]).trim();
+async function currentRepo(gh: Gh): Promise<string> {
+    return (await gh(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])).trim();
 }
 
 // --- Ids ------------------------------------------------------------------------------------------
@@ -184,19 +239,19 @@ function checkComplete(issue: IssueNode, what: string, c: Connection<unknown>): 
 // --- The fetch ------------------------------------------------------------------------------------
 
 /** Reads the repository and its issues, and builds the input. `now` is the snapshot's `asOf`. */
-export function fetchInput(
+export async function fetchInput(
     gh: Gh,
-    options: Options,
+    options: Pick<Options, "repo">,
     now: Date,
     progress: (line: string) => void = () => {},
-): { input: Input; counts: Counts } {
-    const repoName = options.repo ?? currentRepo(gh);
+): Promise<{ input: Input; counts: Counts }> {
+    const repoName = options.repo ?? (await currentRepo(gh));
     const [owner, name, extra] = repoName.split("/");
     if (owner === undefined || name === undefined || owner === "" || name === "" || extra !== undefined) {
         throw new Failed(`--repo takes owner/name, not "${repoName}".`);
     }
     const asOf = now.toISOString().replace(/\.\d{3}Z$/, "Z");
-    const repoData: { repository: RepoNode | null } = graphql(gh, REPO_QUERY, { owner, name });
+    const repoData: { repository: RepoNode | null } = await graphql(gh, REPO_QUERY, { owner, name });
     const repo = repoData.repository;
     if (repo === null) throw new Failed(`No repository ${repoName}, or gh can't see it.`);
     const full = repo.nameWithOwner;
@@ -260,7 +315,7 @@ export function fetchInput(
     }
 
     progress("Reading labels, people and milestones…");
-    const labels = paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name).map((l) => ({
+    const labels = (await paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name)).map((l) => ({
         id: l.name,
         name: l.name,
         ...(l.color === null ? {} : { color: `#${l.color.toLowerCase()}` }),
@@ -272,8 +327,8 @@ export function fetchInput(
         if (!people.has(u.login)) people.set(u.login, { id: u.login, name: u.name || u.login, url: u.url });
         return u.login;
     };
-    for (const u of paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name)) person(u);
-    const milestones = paged<MilestoneNode>(gh, MILESTONES_QUERY, "milestones", owner, name).map((m) => ({
+    for (const u of await paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name)) person(u);
+    const milestones = (await paged<MilestoneNode>(gh, MILESTONES_QUERY, "milestones", owner, name)).map((m) => ({
         id: String(m.number),
         name: m.title,
         ...(m.dueOn === null ? {} : { dueOn: m.dueOn.slice(0, 10) }),
@@ -282,7 +337,9 @@ export function fetchInput(
 
     // The repository's issues, and nothing else: one repository at a time (#24). An issue it points
     // at that isn't one of them (another repository's) stays a link, kept on the item as text.
-    const issues = paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, (n) => progress(`Read ${n} issues…`));
+    const issues = await paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, (n) =>
+        progress(`Read ${n} issues…`),
+    );
     const own = new Set(issues.map((i) => i.id));
     const ours = (ref: IssueRef) => own.has(ref.id);
 
@@ -448,40 +505,15 @@ export function summary(input: Input, counts: Counts, out: string, bytes: number
     return lines;
 }
 
-/** Runs the command line; returns the exit code. */
-/** Writes the text to a temporary file beside the target, then renames it over the target. */
-export function writeAtomic(file: string, text: string): void {
-    const tmp = join(dirname(file), `.${basename(file)}.${process.pid}.${Date.now()}.tmp`);
-    writeFileSync(tmp, text, "utf8");
-    // Windows refuses a rename over a file another process has open for a moment (the server
-    // reading it): try again, briefly, before giving up.
-    for (let attempt = 0; ; attempt++) {
-        try {
-            renameSync(tmp, file);
-            return;
-        } catch (e) {
-            const code = (e as NodeJS.ErrnoException).code;
-            if (attempt >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
-                try {
-                    unlinkSync(tmp);
-                } catch {
-                    // Already gone.
-                }
-                throw e;
-            }
-            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-        }
-    }
-}
-
-export function main(argv: readonly string[], gh: Gh = realGh, now = new Date()): number {
+/** Runs the command line; gives the exit code. */
+export async function main(argv: readonly string[], gh: Gh = realGh, now = new Date()): Promise<number> {
     try {
         const options = parseArgs(argv);
         if (options === "help") {
             console.log(USAGE);
             return 0;
         }
-        const { input, counts } = fetchInput(gh, options, now, (line) => console.error(line));
+        const { input, counts } = await fetchInput(gh, options, now, (line) => console.error(line));
         const result = validateInput(input);
         if (!result.ok) {
             console.error(`The input built isn't valid, so nothing was written:`);
@@ -489,10 +521,10 @@ export function main(argv: readonly string[], gh: Gh = realGh, now = new Date())
             return 1;
         }
         const text = JSON.stringify(input) + "\n";
-        mkdirSync(dirname(options.out), { recursive: true });
+        await mkdir(dirname(options.out), { recursive: true });
         // Whole or not at all: the worktrees of a repository share one snapshot, and a server or
         // another session may read it while it's written (.claude/rules/plugin.md).
-        writeAtomic(options.out, text);
+        await writeAtomic(options.out, text);
         // Relative when it's under the folder it's run from, else whole (the plugin's data folder).
         const rel = relative(process.cwd(), options.out);
         const shown = rel === "" || rel.startsWith("..") || isAbsolute(rel) ? options.out : rel;
@@ -507,4 +539,4 @@ export function main(argv: readonly string[], gh: Gh = realGh, now = new Date())
     }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));

@@ -1,8 +1,8 @@
 # <img src="src/page/logo.svg" alt="" width="36" height="36" align="absmiddle"> Issue Graph
 
-A local web app that shows a project's issues as a dependency graph: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. Edits made on the page (titles, bodies, parents, blockers) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
+A local web app that shows a GitHub repository's issues as a dependency graph, up to date each time you load the page: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. Edits made on the page (titles, bodies, parents, blockers) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
 
-The app knows no tracker. It reads one file in its own format (`issue-graph/input@2`), which a _producer_ writes; a GitHub producer ships with it, reading through the user's own `gh` login, read-only. It runs on 127.0.0.1 only, and its server serves files and nothing else.
+It runs on 127.0.0.1 only. Its server reads GitHub through your own `gh` login, read-only, when you load a repository's page, and keeps the last snapshot on your disk. The graph itself knows no tracker: it reads the app's own format (`issue-graph/input@2`), which any _producer_ can write.
 
 It's also a **Claude Code plugin**: its skill fetches a project's issues, validates them, serves the app and gives you the link, answers questions such as "what's the critical path?" in text, and applies a changeset you paste back, showing the plan and waiting for your go-ahead before it writes.
 
@@ -38,11 +38,16 @@ Write a producer that reads the tracker and writes an `issue-graph/input@2` file
 
 ## Run it from a clone
 
+It needs [Node.js](https://nodejs.org) 24.15 or later and the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
+
 ```
 npm ci
-npm run fetch:github -- --repo owner/name    # or any producer writing .data/input.json
-npm run serve                                # http://127.0.0.1:5181/
+npm run serve    # http://127.0.0.1:5181/
 ```
+
+Open `http://127.0.0.1:5181/<owner>/<name>` for a repository's graph; `http://127.0.0.1:5181/` lists the ones you've opened, with a box to open another. The first visit reads every issue (a few hundred take up to half a minute). After that the last snapshot shows at once and a fresh one takes its place, without moving what you're looking at. Reload to refresh; if GitHub can't be reached, the page keeps the graph and says why. The address is fixed: if port 5181 is taken, it says so and stops (`npm run serve -- --port 5190` picks another).
+
+To show one file instead, such as another tracker's input: `ISSUE_GRAPH_INPUT=<file> npm run serve`.
 
 `npm run check` is the gate: formatting, lint, types, tests, the generated schemas and the build. [CLAUDE.md](CLAUDE.md) and the rules in `.claude/rules/` say how it's built and why.
 

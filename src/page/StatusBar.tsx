@@ -1,11 +1,14 @@
 // The status bar (#94): a thin bar along the bottom of the graph's pane, not under the Details panel,
 // as File Explorer has its "N items" bar; the filters' match count at its left, and at its right end
-// the source and its age (#103, from the header row it replaced): "From the local server, as of 22 h
-// ago", without the source's name, which the address bar shows (#115), warning when the snapshot is over a day old.
+// how old the graph is (#103, #140): "As of 3 h ago, refreshing…", without the source's name, which
+// the address bar shows (#115), warning when it's over a day old.
 // It sits below the canvas rather than over it, so neither the graph nor its controls
 // are ever under it, and the canvas is that much shorter.
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
+import { useEffect, useState } from "react";
 import { age } from "./describe.ts";
 import { MatchCount } from "./Filters.tsx";
 import { useGraph } from "./store.ts";
@@ -21,31 +24,53 @@ export function StatusBar({ now }: { now: () => number }) {
     );
 }
 
+/** How often the age is worded again: the words only, nothing is fetched. */
+const TICK_MS = 30_000;
+
 /**
- * Where the graph came from and how old it is, at the status bar's right end (#103). Left out of the
- * bar's live region (`aria-live="off"`): only the count is news.
+ * How old the graph is, at the status bar's right end (#103), and whether a newer one is on its way
+ * (#140). Left out of the bar's live region (`aria-live="off"`): only the count is news.
  */
 export function SourceLine({ now }: { now: () => number }) {
     const input = useGraph((s) => s.input);
-    const origin = useGraph((s) => s.origin);
+    const { state } = useGraph((s) => s.freshness);
+    // A page left open mustn't go on saying "just now".
+    const [, tick] = useState(0);
+    useEffect(() => {
+        const timer = setInterval(() => tick((n) => n + 1), TICK_MS);
+        return () => clearInterval(timer);
+    }, []);
     if (input === null) return null;
     const a = age(input.source.asOf, now());
-    const from = origin.kind === "server" ? "the local server" : origin.kind === "file" ? origin.name : "pasted text";
-    const when = (
-        <time dateTime={input.source.asOf} title={input.source.asOf}>
-            {a.text}
-        </time>
-    );
     return (
         <Typography component="span" className="source" aria-live="off">
             <span className="source-text">
-                From {from}, as of {when}
+                {state === "file" ? "From a file, as of " : "As of "}
+                <time dateTime={input.source.asOf} title={input.source.asOf}>
+                    {a.text}
+                </time>
+                {state === "refreshing" ? ", refreshing…" : null}
             </span>
-            {a.stale ? (
+            {/* A refresh under way or just failed says more than the age does. */}
+            {a.stale && (state === "file" || state === "current") ? (
                 <span className="stale" role="note">
-                    ⚠ more than a day old: fetch a fresh snapshot
+                    ⚠ more than a day old{state === "current" ? ": reload the page" : ""}
                 </span>
             ) : null}
         </Typography>
+    );
+}
+
+/**
+ * Why the graph on screen couldn't be refreshed (#140), with a way to try again. Between the canvas
+ * and the status bar: the canvas is shorter by it at the foot, so nothing drawn moves.
+ */
+export function RefreshFailed({ retry }: { retry: () => void }) {
+    const freshness = useGraph((s) => s.freshness);
+    if (freshness.state !== "failed") return null;
+    return (
+        <Alert severity="warning" className="refresh-failed" action={<Button onClick={retry}>Try again</Button>}>
+            Not refreshed: this is the graph as it was. {freshness.reason}
+        </Alert>
     );
 }

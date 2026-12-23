@@ -7,9 +7,10 @@ import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { createDockSlice, type PanelView, type DockState } from "./dock-slice.ts";
-import { createEditSlice, loadEdits, type EditState } from "./edit-slice.ts";
+import { createEditSlice, derive, loadEdits, type EditState } from "./edit-slice.ts";
 import { cardChips, optionSwatches, type CardChips, type Swatch } from "./card-chip.ts";
 import {
+    carryFilters,
     facetsOf,
     filterView,
     NO_FILTER_STATE,
@@ -23,8 +24,16 @@ import { clearOne, STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
-/** Where the input came from: the local server, a file, or pasted text. */
-export type Origin = { kind: "server" } | { kind: "file"; name: string } | { kind: "paste" };
+/**
+ * How the graph on screen stands with its source (#140): one `file`, never refreshed; or a
+ * repository's snapshot, a newer one being fetched, the newest there was as the page loaded, or
+ * one that couldn't be refreshed, and why.
+ */
+export type Freshness =
+    | { readonly state: "file" }
+    | { readonly state: "refreshing" }
+    | { readonly state: "current" }
+    | { readonly state: "failed"; readonly reason: string };
 
 /**
  * A request to move the view once the next layout is up: the latest wins (`seq` tells two of the
@@ -58,7 +67,7 @@ export interface SelectedArrow {
 /** The page's state; the filters', the edits' and the dock's slices are their own (filter-store.ts, edit-slice.ts, dock-slice.ts). */
 export interface GraphState extends FilterState, EditState, DockState {
     readonly loaded: Loaded;
-    readonly origin: Origin;
+    readonly freshness: Freshness;
     /** The input on screen, once one is loaded: the snapshot (`base`) with the pending edits applied. */
     readonly input: Input | null;
     readonly analysis: Analysis | null;
@@ -75,7 +84,15 @@ export interface GraphState extends FilterState, EditState, DockState {
     /** Whether the panel below the graph, under 900px, is open (it collapses to its title bar); the docked one's collapse is the dock's (#55, #73). */
     readonly panelOpen: boolean;
 
-    setLoaded(loaded: Loaded, origin: Origin): void;
+    /** Shows what a page load found: a graph from its saved view, or what there is instead of one. */
+    setLoaded(loaded: Loaded, freshness?: Freshness): void;
+    /**
+     * Swaps a fresh snapshot of the same source in under the view (#140): what's open, the filters,
+     * the card chip, the pending edits and the selection stay as they are on screen, less what the
+     * snapshot no longer has. No focus request: the graph holds its place (`Graph.tsx`).
+     */
+    refreshed(input: Input): void;
+    setFreshness(freshness: Freshness): void;
     toggle(id: string): void;
     expandAll(): void;
     collapseAll(): void;
@@ -211,7 +228,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             ...createEditSlice(set, get, storage),
             ...createDockSlice(set, get, storage),
             loaded: { state: "loading" },
-            origin: { kind: "server" },
+            freshness: { state: "file" },
             input: null,
             analysis: null,
             expanded: new Set(),
@@ -222,11 +239,11 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             panelOpen: true,
             ...NO_FILTER_STATE,
 
-            setLoaded(loaded, origin) {
+            setLoaded(loaded, freshness = { state: "file" }) {
                 if (loaded.state !== "ready") {
                     set({
                         loaded,
-                        origin,
+                        freshness,
                         input: null,
                         analysis: null,
                         base: null,
@@ -244,7 +261,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 set({
                     ...edits,
                     loaded,
-                    origin,
+                    freshness,
                     expanded: known(saved?.expanded ?? []),
                     // A saved facet the input no longer offers, or whose field Manage fields turned off
                     // (#107), goes back to Status; None stays None.
@@ -256,6 +273,32 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 });
                 // Picks that were dropped stay dropped, so the note is said once.
                 if (get().filterNote !== null) saveF();
+            },
+            refreshed(fresh) {
+                const s = get();
+                if (s.input === null) {
+                    s.setLoaded({ state: "ready", input: fresh }, { state: "current" });
+                    return;
+                }
+                const next = derive(fresh, s.edits);
+                const { items } = next.analysis.model;
+                const carried = carryFilters(s, next.analysis.model);
+                const there = s.arrow?.links.every((l) => items.get(l.item)?.blockedBy.includes(l.blocker));
+                set({
+                    ...next,
+                    base: fresh,
+                    loaded: { state: "ready", input: fresh },
+                    freshness: { state: "current" },
+                    expanded: new Set([...s.expanded].filter((id) => items.has(id))),
+                    cardChip: chipFacet(next.input, carried.hiddenFields, s.cardChip),
+                    selected: s.selected !== null && items.has(s.selected) ? s.selected : null,
+                    arrow: there === true ? s.arrow : null,
+                    ...carried,
+                });
+                if (carried.filterNote !== s.filterNote) saveF();
+            },
+            setFreshness(freshness) {
+                set({ freshness });
             },
             toggle(id) {
                 const expanded = new Set(get().expanded);
