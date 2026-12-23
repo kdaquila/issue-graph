@@ -201,6 +201,51 @@ describe("the home page's list", () => {
     });
 });
 
+const names = async () => (JSON.parse((await ask("GET", "/-/mine")).text) as { name: string }[]).map((r) => r.name);
+
+describe("the person's own repositories (#147)", () => {
+    it("lists every page of them as the source has them, and saves nothing", async () => {
+        expect(JSON.parse((await ask("GET", "/-/mine")).text)).toEqual([
+            { name: "example-org/sample-app", open: 2, total: 5, archived: false },
+            { name: "example-org/empty", open: 0, total: 0, archived: false },
+            { name: "example-org/old", open: 3, total: 9, archived: true },
+        ]);
+        expect(readdirSync(data)).toEqual([]);
+    });
+
+    it("leaves out a name with no address here", async () => {
+        gh = fakeGh((_, answer) => {
+            const { nodes } = (answer["viewer"] as { repositories: { nodes: { nameWithOwner: string }[] } })
+                .repositories;
+            nodes[0]!.nameWithOwner = "a/b/c";
+        });
+        expect(await names()).toEqual(["example-org/empty"]);
+    });
+
+    it("shares one reading between requests that overlap, and reads anew after", async () => {
+        const calls = fakeGh();
+        gh = async (args, input) => {
+            await new Promise((done) => setTimeout(done, 20));
+            return calls(args, input);
+        };
+        const [a, b] = await Promise.all([names(), names()]);
+        expect(b).toEqual(a);
+        expect(calls.calls).toHaveLength(2);
+        await names();
+        expect(calls.calls).toHaveLength(4);
+    });
+
+    it("says why they can't be read, and can be asked again", async () => {
+        const works = gh;
+        gh = () => Promise.reject(new Failed(whyFailed(4, "please run: gh auth login")));
+        const failed = await ask("GET", "/-/mine");
+        expect(failed.status).toBe(502);
+        expect(message(failed)).toMatch(/isn't signed in/);
+        gh = works;
+        expect(await names()).toHaveLength(3);
+    });
+});
+
 describe("what's refused", () => {
     it.each([
         "/-/projects/../../etc/refresh",
@@ -237,6 +282,7 @@ describe("what's refused", () => {
             ["POST", `${REPO}/refresh`],
             ["GET", REPO],
             ["GET", "/-/projects"],
+            ["GET", "/-/mine"],
             ["GET", "/-/input.json"],
         ] as const) {
             // oxlint-disable-next-line no-await-in-loop
@@ -257,6 +303,7 @@ describe("what's refused", () => {
         gh = never;
         expect(await ask("GET", `${REPO}/refresh`)).toMatchObject({ status: 405, headers: { allow: "POST" } });
         expect((await ask("POST", REPO)).status).toBe(405);
+        expect((await ask("POST", "/-/mine")).status).toBe(405);
     });
 });
 

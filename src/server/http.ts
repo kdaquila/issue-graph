@@ -3,12 +3,13 @@
 //
 //   GET  /-/input.json                       the file ISSUE_GRAPH_INPUT names; 204 without one
 //   GET  /-/projects                         the projects opened before
+//   GET  /-/mine                             the projects the person can reach; 502 with why not
 //   GET  /-/projects/<owner>/<name>          its saved snapshot; 204 if there's none
 //   POST /-/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there; 502 with why not
 //   GET  /<owner>/<name>                     the app's page
 //
-// `-` can't be an owner's name, so these hide no repository's page. A refresh runs a program, so
-// everything under /-/ answers this machine's own page alone.
+// `-` can't be an owner's name, so these hide no repository's page. A refresh and the
+// person's own list run a program, so everything under /-/ answers this machine's own page alone.
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { projectAt, projectOf } from "./project.ts";
@@ -48,7 +49,7 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
         const [, , what, owner, name, action, extra] = path.split("/");
         const refresh = action === "refresh";
         const wanted = refresh ? "POST" : "GET";
-        if (path === "/-/input.json" || path === "/-/projects" || (what === "projects" && name !== undefined)) {
+        if (["/-/input.json", "/-/projects", "/-/mine"].includes(path) || (what === "projects" && name !== undefined)) {
             if (req.method !== wanted) {
                 res.setHeader("Allow", wanted);
                 return refuse(res, 405, `This takes ${wanted}.`);
@@ -65,6 +66,7 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
             return send(res, 200, text);
         }
         if (path === "/-/projects") return send(res, 200, JSON.stringify(await snapshots.opened()));
+        if (path === "/-/mine") return send(res, 200, JSON.stringify(await snapshots.mine()));
         if (what !== "projects" || name === undefined || (action !== undefined && !refresh) || extra !== undefined)
             return refuse(res, 404, "There's nothing here.");
         const project = projectOf(owner, name);

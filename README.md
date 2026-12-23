@@ -25,7 +25,7 @@ npm run serve
 
 It builds the page, then serves it until you stop it (Ctrl+C). One server shows every repository your `gh` login can read:
 
-- `http://127.0.0.1:5181/` has a box to open a repository by its `owner/name`, and lists the ones you've opened before.
+- `http://127.0.0.1:5181/` lists your repositories that have issues, the ones you've opened before first. The box above searches all of those your login can reach, and takes any other as `owner/name`.
 - `http://127.0.0.1:5181/<owner>/<name>` is a repository's graph, to bookmark or link to.
 
 **How it refreshes.** The first visit reads every issue, which takes about five seconds for a few hundred. After that the last snapshot shows at once, and a fresh one takes its place without moving what you're looking at. Only loading the page refreshes it, so reload to refresh again (a snapshot under 30 seconds old is reused). If GitHub can't be reached, the graph stays as it was, and the page says why, with a **Try again** button.

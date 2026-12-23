@@ -10,10 +10,13 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Input } from "../schema/input.ts";
 import { App } from "../src/page/App.tsx";
 import { STATUS } from "../src/page/filters.ts";
+import { choices } from "../src/page/home-list.ts";
 import { analyse } from "../src/core/analyse.ts";
 import { CARD, holdView, type Layout, type LayoutEngine } from "../src/page/layout.ts";
 import { createGraphStore, type SelectedArrow } from "../src/page/store.ts";
 import { buildView } from "../src/page/view.ts";
+import type { Opened } from "../src/server/snapshots.ts";
+import type { Listed } from "../src/server/source.ts";
 
 const other = JSON.parse(readFileSync(resolve("fixtures/other/input.json"), "utf8")) as Input;
 const elk = new ELK();
@@ -442,56 +445,213 @@ describe("what a fresh snapshot takes from the view", () => {
     });
 });
 
-/** A server at `/` with these repositories opened before. */
-const home = (opened: { name: string; asOf: string }[]) =>
+const listed = (name: string, open: number, total = open, archived = false): Listed => ({
+    name,
+    open,
+    total,
+    archived,
+});
+
+/** A server at `/` with these repositories opened before, and `mine` the person's (none if it isn't given). */
+const home = (opened: Opened[], mine: () => Response | Promise<Response> = () => Response.json([])) =>
     (async (url: string) =>
-        url === "/-/projects" ? Response.json(opened) : new Response(null, { status: 204 })) as typeof fetch;
+        url === "/-/projects"
+            ? Response.json(opened)
+            : url === "/-/mine"
+              ? mine()
+              : new Response(null, { status: 204 })) as typeof fetch;
+
+const show = (fetcher: typeof fetch, path = "/") => {
+    const went: string[] = [];
+    render(createElement(App, { engine, fetcher, path, now, go: (p) => void went.push(p) }));
+    return went;
+};
+const rows = () =>
+    within(screen.getByRole("list", { name: "Your repositories" }))
+        .getAllByRole("link")
+        .map((a) => [a.getAttribute("href"), a.textContent]);
+const theBox = () => screen.getByRole("combobox", { name: "Open a repository" });
+const type = (value: string) => {
+    theBox().focus();
+    fireEvent.change(theBox(), { target: { value } });
+};
+const offered = () => screen.queryAllByRole("option").map((o) => o.textContent);
 
 describe("the home page", () => {
-    it("lists the repositories opened before, each a link with its age", async () => {
-        const list = [
+    const MINE = [
+        listed("acme/new", 4),
+        listed("acme/app", 2, 5),
+        listed("acme/bare", 0),
+        listed("acme/old", 1, 3, true),
+        listed("acme/done", 0, 7),
+    ];
+
+    it("lists those opened before at once, then the person's others with issues after them", async () => {
+        const answer = Promise.withResolvers<Response>();
+        const opened = [
             { name: "Acme/App", asOf: NEW },
-            { name: "acme/docs", asOf: OLD },
+            { name: "else/docs", asOf: OLD },
         ];
-        render(createElement(App, { engine, fetcher: home(list), path: "/", now }));
-        const links = within(await screen.findByRole("list", { name: "Opened before" })).getAllByRole("link");
-        expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
-            ["/Acme/App", "Acme/Appjust now"],
-            ["/acme/docs", "acme/docs3 h ago"],
+        show(home(opened, () => answer.promise));
+        await screen.findByRole("link", { name: /Acme\/App/ });
+        expect(rows()).toEqual([
+            ["/Acme/App", "Acme/Appread just now"],
+            ["/else/docs", "else/docsread 3 h ago"],
         ]);
+        expect(screen.getByText("Looking for your repositories…")).toBeTruthy();
+        await act(async () => answer.resolve(Response.json(MINE)));
+        await screen.findByRole("link", { name: /acme\/new/ });
+        // Not the archived one, nor the one with no issues.
+        expect(rows()).toEqual([
+            ["/Acme/App", "Acme/App2 openread just now"],
+            ["/else/docs", "else/docsread 3 h ago"],
+            ["/acme/new", "acme/new4 open"],
+            ["/acme/done", "acme/done0 open"],
+        ]);
+        expect(screen.queryByText("Looking for your repositories…")).toBeNull();
         expect(document.title).toBe("Issue Graph");
         // The mark and the name lead back here from a repository.
         expect(screen.getByRole("link", { name: /Issue Graph/ }).getAttribute("href")).toBe("/");
     });
 
-    it("reads the list again when the browser's Back brings the page back", async () => {
-        const list = [{ name: "acme/docs", asOf: OLD }];
-        render(createElement(App, { engine, fetcher: home(list), path: "/", now }));
-        await screen.findByRole("link", { name: /acme\/docs/ });
-        act(() => leave());
-        list.unshift({ name: "acme/app", asOf: NEW });
-        await act(async () => comeBack(true));
-        expect(await screen.findByRole("link", { name: /acme\/app/ })).toBeTruthy();
-    });
-
-    it("opens what's typed as owner/name, and refuses anything else", async () => {
-        const went: string[] = [];
-        render(createElement(App, { engine, fetcher: home([]), path: "/", now, go: (p) => void went.push(p) }));
-        const box = await screen.findByRole("textbox", { name: "Open a repository" });
-        expect(await screen.findByText("The repositories you open are listed here.")).toBeTruthy();
-        fireEvent.change(box, { target: { value: "acme" } });
-        fireEvent.click(screen.getByRole("button", { name: "Open" }));
-        expect(screen.getByText("Type it as owner/name.")).toBeTruthy();
-        expect(went).toEqual([]);
-        fireEvent.change(box, { target: { value: " acme/app " } });
-        expect(screen.queryByText("Type it as owner/name.")).toBeNull();
+    it("keeps those opened before when the rest can't be read, and says why", async () => {
+        const went = show(
+            home([{ name: "acme/docs", asOf: OLD }], () =>
+                Response.json({ message: "gh isn't signed in." }, { status: 502 }),
+            ),
+        );
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "Your repositories can't be listed. gh isn't signed in.",
+        );
+        expect(rows()).toHaveLength(1);
+        expect(screen.queryByText("Looking for your repositories…")).toBeNull();
+        // Any repository can still be typed.
+        type("acme/app");
         fireEvent.click(screen.getByRole("button", { name: "Open" }));
         expect(went).toEqual(["/acme/app"]);
     });
 
+    it("reads both lists again when the browser's Back brings the page back", async () => {
+        const opened = [{ name: "acme/docs", asOf: OLD }];
+        const mine = [listed("acme/new", 1)];
+        show(home(opened, () => Response.json(mine)));
+        await screen.findByRole("link", { name: /acme\/new/ });
+        act(() => leave());
+        opened.unshift({ name: "acme/app", asOf: NEW });
+        mine[0] = listed("acme/new", 2);
+        await act(async () => comeBack(true));
+        expect(await screen.findByRole("link", { name: /acme\/app/ })).toBeTruthy();
+        expect(await screen.findByRole("link", { name: /acme\/new.*2 open/ })).toBeTruthy();
+    });
+
+    it("searches all of them, narrowing as you type, with a word on each", async () => {
+        const went = show(home([{ name: "else/docs", asOf: OLD }], () => Response.json(MINE)));
+        await screen.findByRole("link", { name: /acme\/new/ });
+        fireEvent.mouseDown(theBox());
+        expect(offered()).toEqual([
+            "else/docsopened before",
+            "acme/new4 open",
+            "acme/app2 open",
+            "acme/bareno issues",
+            "acme/old1 open, archived",
+            "acme/done0 open",
+        ]);
+        type("BA");
+        expect(offered()).toEqual(["acme/bareno issues"]);
+        fireEvent.keyDown(theBox(), { key: "Enter" });
+        expect(went).toEqual(["/acme/bare"]);
+        type("old");
+        fireEvent.click(screen.getByRole("option", { name: /acme\/old/ }));
+        expect(went).toEqual(["/acme/bare", "/acme/old"]);
+    });
+
+    it("opens another's typed as owner/name, and refuses anything else", async () => {
+        const went = show(home([]));
+        expect(await screen.findByText(/^None of your repositories has issues,/)).toBeTruthy();
+        type("acme");
+        expect(screen.getByText("No match. Type another's as owner/name.")).toBeTruthy();
+        fireEvent.blur(theBox());
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(screen.getByText("Type it as owner/name.")).toBeTruthy();
+        expect(went).toEqual([]);
+        type(" acme/app ");
+        expect(screen.queryByText("Type it as owner/name.")).toBeNull();
+        expect(offered()).toEqual(["acme/appas typed"]);
+        fireEvent.blur(theBox());
+        // What's typed stays as the focus moves to Open.
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(went).toEqual(["/acme/app"]);
+    });
+
+    it("opens the one the arrows reached by Open as by Enter, not the one the pointer crossed", async () => {
+        const went = show(home([], () => Response.json(MINE)));
+        await screen.findByRole("link", { name: /acme\/new/ });
+        type("acme");
+        fireEvent.keyDown(theBox(), { key: "ArrowDown" });
+        fireEvent.mouseMove(screen.getByRole("option", { name: /acme\/old/ }));
+        fireEvent.blur(theBox());
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(went).toEqual(["/acme/app"]);
+    });
+
+    it("doesn't call it no match while the list is still coming", async () => {
+        const answer = Promise.withResolvers<Response>();
+        show(home([], () => answer.promise));
+        await screen.findByRole("combobox", { name: "Open a repository" });
+        type("new");
+        await screen.findAllByText("Looking for your repositories…");
+        expect(screen.queryByText(/^No match/)).toBeNull();
+        fireEvent.submit(theBox().closest("form")!);
+        expect(screen.getByText("Still looking: wait, or type owner/name.")).toBeTruthy();
+        await act(async () => answer.resolve(Response.json(MINE)));
+        expect(offered()).toEqual(["acme/new4 open"]);
+        expect(screen.queryByText(/^Still looking/)).toBeNull();
+        expect(screen.getByRole("listbox", { name: "Repositories" })).toBeTruthy();
+    });
+
+    it("says it leaves out archived ones when nothing's listed", async () => {
+        show(home([], () => Response.json([listed("acme/old", 1, 3, true)])));
+        expect(await screen.findByText(/^None of your repositories has issues, leaving out the archived/)).toBeTruthy();
+    });
+
+    it("tells the password managers the box isn't theirs", async () => {
+        show(home([]));
+        await screen.findByText(/^None of your/);
+        for (const name of ["data-1p-ignore", "data-lpignore", "data-bwignore", "data-form-type"])
+            expect(theBox().hasAttribute(name)).toBe(true);
+    });
+
     it("says so at an address that's neither", async () => {
-        render(createElement(App, { engine, fetcher: home([]), path: "/acme", now }));
+        show(home([]), "/acme");
         expect((await screen.findByRole("alert")).textContent).toMatch(/no page at this address/);
-        expect(screen.getByRole("textbox", { name: "Open a repository" })).toBeTruthy();
+        expect(theBox()).toBeTruthy();
+    });
+});
+
+describe("what the box offers (#147)", () => {
+    it("keeps the first in place as the rest come in", () => {
+        const opened = [{ name: "acme/app-old", asOf: OLD }];
+        const first = (all: Listed[]) => choices("app", opened, all)[0]!.name;
+        expect(first([])).toBe("acme/app-old");
+        expect(first([listed("acme/app", 2), listed("acme/app-old", 1)])).toBe("acme/app-old");
+    });
+
+    const mine = [listed("acme/app-old", 1), listed("acme/app", 2)];
+    const names = (text: string) => choices(text, [], mine).map((c) => [c.name, c.typed === true]);
+
+    it("puts the one named exactly first, whatever its case", () => {
+        expect(names("Acme/App")).toEqual([
+            ["acme/app", false],
+            ["acme/app-old", false],
+        ]);
+    });
+
+    it("puts an owner/name typed in full first, one of them or not", () => {
+        expect(names("acme/ap")).toEqual([
+            ["acme/ap", true],
+            ["acme/app-old", false],
+            ["acme/app", false],
+        ]);
+        expect(names("nobody")).toEqual([]);
     });
 });

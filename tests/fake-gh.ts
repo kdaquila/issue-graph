@@ -35,6 +35,13 @@ function pageOf(issues: readonly RecordedIssue[], query: string, after: unknown)
 }
 const cursorOf = (i: RecordedIssue) => `after ${i.id}`;
 
+const repository = (nameWithOwner: string, open: number, all: number, isArchived = false) => ({
+    nameWithOwner,
+    isArchived,
+    open: { totalCount: open },
+    all: { totalCount: all },
+});
+
 /**
  * A fake gh: answers each named query from the recording; `edit` may change a response first, and
  * `issues` are the repository's, if not the recording's.
@@ -53,6 +60,21 @@ export function fakeGh(
         calls.push(op);
         if (op === "Issues" || op === "IssueList") {
             const data = { repository: { issues: pageOf(issues, query, variables["after"] ?? null) } };
+            edit(op, data);
+            return JSON.stringify({ data });
+        }
+        if (op === "Repositories") {
+            const second = variables["after"] === "page2";
+            const data = {
+                viewer: {
+                    repositories: {
+                        pageInfo: { hasNextPage: !second, endCursor: second ? null : "page2" },
+                        nodes: second
+                            ? [repository("example-org/old", 3, 9, true)]
+                            : [repository("example-org/sample-app", 2, 5), repository("example-org/empty", 0, 0)],
+                    },
+                },
+            };
             edit(op, data);
             return JSON.stringify({ data });
         }

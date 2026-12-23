@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
+import type { Listed } from "../../src/server/source.ts";
 import { writeAtomic } from "../../src/server/write.ts";
 import {
     ISSUE_LIST_QUERY,
@@ -20,12 +21,14 @@ import {
     LABELS_QUERY,
     MILESTONES_QUERY,
     REPO_QUERY,
+    REPOSITORIES_QUERY,
     USERS_QUERY,
     type Connection,
     type IssueListPage,
     type IssueNode,
     type IssueRef,
     type LabelNode,
+    type ListedNode,
     type MilestoneNode,
     type PageInfo,
     type RepoNode,
@@ -176,10 +179,38 @@ async function paged<T>(
     }
 }
 
+/** The repositories the gh login can reach, the latest pushed to first: their names and issue counts only. */
+export async function fetchProjects(gh: Gh): Promise<Listed[]> {
+    const found: Listed[] = [];
+    let after: string | null = null;
+    for (;;) {
+        // Each page's cursor comes from the one before.
+        // oxlint-disable-next-line no-await-in-loop
+        const data: { viewer: { repositories: { pageInfo: PageInfo; nodes: ListedNode[] } } } = await graphql(
+            gh,
+            REPOSITORIES_QUERY,
+            { after },
+        );
+        const { nodes, pageInfo } = data.viewer.repositories;
+        for (const r of nodes)
+            found.push({
+                name: r.nameWithOwner,
+                open: r.open.totalCount,
+                total: r.all.totalCount,
+                archived: r.isArchived,
+            });
+        if (!pageInfo.hasNextPage) return found;
+        after = pageInfo.endCursor;
+    }
+}
+
 /** How many calls to `gh` run at once: enough to be quick, few enough for GitHub and this machine. */
 const GH_AT_ONCE = 8;
 
-/** The same `gh`, `n` calls at a time, the rest waiting their turn. Once one fails, all the others fail with its reason: those waiting never run. */
+/**
+ * The same `gh`, `n` calls at a time, the rest waiting their turn. Once one fails, all the others fail
+ * with its reason: those waiting never run.
+ */
 function atMost(n: number, gh: Gh): Gh {
     const waiting: (() => void)[] = [];
     let running = 0;
