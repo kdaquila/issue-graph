@@ -12,17 +12,20 @@ import { fileURLToPath } from "node:url";
 import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
+import type { Listed } from "../../src/server/source.ts";
 import { writeAtomic } from "../../src/server/write.ts";
 import {
     ISSUES_QUERY,
     LABELS_QUERY,
     MILESTONES_QUERY,
     REPO_QUERY,
+    REPOSITORIES_QUERY,
     USERS_QUERY,
     type Connection,
     type IssueNode,
     type IssueRef,
     type LabelNode,
+    type ListedNode,
     type MilestoneNode,
     type PageInfo,
     type RepoNode,
@@ -170,6 +173,31 @@ async function paged<T>(
         progress?.(nodes.length);
         if (!page.pageInfo.hasNextPage) return nodes;
         after = page.pageInfo.endCursor;
+    }
+}
+
+/** The repositories the gh login can reach, the latest pushed to first: their names and issue counts only. */
+export async function fetchProjects(gh: Gh): Promise<Listed[]> {
+    const found: Listed[] = [];
+    let after: string | null = null;
+    for (;;) {
+        // Each page's cursor comes from the one before.
+        // oxlint-disable-next-line no-await-in-loop
+        const data: { viewer: { repositories: { pageInfo: PageInfo; nodes: ListedNode[] } } } = await graphql(
+            gh,
+            REPOSITORIES_QUERY,
+            { after },
+        );
+        const { nodes, pageInfo } = data.viewer.repositories;
+        for (const r of nodes)
+            found.push({
+                name: r.nameWithOwner,
+                open: r.open.totalCount,
+                total: r.all.totalCount,
+                archived: r.isArchived,
+            });
+        if (!pageInfo.hasNextPage) return found;
+        after = pageInfo.endCursor;
     }
 }
 

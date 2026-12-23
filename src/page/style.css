@@ -590,7 +590,7 @@ code {
 .message .reason {
     margin: 12px 0;
 }
-/* The home page (#140): the box and its button on one line, then the repositories opened before. */
+/* The home page (#140): the box and its button on one line, then the repositories. */
 .home {
     max-width: 36rem;
 }
@@ -617,10 +617,21 @@ code {
 .home-list .MuiListItemText-primary {
     overflow-wrap: anywhere;
 }
-.home-age {
+.home-note {
     flex: none;
     color: var(--mut);
     font-size: 13px;
+}
+/* A repository the box offers (#147): its name, cut if it must be, and a word on it at the right. */
+.home-choice {
+    gap: 16px;
+}
+.home-choice .ti {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 /* Why the graph couldn't be refreshed (#140), between the canvas and the status bar. */
 .refresh-failed {

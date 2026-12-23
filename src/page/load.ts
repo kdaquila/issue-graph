@@ -1,15 +1,17 @@
 // What the page asks its local server for (src/server/http.ts), read and validated: a repository's
-// saved snapshot and a refreshed one, the repositories opened before, or a developer's one file.
+// saved snapshot and a refreshed one, the repositories opened before and the person's own, or a developer's one file.
 import type { Input } from "../../schema/input.ts";
 import type { Problem } from "../core/problems.ts";
 import { formatProblem } from "../core/problems.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
 import { projectName, type Project } from "../server/project.ts";
 import type { Opened } from "../server/snapshots.ts";
+import type { Listed } from "../server/source.ts";
 
 /** Where the server offers the file ISSUE_GRAPH_INPUT names, and the repositories. */
 export const INPUT_URL = "/-/input.json";
 export const PROJECTS_URL = "/-/projects";
+export const MINE_URL = "/-/mine";
 
 /** What the page shows in the graph's place, or the graph (`ready`). */
 export type Loaded =
@@ -79,6 +81,11 @@ export async function refresh(fetcher: typeof fetch, project: Project): Promise<
 /** The repositories opened before, the latest first. */
 export async function loadOpened(fetcher: typeof fetch): Promise<Opened[]> {
     return (await (await ask(fetcher, PROJECTS_URL)).json()) as Opened[];
+}
+
+/** The repositories the person can reach, the latest worked on first: a second or two, as the source is asked. */
+export async function loadMine(fetcher: typeof fetch): Promise<Listed[]> {
+    return (await (await ask(fetcher, MINE_URL)).json()) as Listed[];
 }
 
 /** An error's message, for the page. */

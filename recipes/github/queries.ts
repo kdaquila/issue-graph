@@ -85,6 +85,14 @@ export interface RepoNode {
     issueFields: Connection<FieldNode> | null;
 }
 
+/** One of `REPOSITORIES_QUERY`'s. */
+export interface ListedNode {
+    nameWithOwner: string;
+    isArchived: boolean;
+    open: { totalCount: number };
+    all: { totalCount: number };
+}
+
 export interface LabelNode {
     name: string;
     color: string | null;
@@ -161,6 +169,18 @@ export const MILESTONES_QUERY = pageQuery(
     "number title dueOn closed",
     ", states: [OPEN, CLOSED], orderBy: { field: NUMBER, direction: ASC }",
 );
+
+/** The repositories this login owns, collaborates on or has through an organization, the latest pushed to first. */
+export const REPOSITORIES_QUERY = `
+query Repositories($after: String) {
+  viewer {
+    repositories(first: 100, after: $after, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER],
+      ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: { field: PUSHED_AT, direction: DESC }) {
+      pageInfo { hasNextPage endCursor }
+      nodes { nameWithOwner isArchived open: issues(states: OPEN) { totalCount } all: issues { totalCount } }
+    }
+  }
+}`;
 
 /** Issues come 50 a page: their bodies make the pages heavy. */
 export const ISSUES_QUERY = `

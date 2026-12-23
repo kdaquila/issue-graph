@@ -1,13 +1,13 @@
 // The saved snapshots, one file per project (`<folder>/<source>/<owner>/<name>/input.json`), and
 // refreshing them from the source: one fetch at a time per project, shared by whoever asks meanwhile,
-// and none for a snapshot under 30 seconds old (.claude/rules/stack.md).
+// and none for a snapshot under 30 seconds old. The person's own projects are asked for alike, never saved (.claude/rules/stack.md).
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { Input } from "../../schema/input.ts";
 import { formatProblem } from "../core/problems.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
-import { folderOf, partOf, projectName, projectOf, type Project } from "./project.ts";
-import { SourceError, type Source } from "./source.ts";
+import { folderOf, parseProject, partOf, projectName, projectOf, type Project } from "./project.ts";
+import { SourceError, type Listed, type Source } from "./source.ts";
 import { writeAtomic } from "./write.ts";
 
 /** A snapshot younger than this is reused: a reload just after another fetches nothing. */
@@ -28,11 +28,14 @@ export interface Snapshots {
     refresh(project: Project): Promise<string>;
     /** The projects with a snapshot, the latest first. Reads the saved files only. */
     opened(): Promise<Opened[]>;
+    /** The projects the person can reach, read from the source. Rejects with a `SourceError`. */
+    mine(): Promise<Listed[]>;
 }
 
 export function createSnapshots(folder: string, source: Source, now: () => number = Date.now): Snapshots {
     const root = resolve(folder, source.kind);
     const running = new Map<string, Promise<string>>();
+    let listing: Promise<Listed[]> | null = null;
 
     const fileOf = (project: Project): string => {
         const file = join(root, folderOf(project.owner), folderOf(project.name), "input.json");
@@ -76,6 +79,9 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
         return text;
     };
 
+    /** Only what has an address here: a name `projectOf` refuses couldn't be opened. */
+    const list = async (): Promise<Listed[]> => (await source.projects()).filter((p) => parseProject(p.name) !== null);
+
     return {
         async saved(project) {
             return (await read(project))?.text ?? null;
@@ -87,6 +93,10 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
             const run = fetchNew(project).finally(() => running.delete(key));
             running.set(key, run);
             return run;
+        },
+        mine() {
+            listing ??= list().finally(() => (listing = null));
+            return listing;
         },
         async opened() {
             const found = await Promise.all(
