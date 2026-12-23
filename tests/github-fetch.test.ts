@@ -260,6 +260,26 @@ describe("reading the issues' pages side by side", () => {
     });
 });
 
+describe("two failures at once", () => {
+    it("gives the first one's reason, without waiting for the calls still running", async () => {
+        const answers = fakeGh();
+        const gh: Gh = async (args, input) => {
+            if (input?.includes("query Issues(") === true) {
+                await new Promise((done) => setTimeout(done, 5));
+                throw new Failed("The first.");
+            }
+            if (input?.includes("query Labels(") === true) {
+                await new Promise((done) => setTimeout(done, 20));
+                throw new Failed("The second.");
+            }
+            // The list of issues never answers.
+            if (input?.includes("query IssueList(") === true) await new Promise(() => {});
+            return answers(args, input);
+        };
+        await expect(fetchInput(gh, {}, NOW)).rejects.toThrow(/^The first\.$/);
+    });
+});
+
 describe("why gh failed, in plain words (#140)", () => {
     // What gh 2.107.0 wrote and its exit codes, seen on 2026-12-23.
     it.each([

@@ -179,21 +179,26 @@ async function paged<T>(
 /** How many calls to `gh` run at once: enough to be quick, few enough for GitHub and this machine. */
 const GH_AT_ONCE = 8;
 
-/** The same `gh`, `n` calls at a time, the rest waiting their turn. Once one fails, those waiting fail with it, unrun. */
+/** The same `gh`, `n` calls at a time, the rest waiting their turn. Once one fails, all the others fail with its reason: those waiting never run. */
 function atMost(n: number, gh: Gh): Gh {
     const waiting: (() => void)[] = [];
     let running = 0;
-    let failure: { why: unknown } | null = null;
+    let stopped = false;
+    const failed = Promise.withResolvers<never>();
+    // Every call is told of it; with none left to tell, it's no unhandled one.
+    failed.promise.catch(() => {});
     return async (args, input) => {
         // A call that ends hands its place to the next one waiting.
         if (running < n) running++;
         else await new Promise<void>((go) => waiting.push(go));
         try {
-            if (failure !== null) throw failure.why;
-            return await gh(args, input);
+            if (stopped) return await failed.promise;
+            return await Promise.race([gh(args, input), failed.promise]);
         } catch (e) {
-            failure ??= { why: e };
-            throw e;
+            stopped = true;
+            // Only the first is kept.
+            failed.reject(e);
+            return await failed.promise;
         } finally {
             const next = waiting.shift();
             if (next === undefined) running--;
