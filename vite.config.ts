@@ -31,6 +31,23 @@ function localData(): Plugin {
     };
 }
 
+/**
+ * Leaves out one warning of the build's, about a file that isn't ours: `react-compiler-runtime` (React
+ * Flow's) opens with "use no memo", which the bundler says it may drop. It's a note to React's
+ * compiler, which this app doesn't use. Every other warning still shows.
+ */
+function quietDirective(): Plugin {
+    return {
+        name: "issue-graph-quiet-directive",
+        onLog(_, log) {
+            const known =
+                log.code === "MODULE_LEVEL_DIRECTIVE" &&
+                log.message.includes('"use no memo" in "node_modules/react-compiler-runtime/');
+            return known ? false : undefined;
+        },
+    };
+}
+
 /** Vite's own list (8.4.1), which naming one replaces; a test compares them. */
 const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
 
@@ -38,7 +55,7 @@ export default defineConfig({
     root: "src/page",
     // Served from this machine only, so a chunk's size costs no download: ELK alone is 1.5 MB.
     build: { outDir: "../../dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
-    plugins: [react(), localData()],
+    plugins: [react(), localData(), quietDirective()],
     server: {
         host: "127.0.0.1",
         port: 5180,
