@@ -57,7 +57,7 @@ function memory(): Storage & { readonly map: Map<string, string> } {
 /** A store with `input` loaded from `storage`. */
 function loaded(input: Input, storage: Storage = memory()) {
     const store = createGraphStore(storage);
-    store.getState().setLoaded({ state: "ready", input }, { kind: "server" });
+    store.getState().setLoaded({ state: "ready", input });
     return store;
 }
 

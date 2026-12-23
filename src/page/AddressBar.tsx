@@ -34,10 +34,13 @@ export function AddressRow() {
     return (
         <Box className="address-row" component="header">
             <div className="brand">
-                <Logo />
-                <Typography variant="h6" component="h1">
-                    Issue Graph
-                </Typography>
+                {/* The way back to the home page (#140): the mark and the name, in the text's own ink. */}
+                <a href="/" title="All repositories">
+                    <Logo />
+                    <Typography variant="h6" component="h1">
+                        Issue Graph
+                    </Typography>
+                </a>
             </div>
             {ready ? (
                 <>

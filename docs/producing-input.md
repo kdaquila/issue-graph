@@ -1,10 +1,10 @@
 # Producing an input
 
-Issue Graph reads one file, an `issue-graph/input@2` document, and knows no tracker. Something else, a _producer_, reads the tracker and writes that file. This page is the producer's contract, for any tracker, then the notes for GitHub, whose producer ships in `recipes/github/`.
+Issue Graph reads one file, an `issue-graph/input@2` document, and knows no tracker. Something else, a _producer_, reads the tracker and writes that file. This page is the producer's contract, for any tracker, then the notes for GitHub, whose producer ships in `recipes/github/` and which the app runs itself: a repository's page (`/<owner>/<name>`) needs nothing from this page.
 
 ## The contract
 
-1. **Write the input file:** `.data/input.json` beside the app (git-ignored), or any file the server is started with as `ISSUE_GRAPH_INPUT` (the plugin's skill keeps each repository's in the plugin's own data folder, never in the project). The local server reads it on every request, so a reload shows a new file. The formal definition is [schema/input.schema.json](../schema/input.schema.json), generated from [schema/input.ts](../schema/input.ts), whose descriptions say what each key means.
+1. **Write the input file,** wherever suits (`.data/` beside the app is git-ignored; the plugin's skill keeps each repository's in the plugin's own data folder, never in the project), and start the server with `ISSUE_GRAPH_INPUT` naming it: `/` then shows that file. The local server reads it on every request, so a reload shows a new file; it never refreshes it. The formal definition is [schema/input.schema.json](../schema/input.schema.json), generated from [schema/input.ts](../schema/input.ts), whose descriptions say what each key means.
 2. **Take one snapshot, whole.** Every refresh is a full read; there are no deltas. Set `source.asOf` to the moment the read began, so anything changed during or after it reads as newer than the snapshot.
 3. **Keep the tracker's ids,** as strings. Readable ids (an issue's number, a status's name in lower case) make a changeset easier to check by eye; anything the write-back needs and the core has no key for (GitHub's node ids) goes in an `ext` bag under the tracker's namespace.
 4. **Map every status to a category:** `open` (not started), `active` (being worked on) or `closed` (done, or won't be), in the tracker's own order. That's all the app reads from a status: it shows each as the plain label it is, and works out nothing from its name. A tracker with no statuses gets two, open and closed.
@@ -15,7 +15,7 @@ Issue Graph reads one file, an `issue-graph/input@2` document, and knows no trac
 
 ## GitHub
 
-`npm run fetch:github -- [options]`, from the app's folder, or `node <app>/recipes/github/fetch.ts [options]` from anywhere (run it from the project's own folder to let `gh` pick the repository). It reads through `gh api graphql` with the user's own `gh` login, read-only, validates what it built, and writes it only if it's valid.
+The app's server reads a repository itself, with this same recipe, each time its page loads, into `.data/github/<owner>/<name>/input.json`. To read one on its own, for the CLI's `report` and `check` or another program: `npm run fetch:github -- [options]`, from the app's folder, or `node <app>/recipes/github/fetch.ts [options]` from anywhere (run it from the project's own folder to let `gh` pick the repository). It reads through `gh api graphql` with the user's own `gh` login, read-only, validates what it built, and writes it only if it's valid.
 
 | Option              | What it does                                                        |
 | ------------------- | ------------------------------------------------------------------- |

@@ -13,7 +13,7 @@ import { DOCK_COLLAPSED, DOCK_MIN } from "./dock-slice.ts";
 import { Graph } from "./Graph.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import { DockedPanel, Panel } from "./Panel.tsx";
-import { StatusBar } from "./StatusBar.tsx";
+import { RefreshFailed, StatusBar } from "./StatusBar.tsx";
 import { useGraph } from "./store.ts";
 
 /** Under this width the panel goes below the graph (style.css's breakpoint). */
@@ -22,7 +22,7 @@ export const NARROW = "(max-width: 899.98px)";
 /** A pane clips rather than scrolls: the graph pans itself, and the panel scrolls its own body. */
 const CLIP = { overflow: "hidden" } as const;
 
-export function Main({ engine, now }: { engine: LayoutEngine; now: () => number }) {
+export function Main({ engine, now, retry }: { engine: LayoutEngine; now: () => number; retry: () => void }) {
     const width = useGraph((s) => s.dockWidth);
     const collapsed = useGraph((s) => s.dockCollapsed);
     const setDockSize = useGraph((s) => s.setDockSize);
@@ -63,6 +63,7 @@ export function Main({ engine, now }: { engine: LayoutEngine; now: () => number 
             >
                 <Pane id="graph" minSize="30%" className="dock-graph" style={CLIP}>
                     <Graph engine={engine} />
+                    <RefreshFailed retry={retry} />
                     <StatusBar now={now} />
                 </Pane>
                 {narrow ? null : (

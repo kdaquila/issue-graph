@@ -58,10 +58,6 @@ code {
     flex-direction: column;
     height: 100vh;
 }
-.page[data-dragging] {
-    outline: 4px dashed var(--acc);
-    outline-offset: -4px;
-}
 /* The mark (#81) beside the name, at the address row's left since #103 (the header's until then):
    the mark centred on the name's line, the pair centred on the row's 40 px fields. */
 .brand {
@@ -70,6 +66,18 @@ code {
     align-items: center;
     gap: 8px;
     margin-right: 4px;
+}
+.brand a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+}
+.brand a:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
 }
 .brand h1 {
     white-space: nowrap;
@@ -193,17 +201,6 @@ code {
 }
 .vm-cardchip.open .fm-go {
     color: var(--acc);
-}
-/* With no graph, its imports under the message (#62). */
-.imports {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 14px;
-}
-.paste-note {
-    margin-bottom: 10px;
-    color: var(--mut);
 }
 .search {
     width: 260px;
@@ -642,12 +639,63 @@ code {
     display: flex;
 }
 .message {
+    width: 100%;
     max-width: 52rem;
     margin: 2rem auto;
     padding: 0 1rem;
 }
+/* Focused by the page alone, as the button that had the focus goes (#140): no ring. */
+.message:focus,
+.status-bar:focus {
+    outline: none;
+}
 .problems code {
     font-weight: 600;
+}
+/* A repository's first visit (#140): its progress, or why it couldn't be read. */
+.message .reading,
+.message .reason {
+    margin: 12px 0;
+}
+/* The home page (#140): the box and its button on one line, then the repositories opened before. */
+.home {
+    max-width: 36rem;
+}
+.home-lost {
+    margin-bottom: 20px;
+}
+.home-open {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.home-open button {
+    flex: none;
+    height: 40px;
+}
+.home-list a {
+    /* The names in line with their heading, the highlight out to either side. */
+    margin-inline: -12px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    gap: 16px;
+}
+.home-list .MuiListItemText-primary {
+    overflow-wrap: anywhere;
+}
+.home-age {
+    flex: none;
+    color: var(--mut);
+    font-size: 13px;
+}
+/* Why the graph couldn't be refreshed (#140), between the canvas and the status bar. */
+.refresh-failed {
+    flex: none;
+    border-radius: 0;
+}
+.refresh-failed button {
+    white-space: nowrap;
 }
 
 /* The graph. */

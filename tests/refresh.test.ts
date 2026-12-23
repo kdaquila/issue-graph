@@ -1,0 +1,505 @@
+// @vitest-environment jsdom
+// The page of a repository and the home page (#140): a first visit, a saved snapshot shown while a
+// fresh one is fetched, the view kept as it takes its place, failures, and the repositories' list.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import ELK from "elkjs/lib/elk.bundled.js";
+import { createElement } from "react";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { Input } from "../schema/input.ts";
+import { App } from "../src/page/App.tsx";
+import { STATUS } from "../src/page/filters.ts";
+import { analyse } from "../src/core/analyse.ts";
+import { CARD, holdView, type Layout, type LayoutEngine } from "../src/page/layout.ts";
+import { createGraphStore, type SelectedArrow } from "../src/page/store.ts";
+import { buildView } from "../src/page/view.ts";
+
+const other = JSON.parse(readFileSync(resolve("fixtures/other/input.json"), "utf8")) as Input;
+const elk = new ELK();
+const engine: LayoutEngine = (g) => elk.layout(g);
+const PATH = "/acme/app";
+
+beforeAll(() => {
+    // What React Flow needs from a browser that jsdom lacks (as tests/page.test.ts).
+    globalThis.ResizeObserver ??= class {
+        readonly callback: ResizeObserverCallback;
+        constructor(callback: ResizeObserverCallback) {
+            this.callback = callback;
+        }
+        observe(target: Element) {
+            const size = [{ inlineSize: 1200, blockSize: 800 }];
+            this.callback(
+                [
+                    { target, contentRect: { width: 1200, height: 800 }, borderBoxSize: size, contentBoxSize: size },
+                ] as unknown as ResizeObserverEntry[],
+                this as unknown as ResizeObserver,
+            );
+        }
+        unobserve() {}
+        disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    globalThis.DOMMatrixReadOnly ??= class {
+        m22 = 1;
+    } as unknown as typeof DOMMatrixReadOnly;
+    for (const [name, value] of [
+        ["offsetWidth", 1200],
+        ["offsetHeight", 800],
+    ] as const)
+        Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => value });
+});
+afterEach(() => {
+    cleanup();
+    localStorage.clear();
+});
+
+/** The fixture as a snapshot taken at `asOf`, changed by `change`. */
+function snapshot(asOf: string, change: (doc: Input) => void = () => {}): Input {
+    const doc = structuredClone(other);
+    doc.source.asOf = asOf;
+    change(doc);
+    return doc;
+}
+const OLD = "2026-12-20T10:00:00Z";
+const NEW = "2026-12-20T13:00:00Z";
+const now = () => Date.parse(NEW);
+
+/** A server holding `saved`; each refresh waits for the test to answer it. */
+function fakeServer(saved: Input | null) {
+    const refreshes: PromiseWithResolvers<Response>[] = [];
+    const asked: string[] = [];
+    const fetcher = (async (url: string, init?: RequestInit) => {
+        asked.push(`${init?.method ?? "GET"} ${url}`);
+        if (init?.method === "POST") {
+            const answer = Promise.withResolvers<Response>();
+            refreshes.push(answer);
+            return answer.promise;
+        }
+        return saved === null ? new Response(null, { status: 204 }) : Response.json(saved);
+    }) as typeof fetch;
+    const answer = async (response: Response) => {
+        await waitFor(() => expect(refreshes.length).toBeGreaterThan(0));
+        await act(async () => refreshes.shift()!.resolve(response));
+    };
+    return {
+        fetcher,
+        asked,
+        refreshes,
+        succeed: (doc: Input) => answer(Response.json(doc)),
+        fail: (message: string) => answer(Response.json({ message }, { status: 502 })),
+    };
+}
+
+const card = (id: string) => document.querySelector<HTMLElement>(`[data-item="${id}"]`);
+const status = () => screen.getByRole("status", { name: "Status" }).querySelector(".source")!.textContent;
+/** The page hidden as the person goes elsewhere, then shown again, `whole` from the browser's cache or not. */
+const leave = () => void window.dispatchEvent(new Event("pagehide"));
+const comeBack = (whole: boolean) =>
+    void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: whole }));
+const settled = () => act(() => new Promise((r) => setTimeout(r, 400)));
+
+function viewport(): { x: number; y: number; zoom: number } {
+    const t = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "";
+    const m = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)\s*scale\(([-\d.e]+)\)/.exec(t);
+    if (m === null) throw new Error(`no viewport in "${t}"`);
+    return { x: Number(m[1]), y: Number(m[2] ?? 0), zoom: Number(m[3]) };
+}
+
+/** Where a node's top left sits on screen. */
+function onScreen(id: string): { x: number; y: number } {
+    const t = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.style.transform ?? "";
+    const m = /translate\(([-\d.e]+)px(?:,\s*([-\d.e]+)px)?\)/.exec(t);
+    if (m === null) throw new Error(`no node ${id}`);
+    const v = viewport();
+    return { x: v.x + Number(m[1]) * v.zoom, y: v.y + Number(m[2] ?? 0) * v.zoom };
+}
+
+/** A refresh's answer, taken at `asOf`, whose first item has this title. */
+const named = (title: string, asOf: string) =>
+    Response.json(snapshot(asOf, (doc) => void (doc.items[0]!.title = title)));
+
+describe("a repository's page", () => {
+    it("shows progress on a first visit, then the graph", async () => {
+        const server = fakeServer(null);
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        expect(await screen.findByRole("progressbar", { name: "Reading acme/app" })).toBeTruthy();
+        expect(document.title).toBe("acme/app · Issue Graph");
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        expect(status()).toBe("As of just now");
+        expect(server.asked).toEqual(["GET /-/projects/acme/app", "POST /-/projects/acme/app/refresh"]);
+    });
+
+    it("says why a first visit failed in the graph's place, and tries again", async () => {
+        const server = fakeServer(null);
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        await server.fail("GitHub can't be reached.");
+        expect((await screen.findByRole("alert")).textContent).toBe("GitHub can't be reached.");
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByRole("progressbar")).toBeTruthy();
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+    });
+
+    it("shows the saved graph at once, refreshing, and the same one again changes nothing", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        expect(status()).toBe("As of 3 h ago, refreshing…");
+        const { analysis } = store.getState();
+        await server.succeed(snapshot(OLD));
+        expect(status()).toBe("As of 3 h ago");
+        expect(store.getState().analysis).toBe(analysis);
+    });
+
+    it("keeps the selection, zoom, position, open boxes, filters and card chip as fresh data arrives", async () => {
+        const store = createGraphStore(localStorage);
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        const s = store.getState();
+        act(() => {
+            s.setPicks(STATUS, []);
+            s.setCardChip("type");
+            s.toggle("PLAT-1");
+        });
+        await waitFor(() => expect(card("PLAT-2")).toBeTruthy());
+        await settled();
+        act(() => s.select("PLAT-2"));
+        // Zoomed in, off the fitted view.
+        fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+        await settled();
+        const before = { view: viewport(), at: onScreen("PLAT-2"), state: store.getState() };
+
+        // A new blocker first in the file moves everything in the layout, and a title changed.
+        await server.succeed(
+            snapshot(NEW, (doc) => {
+                const item = doc.items.find((i) => i.id === "PLAT-2")!;
+                item.title = "Changed at the source";
+                doc.items.unshift({ ...structuredClone(item), id: "NEW-1", key: "NEW-1", parent: null, blockedBy: [] });
+                doc.items.find((i) => i.id === "PLAT-1")!.blockedBy.push("NEW-1");
+            }),
+        );
+        await waitFor(() => expect(card("NEW-1")).toBeTruthy());
+        expect(card("PLAT-2")!.textContent).toMatch(/Changed at the source/);
+        await settled();
+        const after = store.getState();
+        expect(status()).toBe("As of just now");
+        expect(after.selected).toBe("PLAT-2");
+        expect([...after.expanded]).toEqual([...before.state.expanded]);
+        expect(after.filters).toEqual(before.state.filters);
+        expect(after.cardChip).toBe("type");
+        expect(viewport().zoom).toBe(before.view.zoom);
+        // The view moved by as much as the layout did: the selected card is where it was.
+        expect(viewport().x).not.toBeCloseTo(before.view.x, 0);
+        // To a twentieth of a pixel: jsdom keeps six digits of a transform.
+        expect(onScreen("PLAT-2").x).toBeCloseTo(before.at.x, 1);
+        expect(onScreen("PLAT-2").y).toBeCloseTo(before.at.y, 1);
+    });
+
+    it("clears a selection that's gone, keeps the rest, and pending edits stay", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        const gone = other.items.find(
+            (i) => !other.items.some((x) => x.parent === i.id || x.blockedBy.includes(i.id)),
+        )!;
+        act(() => {
+            store.getState().toggle("PLAT-1");
+            store.getState().edit({ kind: "setTitle", item: "PLAT-1", title: "Mine" });
+            store.getState().jump(gone.id);
+        });
+        await server.succeed(
+            snapshot(NEW, (doc) => {
+                doc.items = doc.items.filter((i) => i.id !== gone.id);
+            }),
+        );
+        await waitFor(() => expect(status()).toBe("As of just now"));
+        const after = store.getState();
+        expect(after.selected).toBeNull();
+        expect(after.expanded.has("PLAT-1")).toBe(true);
+        expect(after.edits).toHaveLength(1);
+        expect(after.input!.items.find((i) => i.id === "PLAT-1")!.title).toBe("Mine");
+        // Undo still works over the new snapshot.
+        act(() => after.undo());
+        expect(store.getState().input!.items.find((i) => i.id === "PLAT-1")!.title).not.toBe("Mine");
+    });
+
+    it("takes the new default for Status while it's the default (a status added since)", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        await server.succeed(
+            snapshot(NEW, (doc) => void doc.meta.statuses.push({ id: "extra", name: "Extra", category: "open" })),
+        );
+        await waitFor(() => expect(store.getState().filters.picks[STATUS]).toContain("extra"));
+        expect(store.getState().filters).toEqual(store.getState().defaultFilters);
+    });
+
+    it("keeps the graph when a refresh fails, with its age and why, and Try again keeps the view", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        act(() => store.getState().select("PLAT-1"));
+        await server.fail("gh isn't signed in to GitHub.");
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toMatch(/Not refreshed.*gh isn't signed in to GitHub\./);
+        expect(card("PLAT-1")).toBeTruthy();
+        expect(status()).toBe("As of 3 h ago");
+        fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+        await waitFor(() => expect(status()).toBe("As of 3 h ago, refreshing…"));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(store.getState().selected).toBe("PLAT-1");
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(status()).toBe("As of just now"));
+        expect(store.getState().selected).toBe("PLAT-1");
+        // The saved snapshot was read once: only the refresh ran again.
+        expect(server.asked.filter((a) => a.startsWith("GET"))).toHaveLength(1);
+    });
+
+    it("drops an earlier address's answer that comes after the latest one's", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(null);
+        const page = (path: string) => createElement(App, { engine, store, fetcher: server.fetcher, path, now });
+        const { rerender } = render(page(PATH));
+        await waitFor(() => expect(server.asked).toHaveLength(2));
+        rerender(page("/acme/docs"));
+        await waitFor(() => expect(server.asked).toHaveLength(4));
+        const [early, late] = server.refreshes.splice(0);
+        await act(async () => late!.resolve(named("The latest", NEW)));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        await act(async () => early!.resolve(named("The earlier", OLD)));
+        await settled();
+        expect(store.getState().input!.items[0]!.title).toBe("The latest");
+    });
+
+    it("lands on what a jump asked for when the swap comes while the view is still moving", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-12")).toBeTruthy());
+        await settled();
+        const start = viewport();
+        act(() => store.getState().jump("PLAT-12"));
+        await waitFor(() => expect(viewport()).not.toEqual(start), { interval: 5 });
+        const midway = viewport();
+        const fresh = snapshot(NEW, (doc) => {
+            const item = doc.items.find((i) => i.id === "PLAT-12")!;
+            doc.items.unshift({ ...structuredClone(item), id: "NEW-1", key: "NEW-1", blockedBy: [] });
+            doc.items.find((i) => i.id === "PLAT-1")!.blockedBy.push("NEW-1");
+        });
+        act(() => store.getState().refreshed(fresh));
+        await waitFor(() => expect(card("NEW-1")).toBeTruthy());
+        await settled();
+        const { x, y } = onScreen("PLAT-12");
+        const { zoom } = viewport();
+        expect(viewport()).not.toEqual(midway);
+        // In the middle of the 1200 by 800 view, as the jump asked.
+        expect(x + (CARD.width / 2) * zoom).toBeCloseTo(600, 0);
+        expect(y + (CARD.height / 2) * zoom).toBeCloseTo(400, 0);
+    });
+
+    it("refreshes a page the browser's Back brings back, keeping its graph; showing it at first doesn't", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(server.refreshes).toHaveLength(1));
+        act(() => store.getState().select("PLAT-1"));
+        // Left while refreshing: the browser cuts the request off, which is no failure to show.
+        act(() => leave());
+        await act(async () => server.refreshes.shift()!.reject(new TypeError("Failed to fetch")));
+        expect(screen.queryByRole("alert")).toBeNull();
+        act(() => comeBack(false));
+        await settled();
+        expect(server.refreshes).toHaveLength(0);
+        act(() => comeBack(true));
+        expect(status()).toBe("As of 3 h ago, refreshing…");
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(status()).toBe("As of just now"));
+        expect(store.getState().selected).toBe("PLAT-1");
+    });
+
+    it("keeps the keyboard's place as Try again goes, and one main landmark throughout", async () => {
+        const server = fakeServer(null);
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        await screen.findByRole("progressbar");
+        expect(within(screen.getByRole("main")).getByRole("status").textContent).toMatch(/Reading acme\/app/);
+        await server.fail("GitHub can't be reached.");
+        const first = await screen.findByRole("button", { name: "Try again" });
+        first.focus();
+        fireEvent.click(first);
+        await screen.findByRole("progressbar");
+        expect(document.activeElement).toBe(screen.getByRole("main"));
+        cleanup();
+
+        const later = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, fetcher: later.fetcher, path: PATH, now }));
+        await later.fail("GitHub can't be reached.");
+        const again = await screen.findByRole("button", { name: "Try again" });
+        again.focus();
+        fireEvent.click(again);
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        expect(document.activeElement).toBe(screen.getByRole("status", { name: "Status" }));
+    });
+
+    it("says so when the app's own server has stopped", async () => {
+        const stopped = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
+        render(createElement(App, { engine, fetcher: stopped, path: PATH, now }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/npm run serve/);
+    });
+});
+
+/** A store with a repository's saved snapshot on screen. */
+const loaded = (input: Input, storage?: Storage) => {
+    const store = createGraphStore(storage);
+    store.getState().setLoaded({ state: "ready", input }, { state: "refreshing" });
+    return store;
+};
+const viewOf = (expanded: string[]) =>
+    buildView(analyse(other), { expanded: new Set(expanded), showDone: true, matches: null });
+const layoutOf = (at: Record<string, [number, number]>): Layout => ({
+    nodes: new Map(Object.entries(at).map(([id, [x, y]]) => [id, { x, y, ...CARD }])),
+    edges: new Map(),
+    width: 0,
+    height: 0,
+});
+
+describe("what a fresh snapshot takes from the view", () => {
+    const LINKS = [
+        { blocker: "PLAT-1", item: "PLAT-12" },
+        { blocker: "PLAT-2", item: "PLAT-13" },
+    ];
+    /** The fixture with both links there, merged into one arrow while their boxes are closed, or only some. */
+    const linked = (asOf: string, kept = LINKS) =>
+        snapshot(asOf, (doc) => {
+            for (const { item } of LINKS)
+                doc.items.find((i) => i.id === item)!.blockedBy = kept
+                    .filter((l) => l.item === item)
+                    .map((l) => l.blocker);
+        });
+    const ARROW: SelectedArrow = {
+        id: "PLAT-1->PLAT-12",
+        source: "PLAT-1",
+        target: "PLAT-12",
+        links: LINKS,
+        editable: false,
+        grips: false,
+    };
+    it.each([
+        ["keeps an arrow whose links are there", LINKS, LINKS],
+        ["keeps a merged arrow on the links it has left, its first gone", LINKS.slice(1), LINKS.slice(1)],
+        ["keeps a merged arrow on the links it has left, its last gone", LINKS.slice(0, 1), LINKS.slice(0, 1)],
+        ["clears an arrow with none left", [], undefined],
+    ])("%s", (_, kept, links) => {
+        const store = loaded(linked(OLD));
+        store.getState().selectArrow(ARROW);
+        store.getState().refreshed(linked(NEW, kept));
+        expect(store.getState().arrow?.links).toEqual(links);
+    });
+
+    it("keeps a merged arrow selected as drawn, a plain link once one is left", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(linked(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-12")).toBeTruthy());
+        await settled();
+        act(() => store.getState().selectArrow(ARROW));
+        await server.succeed(linked(NEW, LINKS.slice(1)));
+        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        await settled();
+        expect(store.getState().arrow).toMatchObject({ id: ARROW.id, links: LINKS.slice(1) });
+    });
+
+    it("drops picks that are gone, with a note, and keeps the rest, saved so too", () => {
+        const store = loaded(snapshot(OLD), localStorage);
+        store.getState().setPicks("labels", ["backend", "ux"]);
+        store.getState().refreshed(
+            snapshot(NEW, (doc) => {
+                doc.meta.labels = doc.meta.labels!.filter((l) => l.id !== "backend");
+                for (const i of doc.items) if (i.labels) i.labels = i.labels.filter((l) => l !== "backend");
+            }),
+        );
+        const after = store.getState();
+        expect(after.filters.picks["labels"]).toEqual(["ux"]);
+        expect(after.filterNote).toMatch(/^1 saved filter pick no longer exists/);
+        // The note is said once: a reload has nothing left to drop.
+        const again = loaded(after.input!, localStorage);
+        expect(again.getState().filters.picks["labels"]).toEqual(["ux"]);
+        expect(again.getState().filterNote).toBeNull();
+        // Another swap, dropping nothing, leaves the note up.
+        store.getState().refreshed(structuredClone(after.input!));
+        expect(store.getState().filterNote).toBe(after.filterNote);
+    });
+
+    it("holds the selected item where it was, or its closed box; out of view, the one nearest the middle", () => {
+        // PLAT-12 sits by the middle and PLAT-1 off it; the swap moves each its own way.
+        const before = { view: viewOf([]), layout: layoutOf({ "PLAT-1": [50, 50], "PLAT-12": [600, 370] }) };
+        const after = { view: viewOf([]), layout: layoutOf({ "PLAT-1": [150, 70], "PLAT-12": [600, 1370] }) };
+        const at = { x: 0, y: 0, zoom: 1 };
+        const size = { width: 1200, height: 800 };
+        const held = (selected: string | null, from = at) => holdView(before, after, from, size, selected);
+        expect(held("PLAT-1")).toEqual({ x: -100, y: -20, zoom: 1 });
+        expect(held("PLAT-2")).toEqual({ x: -100, y: -20, zoom: 1 });
+        expect(held(null)).toEqual({ x: 0, y: -1000, zoom: 1 });
+        // Panned so PLAT-1 is off to the left: PLAT-12 is held, though PLAT-1 is selected.
+        expect(held("PLAT-1", { x: -300, y: 0, zoom: 1 })).toEqual({ x: -300, y: -1000, zoom: 1 });
+    });
+});
+
+/** A server at `/` with these repositories opened before. */
+const home = (opened: { name: string; asOf: string }[]) =>
+    (async (url: string) =>
+        url === "/-/projects" ? Response.json(opened) : new Response(null, { status: 204 })) as typeof fetch;
+
+describe("the home page", () => {
+    it("lists the repositories opened before, each a link with its age", async () => {
+        const list = [
+            { name: "Acme/App", asOf: NEW },
+            { name: "acme/docs", asOf: OLD },
+        ];
+        render(createElement(App, { engine, fetcher: home(list), path: "/", now }));
+        const links = within(await screen.findByRole("list", { name: "Opened before" })).getAllByRole("link");
+        expect(links.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
+            ["/Acme/App", "Acme/Appjust now"],
+            ["/acme/docs", "acme/docs3 h ago"],
+        ]);
+        expect(document.title).toBe("Issue Graph");
+        // The mark and the name lead back here from a repository.
+        expect(screen.getByRole("link", { name: /Issue Graph/ }).getAttribute("href")).toBe("/");
+    });
+
+    it("reads the list again when the browser's Back brings the page back", async () => {
+        const list = [{ name: "acme/docs", asOf: OLD }];
+        render(createElement(App, { engine, fetcher: home(list), path: "/", now }));
+        await screen.findByRole("link", { name: /acme\/docs/ });
+        act(() => leave());
+        list.unshift({ name: "acme/app", asOf: NEW });
+        await act(async () => comeBack(true));
+        expect(await screen.findByRole("link", { name: /acme\/app/ })).toBeTruthy();
+    });
+
+    it("opens what's typed as owner/name, and refuses anything else", async () => {
+        const went: string[] = [];
+        render(createElement(App, { engine, fetcher: home([]), path: "/", now, go: (p) => void went.push(p) }));
+        const box = await screen.findByRole("textbox", { name: "Open a repository" });
+        expect(await screen.findByText("The repositories you open are listed here.")).toBeTruthy();
+        fireEvent.change(box, { target: { value: "acme" } });
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(screen.getByText("Type it as owner/name.")).toBeTruthy();
+        expect(went).toEqual([]);
+        fireEvent.change(box, { target: { value: " acme/app " } });
+        expect(screen.queryByText("Type it as owner/name.")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+        expect(went).toEqual(["/acme/app"]);
+    });
+
+    it("says so at an address that's neither", async () => {
+        render(createElement(App, { engine, fetcher: home([]), path: "/acme", now }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/no page at this address/);
+        expect(screen.getByRole("textbox", { name: "Open a repository" })).toBeTruthy();
+    });
+});

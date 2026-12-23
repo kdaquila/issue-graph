@@ -1,55 +1,53 @@
-// Vite serves the page, and the local input file at /data/input.json, in `npm run dev` and in
-// `npm run serve` (a build plus `vite preview`). The file is read on every request, so a new
-// snapshot shows on reload, and it never goes into the build. The file is `.data/input.json` beside
-// the app unless `ISSUE_GRAPH_INPUT` names another (relative to the folder npm was run from): the
-// plugin's skill names the project's own, in the plugin's data folder (.claude/rules/plugin.md).
-import { readFile } from "node:fs/promises";
+// Vite serves the page in `npm run dev` and in `npm run serve` (a build plus `vite preview`), and,
+// ahead of its files, the app's own requests (src/server/http.ts): each repository's snapshot, kept in
+// `.data/` beside the app and read again from GitHub as its page loads. `ISSUE_GRAPH_INPUT` names one
+// file (relative to the folder npm was run from) for `/` to show instead of the home page, never
+// refreshed: the fixtures, and the plugin's skill until it's gone (.claude/rules/plugin.md). No
+// snapshot ever goes into the build.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Connect, Plugin } from "vite";
+import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { githubSource } from "./recipes/github/source.ts";
+import { createHandler } from "./src/server/http.ts";
+import { createSnapshots } from "./src/server/snapshots.ts";
 
-/** Where the page asks for the input (src/page/load.ts), and where the file is. */
-const INPUT_URL = "/data/input.json";
+const DATA = fileURLToPath(new URL(".data", import.meta.url));
 const INPUT_FILE = process.env.ISSUE_GRAPH_INPUT
     ? resolve(process.env.INIT_CWD ?? process.cwd(), process.env.ISSUE_GRAPH_INPUT)
-    : fileURLToPath(new URL(".data/input.json", import.meta.url));
+    : null;
 
-const serveInput: Connect.NextHandleFunction = (req, res, next) => {
-    if (req.url?.split("?")[0] !== INPUT_URL) {
-        next();
-        return;
-    }
-    readFile(INPUT_FILE)
-        .then((bytes) => {
-            res.setHeader("Content-Type", "application/json");
-            res.setHeader("Cache-Control", "no-store");
-            res.end(bytes);
-        })
-        .catch(() => {
-            res.statusCode = 404;
-            res.end();
-        });
-};
-
-function localInput(): Plugin {
+function localData(): Plugin {
+    const handler = createHandler(createSnapshots(DATA, githubSource()), INPUT_FILE);
     return {
-        name: "issue-graph-local-input",
+        name: "issue-graph-local-data",
         configureServer(server) {
-            server.middlewares.use(serveInput);
+            server.middlewares.use(handler);
         },
         configurePreviewServer(server) {
-            server.middlewares.use(serveInput);
+            server.middlewares.use(handler);
         },
     };
 }
+
+/** Vite's own list (8.4.1), which naming one replaces; a test compares them. */
+const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
 
 export default defineConfig({
     root: "src/page",
     // Served from this machine only, so a chunk's size costs no download: ELK alone is 1.5 MB.
     build: { outDir: "../../dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
-    plugins: [react(), localInput()],
-    server: { host: "127.0.0.1", port: 5180, strictPort: false },
-    preview: { host: "127.0.0.1", port: 5181, strictPort: false },
+    plugins: [react(), localData()],
+    server: {
+        host: "127.0.0.1",
+        port: 5180,
+        strictPort: false,
+        // In dev Vite serves any file under the clone (`/@fs/…`), to every local port's page by default:
+        // the snapshots go through the handler's guard alone, and no other page reads anything.
+        cors: false,
+        fs: { deny: [...VITE_DENIES, "**/.data/**"] },
+    },
+    // A fixed address: with 5181 taken it says so and stops, rather than moving to another port.
+    preview: { host: "127.0.0.1", port: 5181, strictPort: true },
 });

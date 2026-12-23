@@ -7,37 +7,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Failed, fetchInput, main, parseArgs, type Gh, type Options } from "../recipes/github/fetch.ts";
+import { cantRun, Failed, fetchInput, main, parseArgs, type Gh, whyFailed } from "../recipes/github/fetch.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { readJson } from "./helpers.ts";
+import { fakeGh } from "./fake-gh.ts";
 
-interface Recorded {
-    op: string;
-    after: string | null;
-    response: { data: Record<string, unknown> };
-}
-
-const RECORDING = readJson("tests/github/recording.json") as Recorded[];
 const NOW = new Date("2026-12-19T10:00:00.500Z");
-
-/** A fake gh: answers each named query from the recording; `edit` may change a response first. */
-function fakeGh(edit: (op: string, data: Record<string, unknown>) => void = () => {}): Gh & { calls: string[] } {
-    const calls: string[] = [];
-    const gh = (args: readonly string[], input?: string): string => {
-        if (args[0] === "repo") return "example-org/sample-app\n";
-        expect(args).toEqual(["api", "graphql", "--input", "-"]);
-        const { query, variables } = JSON.parse(input ?? "") as { query: string; variables: Record<string, unknown> };
-        expect(query).not.toMatch(/\bmutation\b/);
-        const op = /query (\w+)/.exec(query)?.[1] ?? "";
-        calls.push(op);
-        const hit = RECORDING.find((r) => r.op === op && r.after === (variables["after"] ?? null));
-        if (hit === undefined) throw new Error(`The recording has no ${op} after ${String(variables["after"])}.`);
-        const data = structuredClone(hit.response.data);
-        edit(op, data);
-        return JSON.stringify({ data });
-    };
-    return Object.assign(gh, { calls });
-}
 
 /** A reference to an issue in another repository. */
 const elsewhere = (n: number) => ({
@@ -50,10 +24,8 @@ const elsewhere = (n: number) => ({
 /** A gh whose every answer is GitHub refusing. */
 const failingGh: Gh = () => JSON.stringify({ errors: [{ message: "Could not resolve to a Repository" }] });
 
-const OPTIONS: Options = { out: "unused" };
-
-describe("fetchInput", () => {
-    const { input, counts } = fetchInput(fakeGh(), OPTIONS, NOW);
+describe("fetchInput", async () => {
+    const { input, counts } = await fetchInput(fakeGh(), {}, NOW);
     const item = (id: string) => input.items.find((i) => i.id === id)!;
 
     it("builds a valid input@2", () => {
@@ -137,7 +109,7 @@ describe("fetchInput", () => {
         expect(counts).toMatchObject({ open: 2, closed: 3, external: 2 });
     });
 
-    it("keeps a parent and sub-issues in another repository as text, the item at the top level", () => {
+    it("keeps a parent and sub-issues in another repository as text, the item at the top level", async () => {
         const gh = fakeGh((op, data) => {
             if (op !== "Issues") return;
             const issues = (data["repository"] as { issues: { nodes: Record<string, unknown>[] } }).issues;
@@ -150,7 +122,7 @@ describe("fetchInput", () => {
                 }
             }
         });
-        const out = fetchInput(gh, { out: "x" }, NOW);
+        const out = await fetchInput(gh, {}, NOW);
         expect(validateInput(out.input).ok).toBe(true);
         const parent = out.input.items.find((i) => i.id === "355")!;
         expect(parent.parent).toBeNull();
@@ -164,39 +136,65 @@ describe("fetchInput", () => {
         expect(out.input.items.map((i) => i.id)).toEqual(["35", "61", "355", "356", "358"]);
     });
 
-    it("names a user with an empty name by their login", () => {
+    it("names a user with an empty name by their login", async () => {
         const gh = fakeGh((op, data) => {
             if (op !== "Users") return;
             const users = (data["repository"] as { assignableUsers: { nodes: { name: string | null }[] } })
                 .assignableUsers;
             users.nodes[0]!.name = "";
         });
-        const out = fetchInput(gh, { out: "x" }, NOW);
+        const out = await fetchInput(gh, {}, NOW);
         expect(out.input.meta.people).toEqual([{ id: "avery-q", name: "avery-q", url: "https://github.com/avery-q" }]);
         expect(validateInput(out.input).ok).toBe(true);
     });
 
-    it("falls back to open and closed without native statuses", () => {
+    it("falls back to open and closed without native statuses", async () => {
         const gh = fakeGh((op, data) => {
             if (op === "Repo") (data["repository"] as Record<string, unknown>)["planningStatuses"] = { nodes: [] };
         });
-        const out = fetchInput(gh, { out: "x" }, NOW);
+        const out = await fetchInput(gh, {}, NOW);
         expect(out.input.meta.statuses.map((s) => s.id)).toEqual(["open", "closed"]);
         expect(out.input.items.map((i) => i.status)).toEqual(["closed", "closed", "open", "closed", "open"]);
         expect(validateInput(out.input).ok).toBe(true);
     });
 
-    it("refuses a truncated list", () => {
+    it("refuses a truncated list", async () => {
         const truncated = fakeGh((op, data) => {
             if (op !== "Issues") return;
             const issues = (data["repository"] as { issues: { nodes: { labels: { totalCount: number } }[] } }).issues;
             issues.nodes[0]!.labels.totalCount = 101;
         });
-        expect(() => fetchInput(truncated, { out: "x" }, NOW)).toThrow(/has 101 labels/);
+        await expect(fetchInput(truncated, {}, NOW)).rejects.toThrow(/has 101 labels/);
     });
 
-    it("passes GitHub's errors on", () => {
-        expect(() => fetchInput(failingGh, { repo: "a/b", out: "x" }, NOW)).toThrow(Failed);
+    it("passes GitHub's errors on", async () => {
+        await expect(fetchInput(failingGh, { repo: "a/b" }, NOW)).rejects.toThrow(Failed);
+    });
+});
+
+describe("why gh failed, in plain words (#140)", () => {
+    // What gh 2.107.0 wrote and its exit codes, seen on 2026-12-23.
+    it.each([
+        [4, "To get started with GitHub CLI, please run:  gh auth login", /isn't signed in.*gh auth login/],
+        [1, "gh: Bad credentials (HTTP 401)", /isn't signed in/],
+        [1, 'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host', /can't be reached/],
+        [1, "error connecting to api.github.com\ncheck your internet connection", /can't be reached/],
+        [1, "gh: Could not resolve to a Repository with the name 'a/b'.", /no such repository/],
+        [1, "gh: API rate limit exceeded", /^gh failed: API rate limit exceeded$/],
+        [2, "", /^gh failed: it stopped with 2$/],
+    ])("exit %i, %s", (code, stderr, said) => {
+        expect(whyFailed(code, stderr)).toMatch(said);
+    });
+
+    it("says when gh isn't installed", () => {
+        expect(cantRun({ code: "ENOENT", message: "spawn gh ENOENT" })).toMatch(/isn't installed/);
+        expect(cantRun({ code: "EACCES", message: "spawn gh EACCES" })).toMatch(/can't be run \(spawn gh EACCES\)/);
+    });
+
+    it("never quotes an answer that isn't JSON", async () => {
+        await expect(fetchInput(() => "<html>secret", { repo: "a/b" }, NOW)).rejects.toThrow(
+            /^GitHub's answer wasn't JSON\.$/,
+        );
     });
 });
 
@@ -219,14 +217,14 @@ describe("the command line", () => {
         expect(() => parseArgs([flag, "x"])).toThrow(/Unknown option/);
     });
 
-    it("writes a valid file and prints counts only, never titles or bodies", () => {
+    it("writes a valid file and prints counts only, never titles or bodies", async () => {
         const dir = mkdtempSync(join(tmpdir(), "issue-graph-"));
         dirs.push(dir);
         const out = join(dir, "input.json");
         const printed: string[] = [];
         vi.spyOn(console, "log").mockImplementation((line: string) => printed.push(line));
         vi.spyOn(console, "error").mockImplementation((line: string) => printed.push(line));
-        const code = main(["--out", out], fakeGh(), NOW);
+        const code = await main(["--out", out], fakeGh(), NOW);
         expect(code).toBe(0);
         const written = JSON.parse(readFileSync(out, "utf8")) as unknown;
         expect(validateInput(written).ok).toBe(true);
@@ -239,11 +237,11 @@ describe("the command line", () => {
         for (const i of (written as { items: { title: string }[] }).items) expect(text).not.toContain(i.title);
     });
 
-    it("says what's wrong in one line, with no stack", () => {
+    it("says what's wrong in one line, with no stack", async () => {
         const printed: string[] = [];
         vi.spyOn(console, "error").mockImplementation((line: string) => printed.push(line));
-        expect(main(["--repo", "a/b"], failingGh, NOW)).toBe(1);
-        expect(printed).toEqual([expect.stringMatching(/Could not resolve to a Repository/)]);
-        expect(main(["--bogus", "x"], fakeGh(), NOW)).toBe(2);
+        expect(await main(["--repo", "a/b"], failingGh, NOW)).toBe(1);
+        expect(printed).toEqual(["GitHub has no such repository, or this gh login can't see it."]);
+        expect(await main(["--bogus", "x"], fakeGh(), NOW)).toBe(2);
     });
 });

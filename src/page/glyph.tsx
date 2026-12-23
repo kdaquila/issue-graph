@@ -60,11 +60,5 @@ export const SWITCH =
 export const CROSS = "M4 4 12 12M12 4 4 12";
 /** The ⋯ menu: three dots, zero-length strokes the round caps make round (`.glyph-dots` thickens them). */
 export const DOTS = "M3 8H3M8 8H8M13 8H13";
-/** Import from file: a page with its corner folded, an arrow coming down into it. */
-export const FILE_IN =
-    "M9.5 1.5H4.5A1 1 0 0 0 3.5 2.5V13.5A1 1 0 0 0 4.5 14.5H11.5A1 1 0 0 0 12.5 13.5V4.5ZM9.5 1.5V4.5H12.5M8 6.5V11.5M6 9.5 8 11.5 10 9.5";
-/** Import from clipboard: a clipboard, an arrow coming down onto it. */
-export const CLIP_IN =
-    "M5.5 2.5H4.5A1 1 0 0 0 3.5 3.5V13.5A1 1 0 0 0 4.5 14.5H11.5A1 1 0 0 0 12.5 13.5V3.5A1 1 0 0 0 11.5 2.5H10.5M6 1.5H10V3.5H6ZM8 6V11.5M6 9.5 8 11.5 10 9.5";
 /** Copy changes to clipboard: two sheets, one over the other. */
 export const COPY = "M6 6H13.5V13.5H6ZM10 6V3A0.5 0.5 0 0 0 9.5 2.5H3A0.5 0.5 0 0 0 2.5 3V9.5A0.5 0.5 0 0 0 3 10H6";

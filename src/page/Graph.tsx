@@ -39,11 +39,13 @@ import { label, type Model } from "../core/model.ts";
 import type { Swatch } from "./card-chip.ts";
 import { CardChipSet, itemClass, statusName } from "./chips.tsx";
 import { linkRefusal, type Edit } from "./edits.ts";
+import type { Input } from "../../schema/input.ts";
 import {
     absolute,
     BOX_MIN_WIDTH,
     BOX_PADDING,
     fromElk,
+    holdView,
     keepInPlace,
     toElk,
     type Box,
@@ -158,7 +160,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches, under })),
         [analysis, expanded, showDone, matches, under],
     );
-    const [laid, setLaid] = useState<{ view: View; layout: Layout } | null>(null);
+    const base = useGraph((s) => s.base);
+    const [laid, setLaid] = useState<Laid | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         if (view === null) return;
@@ -166,7 +169,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         engine(toElk(view)).then(
             (result) => {
                 if (!live) return;
-                setLaid({ view, layout: fromElk(result) });
+                setLaid({ view, layout: fromElk(result), base });
                 setError(null);
                 // A dangling arrow goes once its fixed end isn't drawn (a box opened round it, a filter, #63).
                 setDangling((d) => (d !== null && !view.byId.has(d.node) ? null : d));
@@ -178,7 +181,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         return () => {
             live = false;
         };
-    }, [view, engine]);
+        // A new snapshot always makes a new view, so `base` lays nothing out by itself.
+    }, [view, base, engine]);
 
     const pending = laid === null || laid.view !== view;
     const shown = laid?.view ?? null;
@@ -1156,18 +1160,23 @@ function ZoomVariable() {
     return <svg ref={ref} className="markers" aria-hidden="true" width="0" height="0" />;
 }
 
-type Laid = { view: View; layout: Layout };
+type Laid = { view: View; layout: Layout; base: Input | null };
 
 /**
  * Moves the view as the latest focus request asks, once the layout that answers it is up: keeps
  * the toggled item still on screen (`keep`, #26), centres one node (`centre`), or fits the graph.
+ * With no request waiting, a fresh snapshot (#140) holds what's on screen where it is (`holdView`):
+ * no one asked for the view to move.
  */
 function FocusOnRequest({ laid }: { laid: Laid | null }) {
     const focus = useGraph((s) => s.focus);
     const flow = useReactFlow();
     const width = useViewportStore((s) => s.width);
     const height = useViewportStore((s) => s.height);
+    const selected = useGraph((s) => s.selected);
     const done = useRef(-1);
+    /** When the last animated move ends, in `performance.now()`'s time. */
+    const moving = useRef(0);
     // The picture on screen when a request is made: a `keep` request is measured against it.
     const shown = useRef<Laid | null>(null);
     // Before the browser paints the new layout, so a kept item never shows a frame elsewhere.
@@ -1175,9 +1184,18 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
         if (laid === null) return;
         const before = shown.current;
         shown.current = laid;
-        if (done.current === focus.seq) return;
-        done.current = focus.seq;
+        if (done.current === focus.seq) {
+            if (before === null || before.base === laid.base) return;
+            // One that lands while the view is still moving to the last request ends it there instead.
+            if (performance.now() >= moving.current) {
+                const now = flow.getViewport();
+                const held = holdView(before, laid, now, { width, height }, selected);
+                if (held !== now) void flow.setViewport(held);
+                return;
+            }
+        }
         if (focus.mode === "keep") {
+            done.current = focus.seq;
             // At once, not animated: the item doesn't move, what's beside it does.
             if (focus.id !== null && before !== null)
                 void flow.setViewport(keepInPlace(focus.id, before, laid, flow.getViewport()));
@@ -1185,6 +1203,9 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
         }
         // Let React Flow take the new nodes in before moving the viewport.
         const frame = requestAnimationFrame(() => {
+            // Done only now: a new layout before this frame cancels it, and asks again.
+            done.current = focus.seq;
+            moving.current = performance.now() + 250;
             const box = focus.id === null ? undefined : absolute(laid.layout, laid.view, focus.id);
             if (focus.mode === "fit" || box === undefined) {
                 void flow.setViewport(overview(laid.layout, laid.view, width, height), { duration: 200 });
@@ -1200,7 +1221,7 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
                 });
         });
         return () => cancelAnimationFrame(frame);
-    }, [laid, focus, flow, width, height]);
+    }, [laid, focus, flow, width, height, selected]);
     return null;
 }
 

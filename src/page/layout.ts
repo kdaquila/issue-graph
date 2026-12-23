@@ -3,7 +3,7 @@
 // order, so the same view always gives the same picture (.claude/rules/page.md; #354, section 9).
 // Pure: the ELK instance is passed in (a Web Worker on the page, elk.bundled in the tests).
 import type { ElkExtendedEdge, ElkNode, LayoutOptions } from "elkjs/lib/elk-api.js";
-import type { View } from "./view.ts";
+import { selectedNode, type View } from "./view.ts";
 
 /** A card's size, in the graph's units (CSS pixels at zoom 1): its two-line header (#64). */
 export const CARD = { width: 248, height: 62 } as const;
@@ -227,6 +227,44 @@ export function keepInPlace(
     const { zoom } = viewport;
     const dy = toggleMiddle(before.view, id) - toggleMiddle(after.view, id);
     return { x: viewport.x + (was.x - now.x) * zoom, y: viewport.y + (was.y - now.y + dy) * zoom, zoom };
+}
+
+/**
+ * The viewport that holds the picture still as a fresh snapshot replaces it (#140), at the same
+ * zoom: one node of both pictures keeps its place on screen, the selected one (or the box standing
+ * for it) if it's in view, else the one nearest the middle of the view. Unchanged when they share none.
+ */
+export function holdView(
+    before: { readonly layout: Layout; readonly view: View },
+    after: { readonly layout: Layout; readonly view: View },
+    viewport: Viewport,
+    size: { readonly width: number; readonly height: number },
+    selected: string | null,
+): Viewport {
+    const { x, y, zoom } = viewport;
+    const picked = selectedNode(before.view, selected);
+    let best: string | null = null;
+    let least = Infinity;
+    for (const id of before.view.byId.keys()) {
+        const box = absolute(before.layout, before.view, id);
+        if (box === undefined || !after.view.byId.has(id)) continue;
+        // By its toggle, the point `keepInPlace` keeps: an open box can be far wider than the view.
+        const left = box.x * zoom + x;
+        const top = (box.y + toggleMiddle(before.view, id)) * zoom + y;
+        const inView = left >= 0 && left <= size.width && top >= 0 && top <= size.height;
+        if (id === picked && inView) {
+            best = id;
+            break;
+        }
+        const away = Math.hypot(left - size.width / 2, top - size.height / 2);
+        if (away < least) {
+            least = away;
+            best = id;
+        }
+    }
+    if (best === null) return viewport;
+    const held = keepInPlace(best, before, after, viewport);
+    return held.x === x && held.y === y ? viewport : held;
 }
 
 /** How far down from a node's top its ▸ or ▾ is centred: a card's middle, or its box's header's. */
