@@ -278,7 +278,7 @@ export async function fetchInput(
                   },
               ];
 
-    // Types and fields, with GitHub's ids kept in ext for whoever writes back.
+    // Types and fields, with GitHub's ids kept in ext, which nothing in the app reads.
     const typeId = slugger();
     const types = (repo.issueTypes?.nodes ?? []).map((t) => ({
         id: typeId(t.name),
@@ -522,10 +522,9 @@ export async function main(argv: readonly string[], gh: Gh = realGh, now = new D
         }
         const text = JSON.stringify(input) + "\n";
         await mkdir(dirname(options.out), { recursive: true });
-        // Whole or not at all: the worktrees of a repository share one snapshot, and a server or
-        // another session may read it while it's written (.claude/rules/plugin.md).
+        // Whole or not at all: a server or another program may read it while it's written.
         await writeAtomic(options.out, text);
-        // Relative when it's under the folder it's run from, else whole (the plugin's data folder).
+        // Relative when it's under the folder it's run from, else whole.
         const rel = relative(process.cwd(), options.out);
         const shown = rel === "" || rel.startsWith("..") || isAbsolute(rel) ? options.out : rel;
         for (const line of summary(input, counts, shown, Buffer.byteLength(text))) console.log(line);

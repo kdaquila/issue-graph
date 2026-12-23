@@ -1,6 +1,5 @@
 // The command line: `npm run issue-graph -- <command> <file>`, offline, reading files.
-// Commands: validate, report, check and where (where.ts, which alone asks
-// `gh` and `git`, for the project's name). Later steps add theirs to COMMANDS.
+// Commands: validate, report and check. Later steps add theirs to COMMANDS.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Input } from "../../schema/input.ts";
@@ -8,7 +7,6 @@ import { analyse } from "../core/analyse.ts";
 import { formatProblem } from "../core/problems.ts";
 import { checkLine, report, SECTION_NAMES, type Section } from "../core/report.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
-import { runWhere, WHERE_USAGE } from "./where.ts";
 
 /** A command's output and exit code. */
 export interface Outcome {
@@ -22,7 +20,6 @@ const USAGE = [
     "Usage: issue-graph validate <file>",
     `       issue-graph report [--only ${SECTION_NAMES.join("|")}]... <input>`,
     "       issue-graph check <input>",
-    WHERE_USAGE,
 ].join("\n");
 
 /** A file's text, or the outcome saying it can't be read. */
@@ -105,10 +102,6 @@ const COMMANDS: Record<string, Command> = {
         const notes = checks.length - errors - warnings;
         const head = `${file}: ${errors} error${errors === 1 ? "" : "s"}, ${warnings} warning${warnings === 1 ? "" : "s"}, ${notes} note${notes === 1 ? "" : "s"}.`;
         return { out: [head, ...checks.map(checkLine)].join("\n"), code: errors > 0 ? 1 : 0 };
-    },
-    // The project's folder in the plugin's data folder (#10): its snapshot.
-    where(args) {
-        return runWhere(args);
     },
 };
 

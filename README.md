@@ -1,55 +1,99 @@
 # <img src="src/page/logo.svg" alt="" width="36" height="36" align="absmiddle"> Issue Graph
 
-A local web app that shows a GitHub repository's issues as a dependency graph, up to date each time you load the page: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. It only shows them: nothing on the page edits an issue.
+A local web app that shows a GitHub repository's issues as a dependency graph, brought up to date each time you load the page. Parents open into boxes of their children, and blocked-by links run left to right, from what must finish first to what waits.
 
-It runs on 127.0.0.1 only. Its server reads GitHub through your own `gh` login, read-only, when you load a repository's page, and keeps the last snapshot on your disk. The graph itself knows no tracker: it reads the app's own format (`issue-graph/input@2`), which any _producer_ can write.
+It's a viewer: nothing in it edits an issue. It runs on your machine only (127.0.0.1), reads GitHub through your own `gh` login, read-only, and keeps the last snapshot of each repository on your disk.
 
-It's also a **Claude Code plugin**: its skill fetches a project's issues, validates them, serves the app and gives you the link, and answers questions such as "what's the critical path?" in text.
+## Install
 
-## Install the plugin
+You need:
 
-It needs [Node.js](https://nodejs.org) 24.15 or later and, for GitHub, the [GitHub CLI](https://cli.github.com) signed in.
-
-**For yourself,** in any project:
-
-```
-claude plugin marketplace add kdaquila/issue-graph
-claude plugin install issue-graph@issue-graph
-```
-
-**For everyone working in a project, pinned to a release,** add to the project's `.claude/settings.json`:
-
-```json
-{
-    "extraKnownMarketplaces": {
-        "issue-graph": { "source": { "source": "github", "repo": "kdaquila/issue-graph", "ref": "v0.2.0" } }
-    },
-    "enabledPlugins": { "issue-graph@issue-graph": true }
-}
-```
-
-Claude Code honours a project's settings once the folder is trusted, but doesn't load a plugin a project enables until it's installed. So each person installs it once, at user scope: `claude plugin marketplace add "kdaquila/issue-graph#v0.2.0"` if the marketplace isn't known yet, then `claude plugin install issue-graph@issue-graph` (a project-scope install is recorded for one folder, so each worktree would need its own). Moving to a new release is changing `ref`.
-
-Then ask Claude to **"open the issue graph"**. The first run installs the app's dependencies into the plugin's folder (`npm ci`, no install scripts). Nothing is written into the project: each repository's snapshot lives in the plugin's own data folder, `~/.claude/plugins/data/issue-graph-issue-graph/github/<owner>/<name>/`, shared by the repository's worktrees and kept across plugin updates (`claude plugin uninstall` deletes it unless given `--keep-data`).
-
-## Produce an input from another tracker
-
-Write a producer that reads the tracker and writes an `issue-graph/input@2` file: one whole snapshot, the tracker's ids kept, every status mapped to `open`, `active` or `closed`, every item a link points at included, the tracker's limits recorded, and only counts printed. The contract is [docs/producing-input.md](docs/producing-input.md), the format [schema/input.schema.json](schema/input.schema.json) (from [schema/input.ts](schema/input.ts), whose descriptions say what each key means), and the GitHub producer, [recipes/github/fetch.ts](recipes/github/fetch.ts), is a worked example. Check what you wrote with `npm run issue-graph -- validate <file>`.
-
-## Run it from a clone
-
-It needs [Node.js](https://nodejs.org) 24.15 or later and the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
+- [Node.js](https://nodejs.org) 24.15 or later.
+- The [GitHub CLI](https://cli.github.com), signed in (`gh auth login`).
 
 ```
-npm ci
-npm run serve    # http://127.0.0.1:5181/
+git clone https://github.com/kdaquila/issue-graph.git
+cd issue-graph
+npm install
 ```
 
-Open `http://127.0.0.1:5181/<owner>/<name>` for a repository's graph; `http://127.0.0.1:5181/` lists the ones you've opened, with a box to open another. The first visit reads every issue (a few hundred take up to half a minute). After that the last snapshot shows at once and a fresh one takes its place, without moving what you're looking at. Reload to refresh; if GitHub can't be reached, the page keeps the graph and says why. The address is fixed: if port 5181 is taken, it says so and stops (`npm run serve -- --port 5190` picks another).
+## Use it
 
-To show one file instead, such as another tracker's input: `ISSUE_GRAPH_INPUT=<file> npm run serve`.
+```
+npm run serve
+```
 
-`npm run check` is the gate: formatting, lint, types, tests, the generated schemas and the build. [CLAUDE.md](CLAUDE.md) and the rules in `.claude/rules/` say how it's built and why.
+It builds the page, then serves it until you stop it (Ctrl+C). One server shows every repository your `gh` login can read:
+
+- `http://127.0.0.1:5181/` has a box to open a repository by its `owner/name`, and lists the ones you've opened before.
+- `http://127.0.0.1:5181/<owner>/<name>` is a repository's graph, to bookmark or link to.
+
+**How it refreshes.** The first visit reads every issue, which can take up to half a minute for a few hundred. After that the last snapshot shows at once, and a fresh one takes its place without moving what you're looking at. Only loading the page refreshes it, so reload to refresh again (a snapshot under 30 seconds old is reused). If GitHub can't be reached, the graph stays as it was, and the page says why, with a **Try again** button.
+
+**The port is fixed,** so bookmarks keep working: if another program has 5181, the server says so and stops. To use another port:
+
+```
+npm run serve -- --port 5190
+```
+
+Only one server runs per clone, whatever the port. If it says "Found another Vite preview process for this project", yours is already running: use that one, or stop it first.
+
+**To update the app,** stop the server, then:
+
+```
+git pull
+npm install
+npm run serve
+```
+
+Your snapshots are in the clone's `.data/` folder, which git ignores, so they stay.
+
+## Read the page
+
+- **Cards** show an issue's title, its number and its status, named as GitHub names it. A parent's chevron, with a badge counting the children shown, opens it into a box of them and closes it again.
+- **Arrows** are blocked-by links, from the blocker to what waits. A link to an issue inside a closed box is drawn to the box, and links between the same two cards merge into one with a count. A dashed arrow joins issues under different parents.
+- **Click a card or an arrow** to see its details in the panel on the right: an issue's fields, blockers, what it blocks, children and text, with a link to it on GitHub. Escape clears the selection. A link to another repository's issue is listed there as text, not drawn.
+- **Closed issues are hidden at first:** the Status filter leaves them out. Tick their statuses in **Filters** to show them.
+- **Filters** also narrows by type, field, milestone, label and person, or to everything under one issue (right-click a card and pick **Show only under**). A parent of a match stays, drawn quieter.
+- **View** opens or closes every box, resets the view, picks which field the cards show as their chip (**Card chip**), and hides the fields you don't use (**Manage fields**).
+- **The top row** shows where the selected issue sits, each step a click away, and **Search** finds an issue by number or title.
+- **The bar under the graph** counts the issues the filters keep, those inside closed boxes too, and says how old the snapshot is.
+
+What's open, the filters and the card chip are remembered in your browser, for each repository.
+
+## Ask in text
+
+The command line reads a saved snapshot, offline. The server keeps each repository's in `.data/github/<owner>/<name>/input.json`, with the owner and name in lower case, once you've opened its page. From the app's folder:
+
+```
+npm run issue-graph -- report .data/github/<owner>/<name>/input.json
+```
+
+- `report` prints the critical path (the longest chain of open issues), cycles and the checks. `--only critical`, `--only cycles` or `--only checks`, before the file, prints one of them.
+- `check` prints the checks alone, one per line: errors such as a cycle, warnings, and notes. It exits 1 on an error.
+- `validate` says whether a file is a valid input, and what's wrong with it if not.
+
+## Another tracker
+
+The graph knows no tracker: it reads the app's own format, `issue-graph/input@2`. GitHub is the only one the app reads by itself, but any program can write such a file: [docs/producing-input.md](docs/producing-input.md) is the contract, and [schema/input.schema.json](schema/input.schema.json) the format. To show one at `http://127.0.0.1:5181/`, in place of the list of repositories, stop the server if it's running, then name the file in `ISSUE_GRAPH_INPUT` as you start it again. In PowerShell:
+
+```powershell
+$env:ISSUE_GRAPH_INPUT = "<file>"; npm run serve
+```
+
+PowerShell keeps that setting until the terminal is closed. To get the list of repositories back, start the server from a new terminal, or clear it first with `Remove-Item Env:ISSUE_GRAPH_INPUT`.
+
+In a Unix shell, where it lasts for the one command:
+
+```sh
+ISSUE_GRAPH_INPUT=<file> npm run serve
+```
+
+The page reads the file again on each load, and never refreshes it.
+
+## Work on it
+
+`npm run dev` serves the page as you edit it, on port 5180. `npm run check` is the gate: formatting, lint, types, tests, the generated schemas and the build. [CLAUDE.md](CLAUDE.md) and the rules in `.claude/rules/` say how it's built and why.
 
 ## Licence
 
