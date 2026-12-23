@@ -1,10 +1,10 @@
 # <img src="src/page/logo.svg" alt="" width="36" height="36" align="absmiddle"> Issue Graph
 
-A local web app that shows a GitHub repository's issues as a dependency graph, up to date each time you load the page: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. Edits made on the page (titles, bodies, parents, blockers) aren't written anywhere: they're exported as a **changeset** for an AI agent, with the user's own login, to carry out.
+A local web app that shows a GitHub repository's issues as a dependency graph, up to date each time you load the page: parents open into boxes of their children, blocked-by links run left to right from what must finish first to what waits, and a panel lists the longest chain, cycles and other checks. Each issue's status is shown as the tracker names it: the app reads only the links, the parents and open or closed, and interprets no status. It only shows them: nothing on the page edits an issue.
 
 It runs on 127.0.0.1 only. Its server reads GitHub through your own `gh` login, read-only, when you load a repository's page, and keeps the last snapshot on your disk. The graph itself knows no tracker: it reads the app's own format (`issue-graph/input@2`), which any _producer_ can write.
 
-It's also a **Claude Code plugin**: its skill fetches a project's issues, validates them, serves the app and gives you the link, answers questions such as "what's the critical path?" in text, and applies a changeset you paste back, showing the plan and waiting for your go-ahead before it writes.
+It's also a **Claude Code plugin**: its skill fetches a project's issues, validates them, serves the app and gives you the link, and answers questions such as "what's the critical path?" in text.
 
 ## Install the plugin
 
@@ -34,7 +34,7 @@ Then ask Claude to **"open the issue graph"**. The first run installs the app's 
 
 ## Produce an input from another tracker
 
-Write a producer that reads the tracker and writes an `issue-graph/input@2` file: one whole snapshot, the tracker's ids kept, every status mapped to `open`, `active` or `closed`, every item a link points at included, the tracker's limits recorded, and only counts printed. The contract is [docs/producing-input.md](docs/producing-input.md), the format [schema/input.schema.json](schema/input.schema.json) (from [schema/input.ts](schema/input.ts), whose descriptions say what each key means), and the GitHub producer, [recipes/github/fetch.ts](recipes/github/fetch.ts), is a worked example. Check what you wrote with `npm run issue-graph -- validate <file>`. What a changeset exported from the page means, op by op, is [docs/applying-changesets.md](docs/applying-changesets.md); carrying it out is left to the agent, like any other request about issues.
+Write a producer that reads the tracker and writes an `issue-graph/input@2` file: one whole snapshot, the tracker's ids kept, every status mapped to `open`, `active` or `closed`, every item a link points at included, the tracker's limits recorded, and only counts printed. The contract is [docs/producing-input.md](docs/producing-input.md), the format [schema/input.schema.json](schema/input.schema.json) (from [schema/input.ts](schema/input.ts), whose descriptions say what each key means), and the GitHub producer, [recipes/github/fetch.ts](recipes/github/fetch.ts), is a worked example. Check what you wrote with `npm run issue-graph -- validate <file>`.
 
 ## Run it from a clone
 

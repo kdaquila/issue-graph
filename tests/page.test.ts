@@ -272,12 +272,9 @@ describe("the graph", () => {
         expect(
             within(screen.getByRole("complementary")).getByText("Billing", { selector: ".title-text" }),
         ).toBeTruthy();
-        // The title bar's two headings, Details and Changes (#103; none from #52 till then), over the item's details.
-        expect(
-            within(screen.getByRole("complementary"))
-                .getAllByRole("tab")
-                .map((t) => t.textContent),
-        ).toEqual(["Details", "Changes (0)"]);
+        // One heading over the item's details, "Details", and no tab (#141).
+        expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
+        expect(within(sidePanel()).queryByRole("tab")).toBeNull();
         // × clears the selection, leaving the placeholder (#73; under 900px the panel goes with it).
         fireEvent.click(within(screen.getByRole("complementary")).getByRole("button", { name: "Clear the selection" }));
         expect(placeholderOnly()).toBe(true);
@@ -287,9 +284,8 @@ describe("the graph", () => {
         expect(edge).not.toBeNull();
         fireEvent.click(edge!);
         await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
-        expect(within(screen.getByRole("complementary")).getAllByRole("tab")[0]!.textContent).toBe(
-            "PLAT-1 blocks PLAT-12",
-        );
+        expect(document.querySelector(".arrow-details li")?.textContent).toBe("PLAT-1 blocks PLAT-12");
+        expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
         // The old key is left alone: nothing reads it.
         expect(localStorage.getItem("issue-graph:panel:1")).not.toBeNull();
     });
@@ -304,7 +300,7 @@ describe("the graph", () => {
             expect(splitter()?.getAttribute("tabindex")).toBe("0");
             expect(sidePanel().classList.contains("dock-panel")).toBe(true);
             expect(document.querySelector(".panel")).toBeNull();
-            expect(within(sidePanel()).getByRole("tab", { name: "Details" })).toBeTruthy();
+            expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
             expect(within(sidePanel()).getByText("Select a card or an arrow to see its details")).toBeTruthy();
             expect(within(sidePanel()).queryByRole("button", { name: "Clear the selection" })).toBeNull();
             expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
@@ -322,7 +318,7 @@ describe("the graph", () => {
             // An arrow shows docked too.
             fireEvent.click(document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit')!);
             await waitFor(() =>
-                expect(within(sidePanel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12"),
+                expect(sidePanel().querySelector(".arrow-details li")?.textContent).toBe("PLAT-1 blocks PLAT-12"),
             );
 
             // The width is kept; the old value goes with the next save.
@@ -344,6 +340,7 @@ describe("the graph", () => {
             fireEvent.click(collapse);
             // Collapsed (#73): the strip is one button reading "Details", and nothing else.
             expect(within(sidePanel()).queryByRole("heading")).toBeNull();
+            expect(within(sidePanel()).getAllByRole("button")).toHaveLength(1);
             const strip = within(sidePanel()).getByRole("button", { name: "Expand the details panel" });
             expect(strip.getAttribute("aria-expanded")).toBe("false");
             expect(within(strip).getByText("Details").className).toBe("dock-strip-word");
@@ -374,11 +371,11 @@ describe("the graph", () => {
             // An arrow opens it too, and so does a jump.
             fireEvent.click(document.querySelector<HTMLElement>('[data-edge="PLAT-1->PLAT-12"] .link-hit')!);
             await waitFor(() =>
-                expect(within(sidePanel()).getAllByRole("tab")[0]!.textContent).toBe("PLAT-1 blocks PLAT-12"),
+                expect(sidePanel().querySelector(".arrow-details li")?.textContent).toBe("PLAT-1 blocks PLAT-12"),
             );
             fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             act(() => store.getState().jump("PLAT-3"));
-            await waitFor(() => expect(within(sidePanel()).getAllByRole("tab")[0]!).toBeTruthy());
+            await waitFor(() => expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy());
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
             fireEvent.click(within(sidePanel()).getByRole("button", { name: "Collapse the side panel" }));
             act(() => {
@@ -390,7 +387,7 @@ describe("the graph", () => {
             await waitFor(() => card("PLAT-12"));
             // A click anywhere on the strip (here its word) expands it.
             fireEvent.click(within(sidePanel()).getByText("Details"));
-            expect(within(sidePanel()).getByRole("tab", { name: "Details" })).toBeTruthy();
+            expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
             expect(savedDock()).toEqual({ width: 520, collapsed: false });
         });
 
@@ -412,7 +409,7 @@ describe("the graph", () => {
             }
         });
 
-        it("under 900px shows the panel below the graph, with no splitter (#103: always, holding Changes)", async () => {
+        it("under 900px shows the panel below the graph, with no splitter, and with nothing selected too (#103)", async () => {
             localStorage.setItem(DOCK_KEY, JSON.stringify({ width: 520, collapsed: false }));
             const was = window.matchMedia;
             window.matchMedia = ((query: string) => ({
@@ -429,9 +426,9 @@ describe("the graph", () => {
                 render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
                 await waitFor(() => card("PLAT-12"));
                 expect(splitter()).toBeNull();
-                // With nothing selected too, since it holds Changes (#103).
                 expect(sidePanel().classList.contains("panel")).toBe(true);
-                expect(within(sidePanel()).getByRole("tab", { name: "Changes (0)" })).toBeTruthy();
+                expect(within(sidePanel()).getByRole("heading", { name: "Details" })).toBeTruthy();
+                expect(within(sidePanel()).getByText("Select a card or an arrow to see its details")).toBeTruthy();
                 fireEvent.click(within(card("PLAT-12")).getByRole("button", { name: /^PLAT-12 Billing/ }));
                 expect(sidePanel().classList.contains("panel")).toBe(true);
                 expect(screen.queryByRole("button", { name: /float|dock the panel/i })).toBeNull();
@@ -999,7 +996,7 @@ describe("the filters", () => {
         pick("status", "Done");
         await waitFor(() => card("PLAT-5"));
         expect(summary("status")).toBe("3 selected");
-        // Away from the default: Status's chip after ⋯ says so (#132).
+        // Away from the default: Status's chip after Filters says so (#132).
         expect(chips()).toEqual(["Status: 3 selected"]);
         // Clear filters goes back to the default, not to everything shown.
         fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
@@ -1381,11 +1378,6 @@ describe("cards and boxes (#64)", () => {
         expect(buttons[0]!.nextElementSibling!.contains(main)).toBe(true);
         expect(getComputedStyle(buttons[0]!).marginLeft).toBe("10px");
         expect(getComputedStyle(main).paddingLeft).toBe("14px");
-        // The link handle is a round dot (#116): no page rule for another `source` (the status bar's)
-        // pads it into an oval.
-        const dot = getComputedStyle(card("PLAT-1").querySelector(".react-flow__handle.source")!);
-        expect(dot.paddingLeft).toBe("0px");
-        expect(dot.width).toBe(dot.height);
 
         fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
         await waitFor(() => expect(card("PLAT-1").classList.contains("box")).toBe(true));
@@ -1487,20 +1479,18 @@ describe("cards and boxes (#64)", () => {
 });
 
 describe("the bar and the header (#62)", () => {
-    it("holds View, Filters and ⋯ in that order, no Undo or Redo; no header row and no Changes button (#103)", async () => {
+    it("holds View, then Filters, and no command that edits (#141); no header row (#103)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const groups = [...bar.querySelectorAll("[role='group']")].map((g) => g.getAttribute("aria-label"));
-        expect(groups).toEqual(["View", "The filters", "Copy"]);
+        expect(groups).toEqual(["View", "The filters"]);
         for (const name of ["Undo", "Redo", "Expand all", "Collapse all", "Open file…", "Paste…"])
             expect(screen.queryByRole("button", { name })).toBeNull();
-        expect(within(bar).queryByRole("button", { name: /^Changes/ })).toBeNull();
-        // The header row is gone (#103): the address row is the page's first, Changes the side panel's heading.
+        // The header row is gone (#103): the address row is the page's first.
         expect(document.querySelector("header.top")).toBeNull();
-        expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Changes|More/ })).toBeNull();
         expect(document.querySelector(".page")!.firstElementChild?.classList.contains("address-row")).toBe(true);
-        expect(within(sidePanel()).getByRole("tab", { name: "Changes (0)" })).toBeTruthy();
         // The View and Filters buttons carry an icon beside their label.
         for (const name of [/^View$/, /^Filters/])
             expect(screen.getByRole("button", { name }).querySelector(".MuiButton-startIcon svg.glyph")).toBeTruthy();
@@ -1534,30 +1524,24 @@ describe("the bar and the header (#62)", () => {
         expect(svg.match(/<circle /g)).toHaveLength(6);
     });
 
-    it("draws View, Filters and ⋯ as command-bar buttons, ⋯ right after Filters, each opening its menu (#72)", async () => {
+    it("draws View and Filters as command-bar buttons, each opening its menu (#72)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const view = within(bar).getByRole("button", { name: "View" });
         const filters = within(bar).getByRole("button", { name: "Filters" });
-        const more = within(bar).getByRole("button", { name: /^More/ });
-        // In that order, nothing between them, and the same look: borderless, one class.
-        expect(within(bar).getAllByRole("button")).toEqual([view, filters, more]);
-        for (const b of [view, filters, more]) {
+        // In that order, the bar's only ones, and the same look: borderless, one class.
+        expect(within(bar).getAllByRole("button")).toEqual([view, filters]);
+        for (const b of [view, filters]) {
             expect(b.classList.contains("bar-btn")).toBe(true);
             expect(b.classList.contains("MuiButton-outlined")).toBe(false);
-        }
-        for (const b of [view, filters]) {
             expect(b.classList.contains("MuiButton-text")).toBe(true);
             expect(b.querySelector(".MuiButton-endIcon svg.bar-chev")).toBeTruthy();
         }
-        expect(more.querySelector(".bar-chev")).toBeNull();
-        expect(more.getAttribute("title")).toBe("More");
         // Each opens its menu, marked open while it is.
         const opens: [HTMLElement, () => HTMLElement][] = [
             [view, () => screen.getByRole("dialog", { name: "View" })],
             [filters, () => screen.getByRole("dialog", { name: "Filters" })],
-            [more, () => screen.getByRole("menu", { name: "Copy" })],
         ];
         for (const [button, menu] of opens) {
             fireEvent.click(button);
@@ -1570,7 +1554,7 @@ describe("the bar and the header (#62)", () => {
         }
     });
 
-    it("has a separator between Filters and ⋯, and a chip per set filter after ⋯, not a badge (#72, #94, #132)", async () => {
+    it("has a chip per set filter right after Filters, not a badge (#72, #132), with nothing between (#141)", async () => {
         const store = createGraphStore();
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
@@ -1582,17 +1566,10 @@ describe("the bar and the header (#62)", () => {
         act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
         const filters = within(bar).getByRole("button", { name: "Filters" });
         expect(filters.querySelector(".filters-n")).toBeNull();
-        const more = within(bar).getByRole("button", { name: /^More/ });
-        const sep = within(bar).getByRole("separator");
-        expect(sep.getAttribute("aria-orientation")).toBe("vertical");
-        expect(filters.compareDocumentPosition(sep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(sep.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        // Nothing comes between: the separator is the element after Filters' wrapper, ⋯'s group after it.
-        expect(filters.closest(".toolbar > *")!.nextElementSibling).toBe(sep);
-        expect(sep.nextElementSibling).toBe(more.closest(".toolbar > *"));
-        // The pick, Status's default not counted: one outlined chip, right after ⋯'s group (#132).
+        expect(within(bar).queryByRole("separator")).toBeNull();
+        // The pick, Status's default not counted: one outlined chip, right after Filters (#132).
         const set = within(bar).getByRole("group", { name: "Filters set" });
-        expect(more.closest(".toolbar > *")!.nextElementSibling).toBe(set);
+        expect(filters.closest(".toolbar > *")!.nextElementSibling).toBe(set);
         expect(chips()).toEqual([`${facet!.name}: ${facet!.options[0]!.name}`]);
         const one = filterChip(facet!.id);
         expect(one.classList.contains("MuiChip-outlined")).toBe(true);
@@ -1694,51 +1671,13 @@ describe("the bar and the header (#62)", () => {
         });
     });
 
-    it("has Copy changes alone in the ⋯ menu, and takes no file, pasted or dropped (#140)", async () => {
+    it("takes no file, pasted or dropped (#140)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-        const items = within(screen.getByRole("menu", { name: "Copy" })).getAllByRole("menuitem");
-        expect(items.map((i) => i.textContent)).toEqual(["Copy changes to clipboard"]);
-        expect(items[0]!.querySelector(".MuiListItemIcon-root svg.glyph")).toBeTruthy();
         expect(document.querySelector("input[type='file']")).toBeNull();
         const file = new File([fielded], "fielded.json", { type: "application/json" });
         // Not taken: the browser's own default is left alone.
         expect(fireEvent.drop(document.querySelector(".page")!, { dataTransfer: { files: [file] } })).toBe(true);
-    });
-
-    it("has Copy changes off with its reason while nothing's pending, and copies once there is", async () => {
-        let copied = "";
-        Object.defineProperty(navigator, "clipboard", {
-            configurable: true,
-            value: { writeText: async (t: string) => void (copied = t) },
-        });
-        try {
-            const store = createGraphStore();
-            render(createElement(App, { engine, store, fetcher: serve(other) }));
-            await waitFor(() => card("PLAT-12"));
-            fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-            const copy = screen.getByRole("menuitem", { name: "Copy changes to clipboard" });
-            expect(copy.getAttribute("aria-disabled")).toBe("true");
-            fireEvent.click(copy);
-            expect(copied).toBe("");
-            fireEvent.mouseOver(copy);
-            expect(await screen.findByRole("tooltip")).toHaveProperty("textContent", "No pending edits to copy");
-            act(() => {
-                fireEvent.keyDown(screen.getByRole("menu", { name: "Copy" }), { key: "Escape" });
-            });
-            await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-            act(() => store.getState().edit({ kind: "setTitle", item: "PLAT-3", title: "Account settings page" }));
-            fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-            const live = screen.getByRole("menuitem", { name: "Copy changes to clipboard" });
-            expect(live.getAttribute("aria-disabled")).toBe("false");
-            fireEvent.click(live);
-            expect(await screen.findByText(/Copied 1 op/)).toBeTruthy();
-            expect(JSON.parse(copied)).toMatchObject({ ops: [{ op: "setTitle", item: "PLAT-3" }] });
-            expect(store.getState().exported?.keys).toHaveLength(1);
-        } finally {
-            Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-        }
     });
 });
 

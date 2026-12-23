@@ -148,11 +148,6 @@ export function buildView(analysis: Analysis, options: ViewOptions): View {
     return { nodes, byId, standIn, edges };
 }
 
-/** What a visible node stands for: itself, and, for a card, every shown item under it. */
-export function covers(view: View, id: string): string[] {
-    return [...view.standIn].filter(([, s]) => s === id).map(([item]) => item);
-}
-
 /**
  * The node a selection draws on (#117: the only one it changes): the selected item's own, or the
  * closed box standing for it; none with nothing selected or the item not shown.

@@ -1,6 +1,6 @@
 // The page's own glyphs, drawn rather than typed (#45): a font's ↑ and ↻ sit at different heights and
 // sizes (↻ often from a fallback font), where a path is centred in its 16 px box in every font. Used by
-// the address row (#45, #51), the panel's dock, float and collapse buttons and its placeholder (#55),
+// the address row (#45, #51), the panel's collapse button, its strip and its placeholder (#55),
 // the bar's menus, their items and the View and Filters buttons (#62), and the cards' and boxes'
 // toggles (#116). Stroked in the current colour with the `glyph` class (style.css). No icon package
 // (mui.md).
@@ -56,9 +56,5 @@ export const DROP = "M8 1.8C6.5 4 3.5 7.2 3.5 10A4.5 4.5 0 0 0 12.5 10C12.5 7.2 
 /** Manage fields (#92): a switch, its knob on. */
 export const SWITCH =
     "M5.5 4.5H10.5A3.5 3.5 0 0 1 10.5 11.5H5.5A3.5 3.5 0 0 1 5.5 4.5ZM12 8A1.5 1.5 0 1 1 9 8A1.5 1.5 0 1 1 12 8Z";
-/** The clear-filters button's × (#115). */
+/** A filter chip's × (#132). */
 export const CROSS = "M4 4 12 12M12 4 4 12";
-/** The ⋯ menu: three dots, zero-length strokes the round caps make round (`.glyph-dots` thickens them). */
-export const DOTS = "M3 8H3M8 8H8M13 8H13";
-/** Copy changes to clipboard: two sheets, one over the other. */
-export const COPY = "M6 6H13.5V13.5H6ZM10 6V3A0.5 0.5 0 0 0 9.5 2.5H3A0.5 0.5 0 0 0 2.5 3V9.5A0.5 0.5 0 0 0 3 10H6";

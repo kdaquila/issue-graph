@@ -1,12 +1,9 @@
 // The bar over the graph (#62): the View menu (Expand all, Collapse all, Reset view, Card chip), the
-// Filters menu, the ⋯ menu (copy) right after it, then the filters' match count and note,
-// passed in as children by App.tsx. Undo and Redo are gone from it (the keyboard and the Changes
-// dialog keep them), and Changes sits in the header. MUI's (#394).
+// Filters menu, then the filters' chips and note, passed in as children by App.tsx. MUI's (#394).
 //
 // Its buttons take the pattern of File Explorer's command bar (#72): borderless text buttons, an
-// icon, the label and a small ⌄ for a button that opens a menu; a quiet background on hover and
-// while its menu is open; a ring on keyboard focus, in place of MUI's focus ripple (round on a square
-// button); one height for all, ⋯ an icon-only button in the same style.
+// icon, the label and a small ⌄ for the menu each opens; a quiet background on hover and while its
+// menu is open; a ring on keyboard focus, in place of MUI's focus ripple (round on a square button).
 import Box from "@mui/material/Box";
 import Button, { type ButtonProps } from "@mui/material/Button";
 import type { ReactNode } from "react";

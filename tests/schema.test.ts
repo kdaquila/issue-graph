@@ -11,13 +11,11 @@ describe("the generated schemas", () => {
         expect(readFileSync(here(`schema/${name}`), "utf8").replace(/\r\n/g, "\n")).toBe(render(schema));
     });
 
-    it("are draft 2020-12, and the fixtures pass the generated files themselves", () => {
+    it("is draft 2020-12, and the fixtures pass the generated file itself", () => {
         const input = readJson("schema/input.schema.json") as Record<string, unknown>;
-        const changeset = readJson("schema/changeset.schema.json") as Record<string, unknown>;
         expect(input["$schema"]).toBe("https://json-schema.org/draft/2020-12/schema");
         expect(Value.Check(input, readJson("fixtures/sample/input.json"))).toBe(true);
         expect(Value.Check(input, readJson("fixtures/other/input.json"))).toBe(true);
-        expect(Value.Check(changeset, readJson("fixtures/changesets/example.json"))).toBe(true);
         expect(Value.Check(input, readJson("fixtures/broken/unknown-key.json"))).toBe(false);
     });
 });

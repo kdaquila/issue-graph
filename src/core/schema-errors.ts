@@ -2,7 +2,7 @@
 // into one sentence saying what the value may be; strictness errors say where extras belong.
 import type { TSchema } from "typebox";
 import { Value } from "typebox/value";
-import { jsonPath, pointerSegments, type Problem, type Segment } from "./problems.ts";
+import { jsonPath, pointerSegments, type Problem } from "./problems.ts";
 
 interface SchemaError {
     keyword: string;
@@ -98,8 +98,8 @@ function sentence(error: SchemaError): string {
     }
 }
 
-/** The problems TypeBox finds checking `value` against `schema`, under the path `prefix`. */
-export function schemaProblems(schema: TSchema, value: unknown, prefix: readonly Segment[] = []): Problem[] {
+/** The problems TypeBox finds checking `value` against `schema`. */
+export function schemaProblems(schema: TSchema, value: unknown): Problem[] {
     const errors = [...Value.Errors(schema, value)] as SchemaError[];
     // A union's own error stands for its branches' errors: drop those.
     const unions = errors.filter((e) => e.keyword === "anyOf").map((e) => `${e.schemaPath}/anyOf/`);
@@ -107,7 +107,7 @@ export function schemaProblems(schema: TSchema, value: unknown, prefix: readonly
 
     const problems: Problem[] = [];
     for (const error of kept) {
-        const at = [...prefix, ...pointerSegments(error.instancePath)];
+        const at = pointerSegments(error.instancePath);
         if (error.keyword === "required") {
             for (const key of (error.params["requiredProperties"] as string[] | undefined) ?? []) {
                 problems.push({ path: jsonPath([...at, key]), message: "Required, but missing." });

@@ -2,7 +2,7 @@
     "name": "issue-graph",
     "private": true,
     "version": "0.9.0",
-    "description": "Issue Graph: reads issues in its own input format, shows their graph, and writes edits out as a changeset. See CLAUDE.md.",
+    "description": "Issue Graph: reads issues in its own input format and shows their graph, read-only. See CLAUDE.md.",
     "license": "MIT",
     "type": "module",
     "engines": {

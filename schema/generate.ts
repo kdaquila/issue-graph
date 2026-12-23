@@ -3,7 +3,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { TSchema } from "typebox";
-import { Changeset } from "./changeset.ts";
 import { Input } from "./input.ts";
 
 const DRAFT = "https://json-schema.org/draft/2020-12/schema";
@@ -11,7 +10,6 @@ const DRAFT = "https://json-schema.org/draft/2020-12/schema";
 /** Each generated file, by name, with its source schema. */
 export const FILES: Record<string, TSchema> = {
     "input.schema.json": Input,
-    "changeset.schema.json": Changeset,
 };
 
 /** A schema as the text of its JSON Schema file, draft 2020-12. */

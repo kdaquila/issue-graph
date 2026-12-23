@@ -1,18 +1,15 @@
 // The validator: a document's version, then its schema, then the semantic checks the schema can't
 // express (.claude/rules/schema.md). Plain TypeScript: no DOM, no network.
 import { Value } from "typebox/value";
-import { Changeset, CHANGESET_MAJOR, OP_SINCE, OPS, type OpName } from "../../schema/changeset.ts";
 import { DateOnly } from "../../schema/common.ts";
 import { Input, INPUT_MAJOR, type Field } from "../../schema/input.ts";
 import { jsonPath, type Problem, type Segment } from "./problems.ts";
 import { schemaProblems } from "./schema-errors.ts";
 
 export type { Problem } from "./problems.ts";
-export type DocumentKind = "input" | "changeset";
 
-/** A document's kind and version, from its `schema` value. */
+/** An input's version, from its `schema` value. */
 export interface Version {
-    readonly kind: DocumentKind;
     readonly major: number;
     readonly minor: number;
 }
@@ -20,8 +17,7 @@ export interface Version {
 /** A valid document, typed, with its version; or the problems that refuse it. */
 export type Validation<T> = { ok: true; doc: T; version: Version } | { ok: false; problems: Problem[] };
 
-const MAJORS: Record<DocumentKind, number> = { input: INPUT_MAJOR, changeset: CHANGESET_MAJOR };
-const SCHEMA_VALUE = /^issue-graph\/(input|changeset)@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const SCHEMA_VALUE = /^issue-graph\/input@(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 function fail(path: readonly Segment[], message: string): { ok: false; problems: Problem[] } {
     return { ok: false, problems: [{ path: jsonPath(path), message }] };
@@ -37,17 +33,11 @@ export function parseJson(text: string): { ok: true; value: unknown } | { ok: fa
 }
 
 /**
- * The document's kind and version, read from its `schema`; or the one problem that refuses it.
+ * The input's version, read from its `schema`; or the one problem that refuses it.
  * Another major version is refused in one line: there's no negotiation and no migration.
  */
-export function readVersion(
-    doc: unknown,
-    expected?: DocumentKind,
-): { ok: true; version: Version } | { ok: false; problems: Problem[] } {
-    const wanted =
-        expected === undefined
-            ? `issue-graph/input@${INPUT_MAJOR}.0 or issue-graph/changeset@${CHANGESET_MAJOR}.0`
-            : `issue-graph/${expected}@${MAJORS[expected]}.0`;
+export function readVersion(doc: unknown): { ok: true; version: Version } | { ok: false; problems: Problem[] } {
+    const wanted = `issue-graph/input@${INPUT_MAJOR}.0`;
     if (doc === null || typeof doc !== "object" || Array.isArray(doc)) {
         return fail([], `Not an Issue Graph document: it should be a JSON object whose \`schema\` is ${wanted}.`);
     }
@@ -56,25 +46,19 @@ export function readVersion(
     if (match === null) {
         return fail(["schema"], `Not an Issue Graph document: \`schema\` should be ${wanted}.`);
     }
-    const kind = match[1] as DocumentKind;
-    const version: Version = { kind, major: Number(match[2]), minor: Number(match[3]) };
-    if (expected !== undefined && kind !== expected) {
-        return fail(["schema"], `This is an issue-graph/${kind} document, not an issue-graph/${expected} one.`);
-    }
-    if (version.major !== MAJORS[kind]) {
+    const version: Version = { major: Number(match[1]), minor: Number(match[2]) };
+    if (version.major !== INPUT_MAJOR) {
         return fail(
             ["schema"],
-            `This is ${String(value)}; this version of Issue Graph reads issue-graph/${kind} major version ${MAJORS[kind]} only.`,
+            `This is ${String(value)}; this version of Issue Graph reads issue-graph/input major version ${INPUT_MAJOR} only.`,
         );
     }
     return { ok: true, version };
 }
 
-// --- Inputs ------------------------------------------------------------------------------------
-
 /** Checks an input document: its version, its schema, then its semantics. */
 export function validateInput(doc: unknown): Validation<Input> {
-    const read = readVersion(doc, "input");
+    const read = readVersion(doc);
     if (!read.ok) return read;
     const schema = schemaProblems(Input, doc);
     if (schema.length > 0) return { ok: false, problems: schema };
@@ -193,8 +177,8 @@ export function inputProblems(input: Input): Problem[] {
     return problems;
 }
 
-/** What's wrong with a field's value, if anything; applyOps checks a setField's value with it too (#82). */
-export function fieldValueProblem(field: Field, options: Set<string>, value: unknown): string | undefined {
+/** What's wrong with a field's value, if anything. */
+function fieldValueProblem(field: Field, options: Set<string>, value: unknown): string | undefined {
     const name = JSON.stringify(field.name);
     const notAnOption = (v: string) => `field ${name} has no option ${JSON.stringify(v)}.`;
     switch (field.kind) {
@@ -256,95 +240,4 @@ function parentLoops(input: Input): Problem[] {
         for (const c of chain) settled.add(c);
     }
     return problems;
-}
-
-// --- Changesets --------------------------------------------------------------------------------
-
-const OP_NAMES = Object.keys(OPS) as OpName[];
-
-/**
- * Checks a changeset on its own: its version, its schema (op by op, so each op's problems are its
- * own), an op newer than the document's minor version (#82), and two ops changing the same thing. Checking it against a snapshot is
- * applyOps' job.
- */
-export function validateChangeset(doc: unknown): Validation<Changeset> {
-    const read = readVersion(doc, "changeset");
-    if (!read.ok) return read;
-    const record = doc as Record<string, unknown>;
-    const ops = record["ops"];
-    // The ops are checked one by one below, so the envelope is checked with none, unless `ops` isn't a list.
-    const problems = schemaProblems(Changeset, Array.isArray(ops) ? { ...record, ops: [] } : record);
-    if (Array.isArray(ops)) {
-        ops.forEach((op: unknown, i) => {
-            const name = op !== null && typeof op === "object" ? (op as Record<string, unknown>)["op"] : undefined;
-            if (typeof name !== "string" || !OP_NAMES.includes(name as OpName)) {
-                problems.push({
-                    path: jsonPath(["ops", i, "op"]),
-                    message: `Unknown op ${JSON.stringify(name ?? null)}: the ops are ${OP_NAMES.join(", ")}.`,
-                });
-                return;
-            }
-            problems.push(...schemaProblems(OPS[name as OpName], op, ["ops", i]));
-        });
-    }
-    if (problems.length > 0) return { ok: false, problems };
-    const changeset = doc as Changeset;
-    const semantic = changesetProblems(changeset, read.version.minor);
-    return semantic.length > 0
-        ? { ok: false, problems: semantic }
-        : { ok: true, doc: changeset, version: read.version };
-}
-
-/**
- * The checks of a changeset the schema has passed, without its snapshot. `minor` is the version
- * the document names: an op that came in at a later minor is refused (setStatus in a 2.0, #82).
- */
-export function changesetProblems(changeset: Changeset, minor: number): Problem[] {
-    const problems: Problem[] = [];
-    const seen = new Map<string, number>(); // one net op per item and kind (per link for links)
-    changeset.ops.forEach((op, i) => {
-        const at: Segment[] = ["ops", i];
-        const since = OP_SINCE[op.op] ?? 0;
-        if (since > minor) {
-            problems.push({
-                path: jsonPath([...at, "op"]),
-                message: `${op.op} came in at changeset@${CHANGESET_MAJOR}.${since}: this document says changeset@${CHANGESET_MAJOR}.${minor}, which doesn't have it.`,
-            });
-            return;
-        }
-        const link =
-            op.op === "addBlocker" || op.op === "removeBlocker"
-                ? ` ${op.blocker}`
-                : op.op === "setField"
-                  ? ` ${op.field}`
-                  : "";
-        const kind = op.op === "removeBlocker" ? "addBlocker" : op.op; // adding and removing one link clash
-        const key = `${kind} ${op.item}${link}`;
-        const first = seen.get(key);
-        if (first !== undefined) {
-            problems.push({
-                path: jsonPath(at),
-                message: `${jsonPath(["ops", first])} changes the same thing: a changeset holds one net change for each.`,
-            });
-        } else {
-            seen.set(key, i);
-        }
-    });
-    return problems;
-}
-
-// --- Either --------------------------------------------------------------------------------------
-
-/** Checks a document of either kind, by its `schema`. */
-export function validateDocument(
-    doc: unknown,
-):
-    | ({ kind: "input" } & Validation<Input>)
-    | ({ kind: "changeset" } & Validation<Changeset>)
-    | { kind: null; ok: false; problems: Problem[] } {
-    const read = readVersion(doc);
-    if (!read.ok) return { kind: null, ...read };
-    return read.version.kind === "input"
-        ? { kind: "input", ...validateInput(doc) }
-        : { kind: "changeset", ...validateChangeset(doc) };
 }

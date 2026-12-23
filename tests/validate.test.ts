@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatProblem } from "../src/core/problems.ts";
-import { readVersion, validateChangeset, validateDocument, validateInput } from "../src/core/validate.ts";
+import { readVersion, validateInput } from "../src/core/validate.ts";
 
 const statuses = [
     { id: "todo", name: "To do", category: "open" },
@@ -21,13 +21,6 @@ const input = (over: object = {}) => ({
     items: [item("A")],
     ...over,
 });
-const changeset = (ops: object[]) => ({
-    schema: "issue-graph/changeset@2.0",
-    id: "c",
-    source: {},
-    base: { asOf: "2026-12-01T12:00:00Z" },
-    ops,
-});
 
 function problems(result: { ok: true } | { ok: false; problems: { path: string; message: string }[] }): string[] {
     return result.ok ? [] : result.problems.map(formatProblem);
@@ -36,7 +29,7 @@ function problems(result: { ok: true } | { ok: false; problems: { path: string; 
 describe("versions", () => {
     it("accepts any minor version of major 2", () => {
         const read = readVersion(input({ schema: "issue-graph/input@2.7" }));
-        expect(read).toEqual({ ok: true, version: { kind: "input", major: 2, minor: 7 } });
+        expect(read).toEqual({ ok: true, version: { major: 2, minor: 7 } });
     });
 
     it("refuses another major in one line", () => {
@@ -44,20 +37,14 @@ describe("versions", () => {
         expect(problems(result)).toHaveLength(1);
     });
 
-    it("refuses a changeset where an input is wanted", () => {
-        expect(problems(validateInput(changeset([])))).toEqual([
-            "$.schema: This is an issue-graph/changeset document, not an issue-graph/input one.",
+    it("refuses a changeset, which the app no longer has (#141), as no document of its own", () => {
+        expect(problems(validateInput(input({ schema: "issue-graph/changeset@2.1" })))).toEqual([
+            "$.schema: Not an Issue Graph document: `schema` should be issue-graph/input@2.0.",
         ]);
     });
 
     it("refuses what isn't an object", () => {
         expect(problems(validateInput([1, 2]))[0]).toMatch(/^\$: Not an Issue Graph document/);
-    });
-
-    it("tells the kinds apart", () => {
-        expect(validateDocument(input()).kind).toBe("input");
-        expect(validateDocument(changeset([])).kind).toBe("changeset");
-        expect(validateDocument({}).kind).toBeNull();
     });
 });
 
@@ -182,61 +169,5 @@ describe("the input's semantic checks", () => {
     it("refuses a blocker listed twice", () => {
         const result = validateInput(input({ items: [item("A"), item("B", { blockedBy: ["A", "A"] })] }));
         expect(problems(result)).toEqual(["$.items[1].blockedBy: Has the same entry twice."]);
-    });
-});
-
-describe("the changeset's checks", () => {
-    const base = { updatedAt: null };
-    it("refuses a create op and a changeset@1: the app makes no new items", () => {
-        const result = validateChangeset(changeset([{ op: "create", ref: "new:1", title: "X", body: "" }]));
-        expect(problems(result)).toEqual([
-            '$.ops[0].op: Unknown op "create": the ops are setTitle, setBody, setParent, addBlocker, removeBlocker, setStatus, setType, setField.',
-        ]);
-        const v1 = { ...changeset([]), schema: "issue-graph/changeset@1.0" };
-        expect(problems(validateChangeset(v1))).toEqual([
-            "$.schema: This is issue-graph/changeset@1.0; this version of Issue Graph reads issue-graph/changeset major version 2 only.",
-        ]);
-    });
-
-    it("takes setStatus, setType and setField in a changeset@2.1, refuses them in a 2.0, and a 2.0 without them still validates (#82)", () => {
-        const ops = [
-            { op: "setStatus", item: "A", status: "done", base: { status: "todo" }, ...base },
-            { op: "setType", item: "A", type: null, base: { type: "bug" }, ...base },
-            { op: "setField", item: "A", field: "pri", value: "high", base: { value: null }, ...base },
-            { op: "setField", item: "A", field: "due", value: "2027-01-02", base: { value: null }, ...base },
-        ];
-        expect(problems(validateChangeset({ ...changeset(ops), schema: "issue-graph/changeset@2.1" }))).toEqual([]);
-        expect(problems(validateChangeset({ ...changeset(ops), schema: "issue-graph/changeset@2.0" }))).toEqual([
-            "$.ops[0].op: setStatus came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
-            "$.ops[1].op: setType came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
-            "$.ops[2].op: setField came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
-            "$.ops[3].op: setField came in at changeset@2.1: this document says changeset@2.0, which doesn't have it.",
-        ]);
-        const old = changeset([{ op: "setTitle", item: "A", title: "T", base: { title: "S" }, ...base }]);
-        expect(problems(validateChangeset({ ...old, schema: "issue-graph/changeset@2.0" }))).toEqual([]);
-        // Two values of one field clash; values of two fields don't.
-        const twice = validateChangeset({
-            ...changeset([...ops.slice(2), { ...ops[2], value: "low" }]),
-            schema: "issue-graph/changeset@2.1",
-        });
-        expect(problems(twice)).toEqual([
-            "$.ops[2]: $.ops[0] changes the same thing: a changeset holds one net change for each.",
-        ]);
-    });
-
-    it("refuses two changes to the same thing, an add and a remove of one link included", () => {
-        const result = validateChangeset(
-            changeset([
-                { op: "setParent", item: "A", parent: "B", base: { parent: null }, ...base },
-                { op: "setParent", item: "A", parent: "C", base: { parent: null }, ...base },
-                { op: "addBlocker", item: "A", blocker: "B", base: { blockedBy: [] }, ...base },
-                { op: "removeBlocker", item: "A", blocker: "B", base: { blockedBy: [] }, ...base },
-                { op: "addBlocker", item: "A", blocker: "C", base: { blockedBy: [] }, ...base },
-            ]),
-        );
-        expect(problems(result)).toEqual([
-            "$.ops[1]: $.ops[0] changes the same thing: a changeset holds one net change for each.",
-            "$.ops[3]: $.ops[2] changes the same thing: a changeset holds one net change for each.",
-        ]);
     });
 });

@@ -198,7 +198,7 @@ describe("a repository's page", () => {
         expect(onScreen("PLAT-2").y).toBeCloseTo(before.at.y, 1);
     });
 
-    it("clears a selection that's gone, keeps the rest, and pending edits stay", async () => {
+    it("clears a selection that's gone, and keeps the rest", async () => {
         const store = createGraphStore();
         const server = fakeServer(snapshot(OLD));
         render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
@@ -208,7 +208,6 @@ describe("a repository's page", () => {
         )!;
         act(() => {
             store.getState().toggle("PLAT-1");
-            store.getState().edit({ kind: "setTitle", item: "PLAT-1", title: "Mine" });
             store.getState().jump(gone.id);
         });
         await server.succeed(
@@ -220,11 +219,6 @@ describe("a repository's page", () => {
         const after = store.getState();
         expect(after.selected).toBeNull();
         expect(after.expanded.has("PLAT-1")).toBe(true);
-        expect(after.edits).toHaveLength(1);
-        expect(after.input!.items.find((i) => i.id === "PLAT-1")!.title).toBe("Mine");
-        // Undo still works over the new snapshot.
-        act(() => after.undo());
-        expect(store.getState().input!.items.find((i) => i.id === "PLAT-1")!.title).not.toBe("Mine");
     });
 
     it("takes the new default for Status while it's the default (a status added since)", async () => {
@@ -386,8 +380,6 @@ describe("what a fresh snapshot takes from the view", () => {
         source: "PLAT-1",
         target: "PLAT-12",
         links: LINKS,
-        editable: false,
-        grips: false,
     };
     it.each([
         ["keeps an arrow whose links are there", LINKS, LINKS],
@@ -409,7 +401,7 @@ describe("what a fresh snapshot takes from the view", () => {
         await settled();
         act(() => store.getState().selectArrow(ARROW));
         await server.succeed(linked(NEW, LINKS.slice(1)));
-        await waitFor(() => expect(store.getState().arrow?.editable).toBe(true));
+        await waitFor(() => expect(store.getState().arrow?.links).toHaveLength(1));
         await settled();
         expect(store.getState().arrow).toMatchObject({ id: ARROW.id, links: LINKS.slice(1) });
     });

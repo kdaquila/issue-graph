@@ -1,18 +1,13 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli/main.ts";
-import { validateChangeset, validateInput } from "../src/core/validate.ts";
+import { validateInput } from "../src/core/validate.ts";
 import { generate } from "../fixtures/sample/generate.ts";
 import { here, readJson } from "./helpers.ts";
 
 describe("the fixtures", () => {
     it.each(["fixtures/sample/input.json", "fixtures/other/input.json"])("%s validates", (file) => {
         const result = validateInput(readJson(file));
-        expect(result.ok ? [] : result.problems).toEqual([]);
-    });
-
-    it("the example changeset validates", () => {
-        const result = validateChangeset(readJson("fixtures/changesets/example.json"));
         expect(result.ok ? [] : result.problems).toEqual([]);
     });
 
