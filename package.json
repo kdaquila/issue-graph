@@ -2,7 +2,7 @@
     "name": "issue-graph",
     "private": true,
     "version": "0.9.0",
-    "description": "Issue Graph: reads issues in its own input format and shows their graph, read-only. See CLAUDE.md.",
+    "description": "Issue Graph: a local, read-only viewer that shows a GitHub repository's issues as a dependency graph.",
     "license": "MIT",
     "type": "module",
     "engines": {

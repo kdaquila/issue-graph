@@ -2,7 +2,7 @@
 // ahead of its files, the app's own requests (src/server/http.ts): each repository's snapshot, kept in
 // `.data/` beside the app and read again from GitHub as its page loads. `ISSUE_GRAPH_INPUT` names one
 // file (relative to the folder npm was run from) for `/` to show instead of the home page, never
-// refreshed: the fixtures, and the plugin's skill until it's gone (.claude/rules/plugin.md). No
+// refreshed: the fixtures, the visual checks and another tracker's input (.claude/rules/stack.md). No
 // snapshot ever goes into the build.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
