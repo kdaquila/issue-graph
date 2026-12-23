@@ -20,7 +20,7 @@ import type { Analysis } from "../core/analyse.ts";
 import { ancestors, label } from "../core/model.ts";
 import { StatusChip } from "./chips.tsx";
 import { search } from "./describe.ts";
-import { Picker } from "./Editors.tsx";
+import { Picker } from "./Picker.tsx";
 import { CHEVRON, Glyph, LENS } from "./glyph.tsx";
 import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";

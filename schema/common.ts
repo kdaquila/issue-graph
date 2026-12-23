@@ -1,4 +1,4 @@
-// Building blocks both schemas share. Every core object is strict (no keys but its own); extras go
+// Building blocks of the input's schema. Every core object is strict (no keys but its own); extras go
 // in an `ext` bag, keyed by a namespace such as "github" (.claude/rules/schema.md).
 import { Type, type TProperties } from "typebox";
 

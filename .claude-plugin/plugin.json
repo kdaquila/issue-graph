@@ -1,7 +1,7 @@
 {
     "name": "issue-graph",
     "version": "0.9.0",
-    "description": "Issue Graph: a project's issues as a dependency graph in a local web app, edits exported as a changeset for the agent to apply.",
+    "description": "Issue Graph: a project's issues as a dependency graph in a local, read-only web app.",
     "author": { "name": "Kenneth D'Aquila", "url": "https://github.com/kdaquila" },
     "homepage": "https://github.com/kdaquila/issue-graph",
     "repository": "https://github.com/kdaquila/issue-graph",

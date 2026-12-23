@@ -6,7 +6,7 @@
 // menu's place where the window has no room beside it: a searchable checklist (a radio list for
 // Under), or a range's from and to. Closed items are hidden by Status's default, open and active
 // statuses picked, which counts as set (#77). The menu is held to the window's height below its
-// button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the ⋯ menu (#72),
+// button, its rows scrolling over Clear filters, alone in its foot (#77, #92). After the button,
 // `FilterChips`: one chip per filter set away from the default, its × clearing that one (#132, in
 // place of #115's clear-filters button); and the filters' one note. Nothing here names a field:
 // another source's types, statuses and fields just work (.claude/rules/filters.md).
@@ -378,7 +378,7 @@ function useWindowWidth(): number {
 
 /**
  * One chip per filter set away from the source's default (#132, in place of #115's clear-filters
- * button), after ⋯: "Name: summary", in the menu's order (Under, the facets, the ranges;
+ * button), after Filters: "Name: summary", in the menu's order (Under, the facets, the ranges;
  * `changedFilters`), so the default Status has none. Its × (or Delete or Backspace on it) puts that
  * filter alone back to its default, Status to its open and active statuses; its label opens the
  * Filters menu at that filter's submenu. The row never wraps: where the chips overflow it, as many as
@@ -481,7 +481,7 @@ function ChipRow({ chips, measure }: { readonly chips: readonly FilterChip[]; re
 }
 
 /**
- * The filters' one note (#72), after the ⋯ menu, apart from the buttons. Their count is in the
+ * The filters' one note (#72), after the chips, apart from the buttons. Their count is in the
  * status bar under the graph (#94, `MatchCount`).
  */
 export function FilterNote() {

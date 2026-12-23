@@ -60,7 +60,7 @@ export function StatusChip({ analysis, id }: { analysis: Analysis; id: string })
 
 /**
  * An option's name after its colour's swatch (#120), as the Filters menu shows it: the panel's
- * Status, Type and select fields, closed and open. With no swatch, the name alone.
+ * Status, Type and select fields. With no swatch, the name alone.
  */
 export function OptionName({ swatch, name }: { swatch: Swatch | undefined; name: string }) {
     return (
@@ -130,8 +130,8 @@ const MORE_WIDTH = 30;
 
 /**
  * An item as a plain chip, its key; a click jumps to it, or does `onClick` (an arrow's end only
- * brings its card into view, #31), `title` then saying what. The Changes view's and a selected
- * arrow's; no colour of its own since #120 (the panel's rows are `ItemLine`s).
+ * brings its card into view, #31), `title` then saying what. A selected arrow's ends and the
+ * inherited waits; no colour of its own since #120 (the panel's rows are `ItemLine`s).
  */
 export function ItemChip({ id, onClick, title }: { id: string; onClick?: () => void; title?: string }) {
     const analysis = useGraph((s) => s.analysis);
@@ -152,7 +152,7 @@ export function ItemChip({ id, onClick, title }: { id: string; onClick?: () => v
 /**
  * An item as a line of text (#120): its key in bold, then its title, cut with an ellipsis where the
  * line runs out, a button that jumps to the item; then its status as a small chip in the status's
- * colour. The panel's Parent, Blocked by, Blocks and Children rows, the row's × after it.
+ * colour. The panel's Parent, Blocked by, Blocks and Children rows.
  */
 export function ItemLine({ analysis, id }: { analysis: Analysis; id: string }) {
     const jump = useGraph((s) => s.jump);

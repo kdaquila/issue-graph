@@ -1,10 +1,9 @@
-// The docked panel's size (#55): its width and whether it's collapsed; and which of its two views it
-// shows (#103): an item's or arrow's Details, or the pending Changes, not remembered (a load starts on Details). Kept once for every source,
-// in localStorage under `issue-graph:dock:1`, since it's about the page rather than the data
+// The docked panel's size (#55): its width and whether it's collapsed. Kept once for every source, in
+// localStorage under `issue-graph:dock:1`, since it's about the page rather than the data
 // (.claude/rules/page.md). Selecting a card or an arrow opens a collapsed panel (#73, `openDock`,
-// called by the store's `select`, `selectArrow` and `jump`). The panel is always docked since #73: a `docked` value saved before
-// (floating was #55's default) is ignored on load and dropped on the next save. The old overview's
-// folds (`issue-graph:panel:1`, #32) are another key, left alone (#54).
+// called by the store's `select`, `selectArrow` and `jump`). The panel is always docked since #73: a
+// `docked` value saved before (floating was #55's default) is ignored on load and dropped on the next
+// save. The old overview's folds (`issue-graph:panel:1`, #32) are another key, left alone (#54).
 import type { StoreApi } from "zustand";
 import type { GraphState } from "./store.ts";
 
@@ -13,14 +12,7 @@ export const DOCK_WIDTH = 400;
 export const DOCK_MIN = 280;
 export const DOCK_COLLAPSED = 40;
 
-/** The side panel's two views (#103): what's selected, or the pending edits. */
-export type PanelView = "details" | "changes";
-
 export interface DockState {
-    /** Which view the side panel shows (#103); selecting a card or an arrow switches it to Details. */
-    readonly panelView: PanelView;
-    /** Shows a view in the side panel, opening it if it's collapsed (and the narrow one if it's folded). */
-    showPanel(view: PanelView): void;
     /** The docked panel's width in pixels, while it isn't collapsed. */
     readonly dockWidth: number;
     /** Whether the docked panel is collapsed to its strip. */
@@ -76,11 +68,6 @@ export function createDockSlice(
     return {
         dockWidth: saved.width,
         dockCollapsed: saved.collapsed,
-        panelView: "details",
-        showPanel(panelView) {
-            set({ panelView, panelOpen: true });
-            get().openDock();
-        },
         setDockSize(width, collapsed) {
             const { dockWidth } = get();
             const next = !collapsed && Number.isFinite(width) && width >= DOCK_MIN ? Math.round(width) : dockWidth;

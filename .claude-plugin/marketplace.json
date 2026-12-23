@@ -5,7 +5,7 @@
         {
             "name": "issue-graph",
             "source": "./",
-            "description": "A project's issues as a dependency graph in a local web app, edits exported as a changeset for the agent to apply."
+            "description": "A project's issues as a dependency graph in a local, read-only web app."
         }
     ]
 }

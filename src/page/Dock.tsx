@@ -3,7 +3,7 @@
 // holding the details (`DockedPanel`) beside it, its width set by dragging the splitter or by its
 // arrow keys, collapsible to a strip by its button or by dragging it narrow, both remembered
 // (dock-slice.ts). Under 900px the group holds the graph alone, and the panel is drawn below it
-// (#103: always, as it holds Changes too). The graph's pane holds the status bar under the canvas
+// (always, since #103). The graph's pane holds the status bar under the canvas
 // (#94). The graph is always the group's first pane, so crossing 900px never mounts it again and
 // the view stays where it was. Selecting a card or an arrow opens a collapsed panel.
 import useMediaQuery from "@mui/material/useMediaQuery";

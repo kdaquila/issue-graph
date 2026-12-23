@@ -7,7 +7,7 @@ import type { Input } from "../../schema/input.ts";
 import { analyse } from "../core/analyse.ts";
 import { formatProblem } from "../core/problems.ts";
 import { checkLine, report, SECTION_NAMES, type Section } from "../core/report.ts";
-import { parseJson, validateDocument, validateInput } from "../core/validate.ts";
+import { parseJson, validateInput } from "../core/validate.ts";
 import { runWhere, WHERE_USAGE } from "./where.ts";
 
 /** A command's output and exit code. */
@@ -45,26 +45,21 @@ function readInput(file: string): { input: Input } | Outcome {
     return { out: [`${file}: refused, ${count}:`, ...result.problems.map(formatProblem)].join("\n"), code: 1 };
 }
 
-/** What a document holds, in one line: `input@2.0, 297 items, 8 statuses, as of …`. */
+/** What an input holds, in one line: `input@2.0, 297 items, 8 statuses, as of …`. */
 function summary(file: string, text: string): Outcome {
     const parsed = parseJson(text);
-    const result = parsed.ok ? validateDocument(parsed.value) : { kind: null, ...parsed };
+    const result = parsed.ok ? validateInput(parsed.value) : parsed;
     if (!result.ok) {
         const lines = result.problems.map(formatProblem);
         const count = `${result.problems.length} problem${result.problems.length === 1 ? "" : "s"}`;
         return { out: [`${file}: refused, ${count}:`, ...lines].join("\n"), code: 1 };
     }
-    const v = `${result.version.kind}@${result.version.major}.${result.version.minor}`;
-    if (result.kind === "input") {
-        const doc = result.doc;
-        const where = doc.source.name === undefined ? "" : ` from ${doc.source.name}`;
-        return {
-            out: `${file}: valid ${v}${where}, as of ${doc.source.asOf}: ${doc.items.length} items, ${doc.meta.statuses.length} statuses.`,
-            code: 0,
-        };
-    }
-    const doc = result.doc;
-    return { out: `${file}: valid ${v}, against ${doc.base.asOf}: ${doc.ops.length} ops.`, code: 0 };
+    const { doc, version } = result;
+    const where = doc.source.name === undefined ? "" : ` from ${doc.source.name}`;
+    return {
+        out: `${file}: valid input@${version.major}.${version.minor}${where}, as of ${doc.source.asOf}: ${doc.items.length} items, ${doc.meta.statuses.length} statuses.`,
+        code: 0,
+    };
 }
 
 const COMMANDS: Record<string, Command> = {

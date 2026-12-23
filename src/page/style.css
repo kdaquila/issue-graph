@@ -24,10 +24,6 @@ code {
 .muted {
     color: var(--mut);
 }
-.mono textarea {
-    font-family: ui-monospace, monospace;
-    font-size: 13px;
-}
 
 /* A chip: a status's (#120) or a card chip's take their colours from `.cchip`; one without a
    colour (a status the input lacks) is a plain outline. A card's status category is a class of its
@@ -43,13 +39,6 @@ code {
     font-weight: 500;
     line-height: 18px;
     white-space: nowrap;
-}
-.tag {
-    border: 1px solid var(--rule);
-    border-radius: 4px;
-    padding: 0 5px;
-    font-size: 12px;
-    margin-left: 6px;
 }
 
 /* The frame: header, toolbar, then the graph with the panel. */
@@ -126,7 +115,7 @@ code {
 }
 /*
  * The bar's buttons, in File Explorer's command-bar pattern (#72): borderless, one height, a quiet
- * background on hover (MUI's) and while the menu is open, a ring on keyboard focus; ⋯ a square.
+ * background on hover (MUI's) and while the menu is open, a ring on keyboard focus.
  */
 .bar-btn {
     height: 32px;
@@ -150,41 +139,8 @@ code {
 .bar-chev {
     opacity: 0.75;
 }
-/* File Explorer's rule before ⋯ (#94): 1 px in the theme's divider colour, shorter than the buttons,
-   the bar's gap either side. */
-.bar-sep {
-    align-self: center;
-    height: 20px;
-    border-color: var(--rule);
-}
-.bar-icon {
-    width: 32px;
-    padding: 0;
-    color: inherit;
-}
-/* The ⋯ menu, right after Filters (#72), what a copy did after it, and its items. */
-.more {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.more-said {
-    color: var(--mut);
-    font-size: 14px;
-}
-.glyph-dots {
-    stroke-width: 2.6;
-}
-.more-menu .more-off {
-    opacity: 0.45;
-    cursor: default;
-}
-.more-menu .more-off:hover {
-    background: none;
-}
 /* The bar's menus' items: an icon and its phrase (#62). */
-.vm-rows .MuiListItemIcon-root,
-.more-menu .MuiListItemIcon-root {
+.vm-rows .MuiListItemIcon-root {
     min-width: 30px;
 }
 /* Card chip's icon on its name's line, not centred on the name and its setting (measured, #62). */
@@ -226,7 +182,6 @@ code {
     padding: 10px var(--inset);
 }
 .address-row .search {
-    margin-top: 0;
     margin-left: auto;
 }
 .address-row .search .MuiOutlinedInput-root {
@@ -342,27 +297,10 @@ code {
     font-weight: 600;
 }
 
-/* An item picker's options (the search, the parent and blocker pickers). */
+/* An item picker's options (Search's, and the address bar's lists). */
 .pick-opt {
     gap: 8px;
     flex-wrap: wrap;
-}
-/* A refused match (#2): MUI's faded disabled option, but its reason kept readable. */
-.pick-opt[aria-disabled="true"] {
-    opacity: 1;
-}
-.pick-opt[aria-disabled="true"] > :not(.why) {
-    opacity: 0.5;
-}
-.pick-opt .why {
-    flex-basis: 100%;
-    font-size: 12px;
-    color: var(--bad);
-}
-.pick-refused {
-    margin-top: 4px;
-    font-size: 13px;
-    color: var(--bad);
 }
 .pick-opt .ti {
     flex: 1;
@@ -371,7 +309,7 @@ code {
     white-space: nowrap;
 }
 /* A picker's virtualized list (#93): the rows scroll inside react-window's list, not the listbox,
-   and each row is the fixed height it's laid out at (ROW, or ROW_WHY with a reason), one line each. */
+   and each row is the fixed height it's laid out at (ROW), one line each. */
 .picker-popper .MuiAutocomplete-listbox {
     padding: 0;
     max-height: none;
@@ -390,11 +328,6 @@ code {
     align-content: center;
     row-gap: 2px;
 }
-.picker-popper .pick-opt .why {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
 
 /* The filters (#360, #21): one Filters button in the bar, opening a menu of rows. */
 .filters {
@@ -403,7 +336,7 @@ code {
     align-items: center;
     gap: 14px 12px;
 }
-/* One chip per filter set (#132, after ⋯, in place of #115's clear-filters button): outlined and
+/* One chip per filter set (#132, after Filters, in place of #115's clear-filters button): outlined and
    compact in the ink, "Name: summary" and a 12 px ×, 26 px tall to centre on the bar's 32 px buttons,
    each at most 240 px, its label cut with an ellipsis. The row takes the bar's rest and never wraps
    (at least 200 px, so on a narrow window it goes under the buttons as a whole); what doesn't fit is
@@ -740,6 +673,7 @@ code {
 .graph-status.bad {
     background: var(--bad);
 }
+/* The handles are only what React Flow needs to draw an edge (#141: no link starts from one). */
 .react-flow__handle {
     opacity: 0;
     pointer-events: none;
@@ -762,107 +696,9 @@ code {
     padding: 4px;
     border-radius: 0;
 }
-/* Drag to link (#376): a card's right handle (it starts a link) always takes the pointer and shows
-   on hover; every card's left one shows while a link is held, in the accent (the ink), larger, where the drop would be taken. */
-:is(.card, .box) .react-flow__handle.connectable {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 2px solid var(--panel);
-    background: var(--acc);
-    transition: opacity 0.1s;
-}
-.card .react-flow__handle.source.connectable {
-    cursor: crosshair;
-    pointer-events: all;
-}
-.react-flow__node:hover .card .react-flow__handle.source.connectable,
-.card .react-flow__handle.connectingfrom {
-    opacity: 1;
-}
-/* Held from a card's right handle, the left ones take the drop; an arrow's start moved (#31) is held
-   from its target's left handle, so the right ones do. While held, that handle covers its whole card
-   (#50): React Flow takes the handle under the pointer at the drop before the nearest one within
-   `connectionRadius`, so a drop anywhere on a card counts. React Flow measured the handle as the
-   12 px dot before the drag, so the line still snaps to the card's side. The dot is drawn by
-   `::after` at the side it sat on; the card's outline says whether a drop there is taken. An open
-   box's handle does the same over the whole box (#68): its header and its empty inside take a drop
-   for the box's own item, while the cards inside it, nodes drawn above it, keep their own. */
-.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable,
-.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable {
-    top: -1px;
-    right: -1px;
-    bottom: -1px;
-    left: -1px;
-    width: auto;
-    height: auto;
-    transform: none;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    opacity: 1;
-    z-index: 2;
-    pointer-events: all;
-}
-.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after,
-.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
-    content: "";
-    position: absolute;
-    top: 50%;
-    width: 12px;
-    height: 12px;
-    box-sizing: border-box;
-    border-radius: 50%;
-    border: 2px solid var(--panel);
-    background: var(--acc);
-    opacity: 0.6;
-    transform: translate(-50%, -50%);
-}
-.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.target.connectable::after {
-    left: 0;
-}
-.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.source.connectable::after {
-    left: 100%;
-}
-.graph[data-connecting] .box .react-flow__handle.connectable {
-    border-radius: 12px;
-}
-/* Arrows take no pointer while a link is held (#68): an arrow drawn across an open box's inside, or a
-   selected one above a card, would otherwise sit over the covering handle, and a drop on it would
-   find no handle there. */
-.graph[data-connecting] .react-flow__edge,
-.graph[data-connecting] .react-flow__edge * {
-    pointer-events: none;
-}
-/* The other side's handles step aside while a link is held, so a drop on a card's far dot is a drop
-   on the card. */
-.graph[data-connecting="source"] :is(.card, .box) .react-flow__handle.source:not(.connectingfrom),
-.graph[data-connecting="target"] :is(.card, .box) .react-flow__handle.target:not(.connectingfrom) {
-    pointer-events: none;
-}
-.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto {
-    outline: 3px solid var(--bad);
-    outline-offset: 2px;
-}
-.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto::after {
-    opacity: 1;
-}
-.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid {
-    outline-color: var(--acc);
-}
-.graph[data-connecting] :is(.card, .box) .react-flow__handle.connectingto.valid::after {
-    background: var(--acc);
-    transform: translate(-50%, -50%) scale(1.4);
-}
-.react-flow__connectionline path {
-    stroke: var(--acc);
-    stroke-width: 2.5;
-    stroke-dasharray: 3 3;
-}
-
 /* A card and an open box's header are one two-line header (#64): the title on the first line, cut
    with an ellipsis (the full title in a hover card), and the key, the card chip's field's chips
-   (#110) and the edit chips on the second; the toggle (a down chevron to open, an up one to close,
+   (#110) on the second; the toggle (a down chevron to open, an up one to close,
    #116) at its left end, centred across both lines (#95: where a card grows from as it opens, so
    the toggle stays under the pointer), carrying the child count's badge (#110). A node draws one
    border in every state (no ring): its width is `--bw`, and the header's padding gives back what a
@@ -1135,7 +971,7 @@ code {
     line-height: 16px;
 }
 
-/* The panel under 900px (#73: never floating), below the graph while something is selected. */
+/* The panel under 900px (#73: never floating), always below the graph. */
 .panel {
     display: flex;
     flex-direction: column;
@@ -1194,13 +1030,6 @@ code {
     letter-spacing: 0.04em;
     white-space: nowrap;
 }
-/* Its second button (#103): Changes (n), under a rule, taking the strip's rest. */
-.dock-strip-btn:first-child {
-    flex: none;
-}
-.dock-strip-changes {
-    border-top: 1px solid var(--rule);
-}
 .dock-strip-dot {
     width: 8px;
     height: 8px;
@@ -1231,45 +1060,12 @@ code {
 .panel:not([data-open]) .panel-hd {
     border-bottom: 0;
 }
-/* The title bar's two headings (#103), a switch between Details and Changes (n): MUI's Tabs, read as
-   headings (600, the ink while shown, muted while not), each cut with an ellipsis before it wraps;
-   the indicator under the one shown. */
-.panel-tabs {
-    flex: 0 1 auto;
-    min-width: 0;
-    min-height: 32px;
-}
-.panel-tab {
-    min-width: 0;
-    max-width: none;
-    min-height: 32px;
-    padding: 4px 8px;
+/* The title bar's heading, "Details" (#141), taking the bar's room before its buttons. */
+.panel-title {
+    flex: 1;
     font-size: 16px;
     font-weight: 600;
-    color: var(--mut);
-    opacity: 1;
-}
-.panel-tab.Mui-selected {
-    color: var(--ink);
-}
-.panel-tab:first-of-type {
-    flex: 0 1 auto;
-    margin-left: -8px;
-}
-.panel-tab-text {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-/* Changes (n)'s ⚠ while errors block export (#103), as the header's button was in the error colour. */
-.changes-warn {
-    color: var(--bad);
-}
-/* What takes the title bar's room between the headings and ×. */
-.panel-hd-fill {
-    flex: 1;
+    line-height: 32px;
 }
 /* An item's link at the source, the details' first line, above Title (#120; the title bar's from
    #82): one line, cut with an ellipsis. */
@@ -1282,7 +1078,7 @@ code {
     overflow: auto;
     padding: 0 14px 14px;
 }
-/* A part's heading (#82): its name and count, an action such as Edit at its right end. */
+/* A part's heading (#82): its name and count. */
 .psec-h {
     display: flex;
     align-items: center;
@@ -1290,9 +1086,6 @@ code {
     min-height: 30px;
     color: var(--mut);
     margin: 14px 0 4px;
-}
-.psec-h > .MuiButton-root {
-    margin-left: auto;
 }
 .psec .n {
     font-variant-numeric: tabular-nums;
@@ -1316,10 +1109,27 @@ code {
     padding: 2px 0;
     border-bottom: 1px dotted var(--rule);
 }
+.lines li:last-child {
+    border-bottom: 0;
+}
+/* An arrow's links (#31): clear of the title bar as an item's first line is, the words centred on the chips. */
+.arrow-details {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 10px;
+}
+.arrow-details .ichip {
+    vertical-align: middle;
+}
+/* An item's line and its status's chip, side by side. */
 .chips li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     min-width: 0;
 }
-/* An item chip (the Changes view's, a selected arrow's ends): its key on a faint ink, no colour of
+/* An item chip (a selected arrow's ends, the inherited waits): its key on a faint ink, no colour of
    its own (#120). */
 .ichip.MuiChip-root {
     background: color-mix(in srgb, var(--ink) 8%, transparent);
@@ -1344,25 +1154,13 @@ code {
     font-size: 11px;
     line-height: 16px;
 }
-.check .lvl {
-    font-weight: 700;
-    text-transform: capitalize;
-}
-.check.error .lvl {
-    color: var(--bad);
-}
-.check.warning .lvl {
-    color: var(--mui-palette-warning-main);
-}
-
-/* Editing (#361): the editors, the Changes dialog (#52). The graph marks no pending edit (#102). */
 /* A hovered arrow (the edge's `hover` state, #63): its line and its head (the hover marker) in the
    accent together, whatever kind of link it is. */
 .link.hover .link-line {
     stroke: var(--acc);
     stroke-width: 3;
 }
-.title-sec .title-text {
+.psec .title-text {
     margin: 0;
     font-weight: 600;
 }
@@ -1370,11 +1168,8 @@ code {
     margin: 0;
     font-size: 14px;
 }
-.picker {
-    margin-top: 6px;
-}
-/* A part's select (#82): status, type, a select field, each option after its colour's swatch
-   (#120), as the Filters menu shows them, in the field and in its list. */
+/* An option's name after its colour's swatch (#120), as the Filters menu shows it: the details'
+   Status, Type and select fields. */
 .opt-name {
     display: inline-flex;
     align-items: center;
@@ -1389,34 +1184,16 @@ code {
     white-space: nowrap;
 }
 .opt-names {
-    display: inline-flex;
-    gap: 14px;
-    max-width: 100%;
-    vertical-align: middle;
-}
-.opt-swatch {
-    margin-right: 10px;
-}
-.actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin: 6px 0 0;
-}
-.body-sec .actions,
-.title-sec .actions {
-    justify-content: flex-end;
-}
-.chips li.removable {
-    display: flex;
-    gap: 4px;
-    align-items: center;
-    justify-content: space-between;
+    gap: 2px 14px;
 }
 /* A row's item as a line (#120): the key, then the title cut with an ellipsis, a button that
-   jumps to it; then its status's small chip and the row's ×, which always fit. */
+   jumps to it; then its status's small chip, which always fits. */
+/* Its text starts where a plain value does, its hover background 4 px outside. */
 .iline.MuiButtonBase-root {
     flex: 1 1 0;
+    margin-left: -4px;
     min-width: 0;
     display: flex;
     gap: 6px;
@@ -1467,78 +1244,6 @@ code {
     font-size: 15px;
     margin: 12px 0 4px;
 }
-ol.ops {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 14px;
-}
-/* An op (#70): its item's chip, what it does, its flags, and the trash button at the line's right end. */
-ol.ops li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 0;
-    border-bottom: 1px dotted var(--rule);
-}
-/* The words take the room and wrap in place, so a long title keeps the chip and the trash on its line;
-   on a narrow window, rather than crushing the words, the flags and the trash wrap below them. */
-ol.ops .op-text {
-    flex: 1 1 12em;
-    min-width: 0;
-}
-/* The item's title (#103), a button revealing it on the graph, on its own line over what the op does. */
-ol.ops .op-title {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: left;
-    font: inherit;
-    font-weight: 600;
-}
-ol.ops .op-what {
-    display: block;
-}
-ol.ops li > .MuiChip-root,
-ol.ops .op-undo {
-    flex: none;
-}
-ol.ops .op-undo {
-    margin-left: auto;
-}
-.said {
-    margin-top: 6px;
-}
-.changes-sub {
-    color: var(--mut);
-    margin: 12px 0 8px;
-}
-.changes .problems-list {
-    margin-top: 12px;
-}
-.exported-row,
-.export-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-top: 12px;
-}
-.exported-row > p {
-    flex: 1;
-    min-width: 16em;
-}
-/* Discard all… at the row's right end. */
-.export-row .discard-all {
-    margin-left: auto;
-}
-.confirm {
-    margin-top: 8px;
-}
-
 @media (max-width: 899.98px) {
     .page {
         height: auto;
@@ -1548,86 +1253,16 @@ ol.ops .op-undo {
         flex-direction: column;
     }
 }
-/* Why a dragged link was refused (#376), clear of "Laying out…" and the zoom controls. */
-.graph > .notice {
-    position: absolute;
-    bottom: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    max-width: min(640px, 90%);
-    z-index: 5;
-}
-
 /* The selected arrow (#31), after the links' other rules so it wins over them: thicker, in the
-   accent, on top, its ends marked and its cards bordered in the accent (#64); the rest of the graph stays as it is. Its
-   grips, where it's one link between two cards, are React Flow's reconnect anchors, shown. */
+   accent, on top, its ends marked and its cards bordered in the accent (#64); the rest of the graph stays as it is. */
 .link.sel .link-line,
 .link.sel.hover .link-line {
     stroke: var(--acc);
     stroke-width: 4;
     opacity: 1;
 }
-.link.sel .link-end {
-    fill: var(--acc);
-    stroke: var(--panel);
-    stroke-width: 2;
-}
 .arrow.m-sel path {
     fill: var(--acc);
-}
-/* A selected arrow's reconnect anchors (#31) take the pointer but draw nothing (#41): grab the line
-   a little inside its end, the cursor the only sign. `pointer-events: all` hit-tests an unpainted
-   circle; anchors exist only on the selected arrow, the only reconnectable one. */
-.react-flow__edge.sel .react-flow__edgeupdater {
-    fill: transparent;
-    stroke: transparent;
-    cursor: grab;
-    pointer-events: all;
-}
-/* While an end is held (the graph's `data-moving`, from React Flow's reconnect start and end;
-   its own `updating` class on the edge only means the anchor is hovered), grabbing wherever the
-   pointer is: over the pane (its cursor is on `::before`), a card, or a handle. */
-.graph[data-moving],
-.graph[data-moving] *,
-.graph[data-moving] :is(.card, .box) .react-flow__handle,
-.graph[data-moving] .react-flow__pane::before {
-    cursor: grabbing;
-}
-.react-flow__edge.sel.updating .link-line {
-    opacity: 0.3;
-}
-/* A dangling arrow (#63): dashed in the accent, unfinished; its loose end a ghost dot where it was let
-   go. The ghost takes no pointer (its node's inline style): the arrow's reconnect anchor at that end
-   does, moved onto the dot (React Flow pushes it out by its radius along the handle's side). */
-.link.sel.dangling .link-line {
-    stroke-width: 2.5;
-    stroke-dasharray: 6 4;
-}
-.react-flow__edge.dangling .react-flow__edgeupdater-target {
-    transform: translateX(11px);
-}
-.react-flow__edge.dangling .react-flow__edgeupdater-source {
-    transform: translateX(-11px);
-}
-.ghost {
-    width: 100%;
-    height: 100%;
-    box-sizing: border-box;
-    border-radius: 50%;
-    background: var(--acc);
-    border: 2px solid var(--panel);
-}
-.ghost .react-flow__handle {
-    top: 50%;
-    left: 50%;
-    right: auto;
-    width: 1px;
-    height: 1px;
-    min-width: 0;
-    min-height: 0;
-    border: 0;
-    opacity: 0;
-    transform: translate(-50%, -50%);
 }
 /* A selected arrow's ends: a 3px border in the accent, as a node's one border (#64). */
 .card.arrow-end,
@@ -1640,14 +1275,4 @@ ol.ops .op-undo {
     color: var(--acc);
     border-width: 2px;
     z-index: 1001;
-}
-.arrow-actions {
-    margin: 8px 0 4px;
-}
-/* A merged arrow's links each carry their own × (#40). */
-.arrow-details .link-x {
-    margin-left: 4px;
-    padding: 0 6px;
-    font-size: 16px;
-    line-height: 1.4;
 }

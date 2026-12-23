@@ -9,12 +9,6 @@ describe("issue-graph validate", () => {
         expect(out).toMatch(/valid input@2\.0 from PLAT, as of 2026-12-01T12:00:00Z: 14 items, 4 statuses\.$/);
     });
 
-    it("summarises a valid changeset", () => {
-        const { out, code } = run(["validate", here("fixtures/changesets/example.json")]);
-        expect(code).toBe(0);
-        expect(out).toMatch(/valid changeset@2\.0, against 2026-12-01T12:00:00Z: 5 ops\.$/);
-    });
-
     it("says when a file can't be read", () => {
         const { out, code } = run(["validate", here("fixtures/nowhere.json")]);
         expect(code).toBe(1);
@@ -53,7 +47,6 @@ describe("issue-graph report", () => {
         const refused = run(["report", here("fixtures/broken/dangling-parent.json")]);
         expect(refused.code).toBe(1);
         expect(refused.out).toMatch(/refused, 1 problem:\n\$\.items/);
-        expect(run(["report", here("fixtures/changesets/example.json")]).code).toBe(1);
     });
 });
 

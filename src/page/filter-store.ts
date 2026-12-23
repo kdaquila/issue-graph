@@ -1,6 +1,5 @@
 // The filters' slice of the page's store (#360): what's picked, saved per source in localStorage,
-// and what the view derives from it. Kept apart from store.ts, which spreads it in, so the edits'
-// slice (#361) and this one don't touch each other (.claude/rules/filters.md).
+// and what the view derives from it. Kept apart from store.ts, which spreads it in (.claude/rules/filters.md).
 import type { Input } from "../../schema/input.ts";
 import type { Analysis } from "../core/analyse.ts";
 import type { Model } from "../core/model.ts";

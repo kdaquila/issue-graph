@@ -2,12 +2,11 @@
 // The page: loads what its address names (useLoad.ts, #140), a repository or the home page, then
 // shows the address row (#36; the mark and the name at its left since #103, which removed the header
 // row), the bar, the graph with its status bar (the graph's age at its right end, #103) and the side
-// panel (Details and Changes, #103); with no graph, what there is instead, under the address row.
+// panel; with no graph, what there is instead, under the address row.
 // Everything sits in the app's one MUI theme (theme.ts, #394), MUI's styles in `@layer mui` so
 // style.css's plain rules override them without a fight over specificity.
 import Button from "@mui/material/Button";
 import CssBaseline from "@mui/material/CssBaseline";
-import Divider from "@mui/material/Divider";
 import LinearProgress from "@mui/material/LinearProgress";
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
@@ -18,12 +17,10 @@ import { projectAt, projectName } from "../server/project.ts";
 import { AddressRow } from "./AddressBar.tsx";
 import { workerEngine } from "./engine.ts";
 import { Main } from "./Dock.tsx";
-import { useUndoKeys } from "./EditControls.tsx";
 import { FilterChips, FilterNote, Filters } from "./Filters.tsx";
 import { Home } from "./Home.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import type { Loaded } from "./load.ts";
-import { MoreMenu } from "./MoreMenu.tsx";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -73,7 +70,6 @@ function Page({ engine, fetcher, now, path, go }: PageProps) {
     const loaded = useGraph((s) => s.loaded);
     const select = useGraph((s) => s.select);
     const retry = useLoad(fetcher, path);
-    useUndoKeys();
 
     // The tab says which repository it shows: several can be open at once.
     const project = projectAt(path);
@@ -168,9 +164,6 @@ function Body({ loaded, name, engine, now, retry }: BodyProps) {
                     <Toolbar>
                         <ViewMenu />
                         <Filters />
-                        {/* File Explorer's rule before its ⋯ (#94). */}
-                        <Divider orientation="vertical" component="div" className="bar-sep" />
-                        <MoreMenu />
                         <FilterChips />
                         <FilterNote />
                     </Toolbar>
