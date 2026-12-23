@@ -346,7 +346,7 @@ describe("a repository's page", () => {
     it("says so when the app's own server has stopped", async () => {
         const stopped = (() => Promise.reject(new TypeError("Failed to fetch"))) as typeof fetch;
         render(createElement(App, { engine, fetcher: stopped, path: PATH, now }));
-        expect((await screen.findByRole("alert")).textContent).toMatch(/npm run serve/);
+        expect((await screen.findByRole("alert")).textContent).toMatch(/npm run start/);
     });
 });
 

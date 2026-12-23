@@ -1,4 +1,4 @@
-// Vite serves the page in `npm run dev` and in `npm run serve` (a build plus `vite preview`), and,
+// Vite serves the page in `npm run dev` and in `npm run start` (a build plus `vite preview`), and,
 // ahead of its files, the app's own requests (src/server/http.ts): each repository's snapshot, kept in
 // `.data/` beside the app and read again from GitHub as its page loads. `ISSUE_GRAPH_INPUT` names one
 // file (relative to the folder npm was run from) for `/` to show instead of the home page, never

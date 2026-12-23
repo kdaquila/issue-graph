@@ -55,7 +55,7 @@ async function ask(fetcher: typeof fetch, url: string, init?: RequestInit): Prom
     try {
         response = await fetcher(url, { cache: "no-store", ...init });
     } catch {
-        throw new Error("The app's own server doesn't answer. Is `npm run serve` still running?");
+        throw new Error("The app's own server doesn't answer. Is `npm run start` still running?");
     }
     if (response.ok) return response;
     const said = (await response.json().catch(() => null)) as { message?: unknown } | null;
