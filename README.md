@@ -30,11 +30,13 @@ It builds the page, then serves it until you stop it (Ctrl+C). One server shows 
 
 **How it refreshes.** The first visit reads every issue, which can take up to half a minute for a few hundred. After that the last snapshot shows at once, and a fresh one takes its place without moving what you're looking at. Only loading the page refreshes it, so reload to refresh again (a snapshot under 30 seconds old is reused). If GitHub can't be reached, the graph stays as it was, and the page says why, with a **Try again** button.
 
-**The port is fixed,** so bookmarks keep working: if 5181 is taken, the server says so and stops. To use another:
+**The port is fixed,** so bookmarks keep working: if another program has 5181, the server says so and stops. To use another port:
 
 ```
 npm run serve -- --port 5190
 ```
+
+Only one server runs per clone, whatever the port. If it says "Found another Vite preview process for this project", yours is already running: use that one, or stop it first.
 
 **To update the app,** stop the server, then:
 
@@ -55,7 +57,7 @@ Your snapshots are in the clone's `.data/` folder, which git ignores, so they st
 - **Filters** also narrows by type, field, milestone, label and person, or to everything under one issue (right-click a card and pick **Show only under**). A parent of a match stays, drawn quieter.
 - **View** opens or closes every box, resets the view, picks which field the cards show as their chip (**Card chip**), and hides the fields you don't use (**Manage fields**).
 - **The top row** shows where the selected issue sits, each step a click away, and **Search** finds an issue by number or title.
-- **The bar under the graph** counts the issues shown and says how old the snapshot is.
+- **The bar under the graph** counts the issues the filters keep, those inside closed boxes too, and says how old the snapshot is.
 
 What's open, the filters and the card chip are remembered in your browser, for each repository.
 
@@ -73,13 +75,15 @@ npm run issue-graph -- report .data/github/<owner>/<name>/input.json
 
 ## Another tracker
 
-The graph knows no tracker: it reads the app's own format, `issue-graph/input@2`. GitHub is the only one the app reads by itself, but any program can write such a file: [docs/producing-input.md](docs/producing-input.md) is the contract, and [schema/input.schema.json](schema/input.schema.json) the format. To show one at `http://127.0.0.1:5181/`, in place of the list of repositories, name it in `ISSUE_GRAPH_INPUT` when you start the server. In PowerShell:
+The graph knows no tracker: it reads the app's own format, `issue-graph/input@2`. GitHub is the only one the app reads by itself, but any program can write such a file: [docs/producing-input.md](docs/producing-input.md) is the contract, and [schema/input.schema.json](schema/input.schema.json) the format. To show one at `http://127.0.0.1:5181/`, in place of the list of repositories, stop the server if it's running, then name the file in `ISSUE_GRAPH_INPUT` as you start it again. In PowerShell:
 
 ```powershell
 $env:ISSUE_GRAPH_INPUT = "<file>"; npm run serve
 ```
 
-In a Unix shell:
+PowerShell keeps that setting until the terminal is closed. To get the list of repositories back, start the server from a new terminal, or clear it first with `Remove-Item Env:ISSUE_GRAPH_INPUT`.
+
+In a Unix shell, where it lasts for the one command:
 
 ```sh
 ISSUE_GRAPH_INPUT=<file> npm run serve

@@ -278,7 +278,7 @@ export async function fetchInput(
                   },
               ];
 
-    // Types and fields, with GitHub's ids kept in ext for whoever writes back.
+    // Types and fields, with GitHub's ids kept in ext, which nothing in the app reads.
     const typeId = slugger();
     const types = (repo.issueTypes?.nodes ?? []).map((t) => ({
         id: typeId(t.name),
