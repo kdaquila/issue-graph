@@ -1,5 +1,5 @@
 // The server's own requests, ahead of the app's files (vite.config.ts), in `npm run dev` and `npm run
-// serve` alike (.claude/rules/stack.md):
+// start` alike (.claude/rules/stack.md):
 //
 //   GET  /-/input.json                       the file ISSUE_GRAPH_INPUT names; 204 without one
 //   GET  /-/projects                         the projects opened before

@@ -20,7 +20,7 @@ npm install
 ## Use it
 
 ```
-npm run serve
+npm run start
 ```
 
 It builds the page, then serves it until you stop it (Ctrl+C). One server shows every repository your `gh` login can read:
@@ -33,7 +33,7 @@ It builds the page, then serves it until you stop it (Ctrl+C). One server shows 
 **The port is fixed,** so bookmarks keep working: if another program has 5181, the server says so and stops. To use another port:
 
 ```
-npm run serve -- --port 5190
+npm run start -- --port 5190
 ```
 
 Only one server runs per clone, whatever the port. If it says "Found another Vite preview process for this project", yours is already running: use that one, or stop it first.
@@ -43,7 +43,7 @@ Only one server runs per clone, whatever the port. If it says "Found another Vit
 ```
 git pull
 npm install
-npm run serve
+npm run start
 ```
 
 Your snapshots are in the clone's `.data/` folder, which git ignores, so they stay.
@@ -78,7 +78,7 @@ npm run issue-graph -- report .data/github/<owner>/<name>/input.json
 The graph knows no tracker: it reads the app's own format, `issue-graph/input@2`. GitHub is the only one the app reads by itself, but any program can write such a file: [docs/producing-input.md](docs/producing-input.md) is the contract, and [schema/input.schema.json](schema/input.schema.json) the format. To show one at `http://127.0.0.1:5181/`, in place of the list of repositories, stop the server if it's running, then name the file in `ISSUE_GRAPH_INPUT` as you start it again. In PowerShell:
 
 ```powershell
-$env:ISSUE_GRAPH_INPUT = "<file>"; npm run serve
+$env:ISSUE_GRAPH_INPUT = "<file>"; npm run start
 ```
 
 PowerShell keeps that setting until the terminal is closed. To get the list of repositories back, start the server from a new terminal, or clear it first with `Remove-Item Env:ISSUE_GRAPH_INPUT`.
@@ -86,7 +86,7 @@ PowerShell keeps that setting until the terminal is closed. To get the list of r
 In a Unix shell, where it lasts for the one command:
 
 ```sh
-ISSUE_GRAPH_INPUT=<file> npm run serve
+ISSUE_GRAPH_INPUT=<file> npm run start
 ```
 
 The page reads the file again on each load, and never refreshes it.

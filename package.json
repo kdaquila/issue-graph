@@ -10,6 +10,7 @@
     },
     "scripts": {
         "dev": "vite",
+        "start": "vite build && vite preview",
         "serve": "vite build && vite preview",
         "build": "vite build",
         "issue-graph": "node src/cli/main.ts",
