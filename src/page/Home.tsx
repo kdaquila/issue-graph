@@ -126,6 +126,9 @@ function OpenBox({ choicesFor, go }: { choicesFor: (text: string) => Choice[]; g
                 // Only once something's typed: Enter in a box just clicked opens nothing by chance.
                 autoHighlight={typed}
                 clearOnBlur={false}
+                // The arrow's names: MUI's "Open" is the button's here.
+                openText="Show the repositories"
+                closeText="Hide the repositories"
                 noOptionsText="No match. Type another's as owner/name."
                 renderOption={({ key, ...props }, c) => (
                     <li key={key} {...props} className={`${props.className ?? ""} home-choice`}>

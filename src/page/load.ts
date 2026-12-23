@@ -1,5 +1,6 @@
 // What the page asks its local server for (src/server/http.ts), read and validated: a repository's
-// saved snapshot and a refreshed one, the repositories opened before and the person's own, or a developer's one file.
+// saved snapshot and a refreshed one, the repositories opened before and the person's own, or a
+// developer's one file.
 import type { Input } from "../../schema/input.ts";
 import type { Problem } from "../core/problems.ts";
 import { formatProblem } from "../core/problems.ts";

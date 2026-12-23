@@ -13,6 +13,12 @@ export interface Connection<T> {
     nodes: T[];
 }
 
+/** One page of `ISSUE_LIST_QUERY`. */
+export interface IssueListPage {
+    pageInfo: PageInfo;
+    edges: { cursor: string; node: { id: string } }[];
+}
+
 export interface IssueRef {
     id: string;
     number: number;
@@ -182,11 +188,26 @@ query Repositories($after: String) {
   }
 }`;
 
-/** Issues come 50 a page: their bodies make the pages heavy. */
+const ISSUES_ORDER = "states: [OPEN, CLOSED], orderBy: { field: CREATED_AT, direction: ASC }";
+
+/** The issues' ids and cursors alone: quick to read, and where each page of the issues themselves starts. */
+export const ISSUE_LIST_QUERY = `
+query IssueList($owner: String!, $name: String!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 100, after: $after, ${ISSUES_ORDER}) {
+      pageInfo { hasNextPage endCursor }
+      edges { cursor node { id } }
+    }
+  }
+}`;
+
+/** Issues come this many a page: their bodies make the pages heavy. */
+export const ISSUES_PAGE = 25;
+
 export const ISSUES_QUERY = `
 query Issues($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    issues(first: 50, after: $after, states: [OPEN, CLOSED], orderBy: { field: CREATED_AT, direction: ASC }) {
+    issues(first: ${ISSUES_PAGE}, after: $after, ${ISSUES_ORDER}) {
       pageInfo { hasNextPage endCursor }
       nodes { ...IssueParts }
     }

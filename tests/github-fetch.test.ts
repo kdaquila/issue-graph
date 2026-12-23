@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cantRun, Failed, fetchInput, main, parseArgs, type Gh, whyFailed } from "../recipes/github/fetch.ts";
 import { validateInput } from "../src/core/validate.ts";
-import { fakeGh } from "./fake-gh.ts";
+import { fakeGh, ISSUES, type RecordedIssue } from "./fake-gh.ts";
 
 const NOW = new Date("2026-12-19T10:00:00.500Z");
 
@@ -169,6 +169,114 @@ describe("fetchInput", async () => {
 
     it("passes GitHub's errors on", async () => {
         await expect(fetchInput(failingGh, { repo: "a/b" }, NOW)).rejects.toThrow(Failed);
+    });
+});
+
+/** A repository of `n` issues, copies of one of the recording's. */
+const many = (n: number): RecordedIssue[] =>
+    Array.from({ length: n }, (_, k) => ({
+        ...structuredClone(ISSUES.find((i) => i.number === 355)!),
+        id: `I_${k + 1}`,
+        number: k + 1,
+        parent: null,
+        subIssues: { totalCount: 0, nodes: [] },
+        blockedBy: { totalCount: 0, nodes: [] },
+    }));
+const numbers = (n: number) => Array.from({ length: n }, (_, k) => String(k + 1));
+const pages = (gh: { calls: string[] }) => gh.calls.filter((op) => op === "Issues").length;
+const read = async (gh: Gh) => (await fetchInput(gh, {}, NOW)).input.items.map((i) => i.id);
+
+describe("reading the issues' pages side by side", () => {
+    it.each([
+        [0, 1],
+        [1, 1],
+        [25, 1],
+        [26, 2],
+        [100, 4],
+        [101, 5],
+        [230, 10],
+    ])("%i issues in %i pages, each once", async (n, expected) => {
+        const gh = fakeGh(undefined, many(n));
+        expect(await read(gh)).toEqual(numbers(n));
+        expect(pages(gh)).toBe(expected);
+    });
+
+    it("several at once but never more than eight, whatever order they answer in", async () => {
+        const answers = fakeGh(undefined, many(900));
+        let running = 0;
+        let most = 0;
+        let turn = 0;
+        const gh: Gh = async (args, input) => {
+            most = Math.max(most, ++running);
+            // The pages are slow, as the real ones are beside the list.
+            const slow = input?.includes("query Issues(") === true ? 40 : 0;
+            await new Promise((done) => setTimeout(done, slow + ((turn++ * 7) % 5)));
+            running--;
+            return answers(args, input);
+        };
+        expect(await read(gh)).toEqual(numbers(900));
+        expect(most).toBe(8);
+    });
+
+    it("gives what's left, each once, when an issue is deleted while they're read", async () => {
+        const issues = many(120);
+        const gh = fakeGh((op) => {
+            // Listed, then gone before its page is read, so the first page ends with the second's first.
+            if (op === "IssueList" && issues[2]?.id === "I_3") issues.splice(2, 1);
+        }, issues);
+        const slow: Gh = async (args, input) => {
+            if (input?.includes("query Issues(") === true) await new Promise((done) => setTimeout(done, 5));
+            return gh(args, input);
+        };
+        expect(await read(slow)).toEqual(numbers(120).filter((n) => n !== "3"));
+    });
+
+    it("reads them again in turn when a page misses one listed", async () => {
+        let missed = false;
+        const gh = fakeGh((op, data) => {
+            if (op !== "Issues" || missed) return;
+            missed = true;
+            (data["repository"] as { issues: { nodes: unknown[] } }).issues.nodes.pop();
+        }, many(120));
+        expect(await read(gh)).toEqual(numbers(120));
+        expect(pages(gh)).toBe(10);
+    });
+
+    it("stops at the first failure, with its reason, and asks for nothing more", async () => {
+        const answers = fakeGh(undefined, many(900));
+        let asked = 0;
+        const gh: Gh = async (args, input) => {
+            asked++;
+            await new Promise((done) => setTimeout(done, 1));
+            if (input?.includes('"after":"after I_100"') === true && input.includes("query Issues("))
+                throw new Failed("GitHub can't be reached.");
+            return answers(args, input);
+        };
+        await expect(read(gh)).rejects.toThrow(/^GitHub can't be reached\.$/);
+        const then = asked;
+        await new Promise((done) => setTimeout(done, 30));
+        expect(asked).toBe(then);
+        expect(then).toBeLessThan(20);
+    });
+});
+
+describe("two failures at once", () => {
+    it("gives the first one's reason, without waiting for the calls still running", async () => {
+        const answers = fakeGh();
+        const gh: Gh = async (args, input) => {
+            if (input?.includes("query Issues(") === true) {
+                await new Promise((done) => setTimeout(done, 5));
+                throw new Failed("The first.");
+            }
+            if (input?.includes("query Labels(") === true) {
+                await new Promise((done) => setTimeout(done, 20));
+                throw new Failed("The second.");
+            }
+            // The list of issues never answers.
+            if (input?.includes("query IssueList(") === true) await new Promise(() => {});
+            return answers(args, input);
+        };
+        await expect(fetchInput(gh, {}, NOW)).rejects.toThrow(/^The first\.$/);
     });
 });
 
