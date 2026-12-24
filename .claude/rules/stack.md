@@ -9,6 +9,7 @@ paths:
     - ".oxlintrc.json"
     - ".prettierrc.json"
     - "src/**"
+    - "tests/port.test.ts"
     - "tests/server.test.ts"
     - "THIRD_PARTY_NOTICES"
     - "README.md"
@@ -36,7 +37,7 @@ paths:
 - **The next free port (#157; the owner, 2026-12-23: "have the app open on different ports if 5181 is busy", within a range),** over the fixed address of #140. Settled while building (the agent's calls):
     - 5181 to 5199, over a wider range: more than anyone runs at once, and short enough that a full one means something is wrong.
     - A search of the app's own, over Vite's (`strictPort: false`): Vite's goes on to 65535, and would also move a port asked for with `--port`.
-    - Vite's lock off, over keeping one `start` per clone: a busy 5181 is most often the app itself. Two servers may share `.data/`, since a snapshot is written whole (`writeAtomic`); at worst both fetch the same one.
+    - Vite's lock off, over keeping one `start` per clone: a busy 5181 is most often the app itself. Two servers may share `.data/`, since a snapshot is written whole (`writeAtomic`); at worst both fetch the same one. They share `dist/` too: the second's build empties it, so a page loaded from the first at that moment gets a 404 (about 250 ms, measured), and the first serves the new build from then on, over its old server code if that changed. Accepted, over a build folder per server.
     - A port held on every address counts as busy, as Vite's own search has it: Windows lets both listen.
     - What the browser saves (the filters, what's open, the panel's width) is kept per address, so another port starts with none of it. Accepted: the README says so.
 - **The plugin retired (#142; the owner, 2026-12-23, #139):** from `v0.1.0` to `v0.9.0` the repository was also a Claude Code plugin and its own marketplace (open-grand-piano #365), whose skill had an agent fetch a project's issues into the plugin's data folder, in the folder an `issue-graph where` command printed (#10), and serve them. The server reads GitHub itself now (#140), so no agent is needed. The manifest, the skill, `where` and their rule are gone; they're in git history before #142, with the reasons for each. A project pinned to one of those tags keeps working; an install that isn't pinned can't update from `main` any more, which has no manifest. Settled while building (#142, the agent's calls):

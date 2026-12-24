@@ -36,7 +36,7 @@ It builds the page, then serves it until you stop it (Ctrl+C). One server shows 
 npm run start -- --port 5190
 ```
 
-With `--port`, a busy port stops the server rather than moving it. Starting the app while it's already running gives you a second copy on the next port; stop either with Ctrl+C.
+With `--port`, a busy port stops the server rather than moving it. Starting the app while it's already running gives you a second copy on the next port; stop either with Ctrl+C. Both serve the same build, so if a page fails to load just as the second starts, reload it, and after an update restart them all.
 
 **To update the app,** stop the server, then:
 

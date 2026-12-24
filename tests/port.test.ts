@@ -46,7 +46,7 @@ describe("the port", () => {
 
     it("says so when the whole range is taken, and how to pick another", async () => {
         const busy = await hold(0, HOST);
-        await expect(freePort({ from: busy, to: busy })).rejects.toThrow(/in use\..*--port <n>/);
+        await expect(freePort({ from: busy, to: busy })).rejects.toThrow(/busy or reserved\..*--port <n>/);
     });
 
     it("comes from the app's range for `npm run start`, unless one is asked for, which is never swapped", async () => {

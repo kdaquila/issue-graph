@@ -39,6 +39,6 @@ export async function freePort({ from, to }: { readonly from: number; readonly t
         if (await isFree(port)) return port;
     }
     throw new Error(
-        `Every port from ${from} to ${to} is in use. Stop a program using one, or pick another: npm run start -- --port <n>`,
+        `Every port from ${from} to ${to} is busy or reserved. Stop a program using one, or pick another: npm run start -- --port <n>`,
     );
 }

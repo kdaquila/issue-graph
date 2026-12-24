@@ -47,7 +47,7 @@ function nextFreePort(): Plugin {
         },
         configResolved({ logger }) {
             if (port !== undefined && port !== PORTS.from)
-                logger.info(`Port ${PORTS.from} is in use, so this one is on ${port}.`);
+                logger.info(`Port ${PORTS.from} isn't available, so this one is on ${port}.`);
         },
     };
 }
