@@ -10,8 +10,8 @@
     },
     "scripts": {
         "dev": "vite",
-        "start": "vite build && vite preview",
-        "serve": "vite build && vite preview",
+        "start": "vite build && vite preview --bypass-lock",
+        "serve": "vite build && vite preview --bypass-lock",
         "build": "vite build",
         "issue-graph": "node src/cli/main.ts",
         "fetch:github": "node recipes/github/fetch.ts",

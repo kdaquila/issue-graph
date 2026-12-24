@@ -11,6 +11,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { githubSource } from "./recipes/github/source.ts";
 import { createHandler } from "./src/server/http.ts";
+import { HOST, PORTS, freePort } from "./src/server/port.ts";
 import { createSnapshots } from "./src/server/snapshots.ts";
 
 const DATA = fileURLToPath(new URL(".data", import.meta.url));
@@ -27,6 +28,26 @@ function localData(): Plugin {
         },
         configurePreviewServer(server) {
             server.middlewares.use(handler);
+        },
+    };
+}
+
+/**
+ * Serves `npm run start` on the first free port of the app's range (src/server/port.ts). A port asked
+ * for with `-- --port <n>` is that one or none. Dev isn't touched: it has its own port.
+ */
+function nextFreePort(): Plugin {
+    let port: number | undefined;
+    return {
+        name: "issue-graph-next-free-port",
+        async config(config, { isPreview }) {
+            if (isPreview !== true || config.preview?.port !== undefined) return undefined;
+            port = await freePort();
+            return { preview: { port } };
+        },
+        configResolved({ logger }) {
+            if (port !== undefined && port !== PORTS.from)
+                logger.info(`Port ${PORTS.from} isn't available, so this one is on ${port}.`);
         },
     };
 }
@@ -55,9 +76,9 @@ export default defineConfig({
     root: "src/page",
     // Served from this machine only, so a chunk's size costs no download: ELK alone is 1.5 MB.
     build: { outDir: "../../dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
-    plugins: [react(), localData(), quietDirective()],
+    plugins: [react(), localData(), nextFreePort(), quietDirective()],
     server: {
-        host: "127.0.0.1",
+        host: HOST,
         port: 5180,
         strictPort: false,
         // In dev Vite serves any file under the clone (`/@fs/…`), to every local port's page by default:
@@ -65,6 +86,6 @@ export default defineConfig({
         cors: false,
         fs: { deny: [...VITE_DENIES, "**/.data/**"] },
     },
-    // A fixed address: with 5181 taken it says so and stops, rather than moving to another port.
-    preview: { host: "127.0.0.1", port: 5181, strictPort: true },
+    // Its port is nextFreePort's; strict, so one asked for by name is never swapped for another.
+    preview: { host: HOST, strictPort: true },
 });

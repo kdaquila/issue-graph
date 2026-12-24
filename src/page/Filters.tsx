@@ -567,7 +567,7 @@ export interface ChoiceOption {
     readonly name: string;
     readonly count?: number;
     readonly color?: string;
-    /** A heading the option sits under (a status's category). */
+    /** A heading the option sits under (a milestone's, Open or Closed). */
     readonly group?: string;
     /** How far to indent it (Under's tree, #130). */
     readonly depth?: number;
