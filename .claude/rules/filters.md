@@ -35,7 +35,7 @@ The page's filters (#360, #375, #21, #30, #33, #77, #92, #130, #131, #132): what
 
 ## Why and sources
 
-- No Open, Active and Closed headings in Status's list (the owner, 2026-12-23): with four statuses (#155) each heading held one or two rows. The order stays, and a milestone list keeps its Open and Closed, which say what its names don't.
+- No Open, Active and Closed headings in Status's list (#157; the owner, 2026-12-23): with four statuses (#155) each heading held one or two rows. The order stays, and a milestone list keeps its Open and Closed, which say what its names don't.
 - What ships first, the combobox, or within and across, and saving by field id: #354, section 7, and #360's spec; the combobox's look and keys are the owner's choices on the lanes page (#346).
 - Settled while building (#360, 2026-12-19, the agent's calls in batch mode):
     - Hide rather than fade what the filters don't keep: #359's seam offered both; hiding reuses stand-ins and links (a hidden item's links go with it), keeps ELK's work small, and is what "a closed box … shows n match" implies. Fading would keep every link on screen.

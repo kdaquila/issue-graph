@@ -33,7 +33,7 @@ paths:
 
 ## Why and sources
 
-- **The next free port (the owner, 2026-12-23: "have the app open on different ports if 5181 is busy", within a range),** over the fixed address of #140. Settled while building (the agent's calls):
+- **The next free port (#157; the owner, 2026-12-23: "have the app open on different ports if 5181 is busy", within a range),** over the fixed address of #140. Settled while building (the agent's calls):
     - 5181 to 5199, over a wider range: more than anyone runs at once, and short enough that a full one means something is wrong.
     - A search of the app's own, over Vite's (`strictPort: false`): Vite's goes on to 65535, and would also move a port asked for with `--port`.
     - Vite's lock off, over keeping one `start` per clone: a busy 5181 is most often the app itself. Two servers may share `.data/`, since a snapshot is written whole (`writeAtomic`); at worst both fetch the same one.
@@ -73,4 +73,4 @@ paths:
     - Vite in dev also serves any file under the clone (`/@fs/…`), to every local port's page by default, the snapshots among them (found in review, reproduced): `.data/` is denied (`server.fs.deny`, beside Vite's own list, which naming one replaces) and `cors` is off, both held by a test on the real configuration. `vite preview` serves only the build.
     - The app's requests are under `/-/`, over `/data/`, which hid the repositories of a GitHub owner called `data` (found in review).
     - Vite checks `Host` and the port by itself, but lets any IP address and any `.localhost` name through, and answers other local ports' pages; the handler's own check is stricter, and tested.
-    - (Until the next free port, above.) The port taken, tried on 2026-12-23 with a server already on 5181: "Error: Port 5181 is already in use", exit 1. A second `vite preview` from the same clone, on a free port of its own, stopped too: Vite 8.4.1's lock (`vite/dist/node/cli.js`) compares the command, root, config and mode, not the port.
+    - (Until #157.) The port taken, tried on 2026-12-23 with a server already on 5181: "Error: Port 5181 is already in use", exit 1. A second `vite preview` from the same clone, on a free port of its own, stopped too: Vite 8.4.1's lock (`vite/dist/node/cli.js`) compares the command, root, config and mode, not the port.
