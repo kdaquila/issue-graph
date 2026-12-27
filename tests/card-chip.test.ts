@@ -53,6 +53,18 @@ describe("Card chip", () => {
         expect(plat.map((s) => s.color)).toEqual([PALETTE[0], PALETTE[1], PALETTE[2]]);
     });
 
+    it("keeps the chips of the options picked alone, each in the colour it has among them all (#161)", () => {
+        const list = facets(fielded.model.input);
+        const id = [...fielded.model.items.values()].find((i) => {
+            const v = i.fields?.["cf-plat"];
+            return Array.isArray(v) && v.length > 1;
+        })!.id;
+        const every = cardChips(fielded.model, list, "field:cf-plat")!.chips(id);
+        const last = every.at(-1)!;
+        expect(cardChips(fielded.model, list, "field:cf-plat", new Set([last.id]))!.chips(id)).toEqual([last]);
+        expect(cardChips(fielded.model, list, "field:cf-plat", new Set())!.chips(id)).toEqual([]);
+    });
+
     it("gives a status the app's colour by default, and its own from the input where it has one", () => {
         const input = structuredClone(sample.model.input);
         const colours = () => {

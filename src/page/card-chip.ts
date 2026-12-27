@@ -71,12 +71,20 @@ export function optionSwatches(facet: Facet): ReadonlyMap<string, Swatch> | null
 
 const NO_CHIPS: readonly Swatch[] = [];
 
-/** The chips of a model by a facet; null when the facet is null or not one of the input's. */
-export function cardChips(model: Model, facets: readonly Facet[], id: string | null): CardChips | null {
+/**
+ * The chips of a model by a facet; null when the facet is null or not one of the input's. `only`
+ * keeps the chips of those options (the labels picked, #161), each in the colour it has among them all.
+ */
+export function cardChips(
+    model: Model,
+    facets: readonly Facet[],
+    id: string | null,
+    only: ReadonlySet<string> | null = null,
+): CardChips | null {
     const facet = id === null ? undefined : facets.find((f) => f.id === id);
     if (facet === undefined) return null;
     const list = swatches(facet);
-    const order = new Map(list.map((s, i) => [s.id, i]));
+    const order = new Map(list.flatMap((s, i) => (only === null || only.has(s.id) ? [[s.id, i] as const] : [])));
     const memo = new Map<string, readonly Swatch[]>();
     const chips = (itemId: string): readonly Swatch[] => {
         const known = memo.get(itemId);
