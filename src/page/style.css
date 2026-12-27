@@ -707,6 +707,10 @@ code {
     padding: 4px;
     border-radius: 0;
 }
+/* Expand all or Collapse all (#159), disabled: React Flow dims only a fill, and the glyph is stroked. */
+.toggle-all:disabled .glyph {
+    stroke-opacity: 0.4;
+}
 /* A card and an open box's header are one two-line header (#64): the title on the first line, cut
    with an ellipsis (the full title in a hover card), and the key, the card chip's field's chips
    (#110) on the second; the toggle (a down chevron to open, an up one to close,

@@ -1,5 +1,6 @@
 // The View menu (#62), first in the bar, left of Filters: a "View" button with an eye and a ⌄ (#72), opening a
-// menu of Expand all, Collapse all and Reset view (each runs and closes the menu), Card chip
+// menu of Reset view (it runs and closes the menu; Expand all and Collapse all are a button on the
+// canvas since #159, Graph.tsx), Card chip
 // (#110; Color by until then), whose choices open beside the menu as a filter's do in the Filters menu (#30), or in
 // its place on a narrow window, and Manage fields (#92), a dialog over the menu, which stays open
 // behind it. Opening the menu changes nothing in the view. MUI's, in the Filters menu's style; each
@@ -12,7 +13,7 @@ import MenuList from "@mui/material/MenuList";
 import Popover from "@mui/material/Popover";
 import { useRef, useState } from "react";
 import { CardChipChoices, useCardChipName } from "./CardChip.tsx";
-import { COLLAPSE, DROP, EXPAND, EYE, Glyph, RESET, SWITCH } from "./glyph.tsx";
+import { DROP, EYE, Glyph, RESET, SWITCH } from "./glyph.tsx";
 import { ManageFields } from "./ManageFields.tsx";
 import { keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useGraph } from "./store.ts";
@@ -23,8 +24,6 @@ type Open = null | { readonly row: HTMLElement; readonly side: Side };
 
 export function ViewMenu() {
     const analysis = useGraph((s) => s.analysis);
-    const expandAll = useGraph((s) => s.expandAll);
-    const collapseAll = useGraph((s) => s.collapseAll);
     const resetView = useGraph((s) => s.resetView);
     const cardChip = useCardChipName();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -73,19 +72,8 @@ export function ViewMenu() {
         ) : (
             <>
                 <MenuList ref={rowsRef} className="fm-rows vm-rows" aria-label="View">
-                    <MenuItem autoFocus={!back} onClick={run(expandAll)}>
-                        <ListItemIcon>
-                            <Glyph d={EXPAND} />
-                        </ListItemIcon>
-                        <ListItemText>Expand all</ListItemText>
-                    </MenuItem>
-                    <MenuItem onClick={run(collapseAll)}>
-                        <ListItemIcon>
-                            <Glyph d={COLLAPSE} />
-                        </ListItemIcon>
-                        <ListItemText>Collapse all</ListItemText>
-                    </MenuItem>
                     <MenuItem
+                        autoFocus={!back}
                         onClick={run(resetView)}
                         title="Close every box, hide done items, clear the selection and the filters, and show Status on the cards"
                     >
