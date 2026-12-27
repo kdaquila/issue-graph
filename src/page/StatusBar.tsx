@@ -1,7 +1,7 @@
 // The status bar (#94): a thin bar along the bottom of the graph's pane, not under the Details panel,
 // as File Explorer has its "N items" bar; the filters' match count at its left, and at its right end
 // how old the graph is (#103, #140): "As of 3 h ago, refreshing…", without the source's name, which
-// the address bar shows (#115), warning when it's over a day old.
+// the address bar shows (#115), and how many issues are read so far (#163), warning when it's over a day old.
 // It sits below the canvas rather than over it, so neither the graph nor its controls
 // are ever under it, and the canvas is that much shorter.
 import Alert from "@mui/material/Alert";
@@ -11,6 +11,7 @@ import Typography from "@mui/material/Typography";
 import { useEffect, useState, type MouseEvent } from "react";
 import { age } from "./describe.ts";
 import { MatchCount } from "./Filters.tsx";
+import { countOf } from "./RefreshLine.tsx";
 import { useGraph } from "./store.ts";
 
 export function StatusBar({ now }: { now: () => number }) {
@@ -19,9 +20,26 @@ export function StatusBar({ now }: { now: () => number }) {
     return (
         <Box className="status-bar" role="status" aria-label="Status" tabIndex={-1}>
             <MatchCount />
+            <Updated />
             <SourceLine now={now} />
         </Box>
     );
+}
+
+/** How long "Updated" stays. */
+export const UPDATED_MS = 4000;
+
+/** Says for a moment that a fresh graph has taken the old one's place (#163). In the live region: it's news. */
+function Updated() {
+    const freshness = useGraph((s) => s.freshness);
+    // The swap it has been said for, until another.
+    const [said, setSaid] = useState<typeof freshness | null>(null);
+    useEffect(() => {
+        const timer = setTimeout(() => setSaid(freshness), UPDATED_MS);
+        return () => clearTimeout(timer);
+    }, [freshness]);
+    if (freshness.state !== "current" || freshness.updated !== true || said === freshness) return null;
+    return <span className="updated">Updated</span>;
 }
 
 /** How often the age is worded again: the words only, nothing is fetched. */
@@ -34,6 +52,7 @@ const TICK_MS = 30_000;
 export function SourceLine({ now }: { now: () => number }) {
     const input = useGraph((s) => s.input);
     const { state } = useGraph((s) => s.freshness);
+    const progress = useGraph((s) => s.progress);
     // A page left open mustn't go on saying "just now".
     const [, tick] = useState(0);
     useEffect(() => {
@@ -49,7 +68,7 @@ export function SourceLine({ now }: { now: () => number }) {
                 <time dateTime={input.source.asOf} title={input.source.asOf}>
                     {a.text}
                 </time>
-                {state === "refreshing" ? ", refreshing…" : null}
+                {state === "refreshing" ? `, refreshing${progress === null ? "" : `, ${countOf(progress)}`}…` : null}
             </span>
             {/* A refresh under way or just failed says more than the age does. */}
             {a.stale && (state === "file" || state === "current") ? (

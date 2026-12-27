@@ -16,11 +16,21 @@ export interface Listed {
     readonly archived: boolean;
 }
 
+/** How far a reading has got: `read` of the project's `total` issues, more than none. */
+export interface Progress {
+    readonly read: number;
+    readonly total: number;
+}
+
 export interface Source {
     /** The folder its snapshots go in, under `.data/`: a plain lower-case word. */
     readonly kind: string;
-    /** Reads the project, never writing to the tracker. Rejects with a `SourceError` that says why it couldn't. */
-    snapshot(project: Project): Promise<Input>;
+    /**
+     * Reads the project, never writing to the tracker. Rejects with a `SourceError` that says why it
+     * couldn't. `progress` hears how far it has got (#163), once the total is known: never fewer than
+     * before, nor more than the total.
+     */
+    snapshot(project: Project, progress?: (at: Progress) => void): Promise<Input>;
     /** The projects the person can reach, the latest worked on first. Rejects as `snapshot` does. */
     projects(): Promise<Listed[]>;
 }

@@ -21,6 +21,7 @@ import {
 import { CORE_FIELDS } from "./fields.ts";
 import { clearOne, LABELS, STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
+import type { Progress } from "../server/source.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
 /**
@@ -31,7 +32,8 @@ import { openable, shownItems, type Link } from "./view.ts";
 export type Freshness =
     | { readonly state: "file" }
     | { readonly state: "refreshing" }
-    | { readonly state: "current" }
+    /** `updated`: a newer one has just taken its place, which the status bar says for a moment (#163). */
+    | { readonly state: "current"; readonly updated?: true }
     | { readonly state: "failed"; readonly reason: string };
 
 /**
@@ -62,6 +64,8 @@ export interface SelectedArrow {
 export interface GraphState extends FilterState, DockState {
     readonly loaded: Loaded;
     readonly freshness: Freshness;
+    /** How far the reading under way has got (#163), a refresh's or a first visit's; null until it's known, and with none. */
+    readonly progress: Progress | null;
     /** The input on screen, once one is loaded. */
     readonly input: Input | null;
     readonly analysis: Analysis | null;
@@ -92,6 +96,7 @@ export interface GraphState extends FilterState, DockState {
      */
     refreshed(input: Input): void;
     setFreshness(freshness: Freshness): void;
+    setProgress(progress: Progress): void;
     toggle(id: string): void;
     expandAll(): void;
     collapseAll(): void;
@@ -191,6 +196,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             ...createDockSlice(set, get, storage),
             loaded: { state: "loading" },
             freshness: { state: "file" },
+            progress: null,
             input: null,
             analysis: null,
             expanded: new Set(),
@@ -207,6 +213,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     set({
                         loaded,
                         freshness,
+                        progress: null,
                         input: null,
                         analysis: null,
                         selected: null,
@@ -225,6 +232,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     analysis,
                     loaded,
                     freshness,
+                    progress: null,
                     expanded: known(saved?.expanded ?? []),
                     // A saved facet the input no longer offers, or whose field Manage fields turned off
                     // (#107), goes back to Status; None stays None.
@@ -253,7 +261,8 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     input: fresh,
                     analysis,
                     loaded: { state: "ready", input: fresh },
-                    freshness: { state: "current" },
+                    freshness: { state: "current", updated: true },
+                    progress: null,
                     expanded: new Set([...s.expanded].filter((id) => items.has(id))),
                     cardChip: chipFacet(fresh, carried.hiddenFields, s.cardChip),
                     chipLabels: labelsShown(fresh, s.chipLabels),
@@ -264,7 +273,10 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                 if (carried.filterNote !== s.filterNote) saveF();
             },
             setFreshness(freshness) {
-                set({ freshness });
+                set({ freshness, progress: null });
+            },
+            setProgress(progress) {
+                set({ progress });
             },
             toggle(id) {
                 const expanded = new Set(get().expanded);

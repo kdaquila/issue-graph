@@ -22,6 +22,7 @@ export function useRestored(again: () => void): void {
 export function useLoad(fetcher: typeof fetch, path: string): () => void {
     const setLoaded = useGraph((s) => s.setLoaded);
     const setFreshness = useGraph((s) => s.setFreshness);
+    const setProgress = useGraph((s) => s.setProgress);
     const refreshed = useGraph((s) => s.refreshed);
     // The latest run: an earlier one's answers are dropped.
     const run = useRef(0);
@@ -57,7 +58,9 @@ export function useLoad(fetcher: typeof fetch, path: string): () => void {
                 else setLoaded({ state: "ready", input: saved }, { state: "refreshing" });
                 shown.current = saved?.source.asOf ?? null;
             }
-            const fresh = await refresh(fetcher, project);
+            const fresh = await refresh(fetcher, project, (at) => {
+                if (live()) setProgress(at);
+            });
             if (!live()) return;
             // The same snapshot again, under 30 seconds old: what's on screen is it.
             if (fresh.source.asOf === shown.current) setFreshness({ state: "current" });
@@ -69,7 +72,7 @@ export function useLoad(fetcher: typeof fetch, path: string): () => void {
             if (shown.current === null) setLoaded({ state: "failed", reason });
             else setFreshness({ state: "failed", reason });
         }
-    }, [fetcher, path, setLoaded, setFreshness, refreshed]);
+    }, [fetcher, path, setLoaded, setFreshness, setProgress, refreshed]);
 
     useEffect(() => {
         shown.current = null;

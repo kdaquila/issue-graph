@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import type { ExternalLink, Field, Input, Item, Status, StatusCategory } from "../../schema/input.ts";
 import { formatProblem } from "../../src/core/problems.ts";
 import { validateInput } from "../../src/core/validate.ts";
-import type { Listed } from "../../src/server/source.ts";
+import type { Listed, Progress } from "../../src/server/source.ts";
 import { writeAtomic } from "../../src/server/write.ts";
 import { shownAs } from "./statuses.ts";
 import {
@@ -240,12 +240,39 @@ function atMost(n: number, gh: Gh): Gh {
 }
 
 /**
+ * Tells `say` how far the reading has got (#163), once the total is known. Issues read again don't
+ * take it back, and ones added meanwhile don't take it past the total, the first one given.
+ */
+function counter(say: (at: Progress) => void): { total(n: number): void; read(n: number): void } {
+    let total: number | null = null;
+    let read = 0;
+    let said = -1;
+    const tell = () => {
+        // A repository without issues has nothing to count.
+        if (total === null || total === 0) return;
+        const at = Math.min(read, total);
+        if (at > said) say({ read: (said = at), total });
+    };
+    return {
+        total(n) {
+            total ??= n;
+            tell();
+        },
+        read(n) {
+            read = Math.max(read, n);
+            tell();
+        },
+    };
+}
+
+/**
  * Every issue of the repository, its pages read side by side: a page starts after the last issue of
  * the one before, so the issues' cursors are listed first (`ISSUE_LIST_QUERY`), each page asked for
  * as soon as the list reaches its start. An issue deleted meanwhile, or moved in from elsewhere, can
  * leave one listed that no page brought: then they're all read again, one page after another.
  */
-async function readIssues(gh: Gh, owner: string, name: string, progress: (n: number) => void): Promise<IssueNode[]> {
+async function readIssues(gh: Gh, owner: string, name: string, progress: (at: Progress) => void): Promise<IssueNode[]> {
+    const count = counter(progress);
     let read = 0;
     const page = (after: string | null): Promise<IssueNode[]> => {
         const run = graphql<{ repository: { issues: { nodes: IssueNode[] } } | null }>(gh, ISSUES_QUERY, {
@@ -254,7 +281,7 @@ async function readIssues(gh: Gh, owner: string, name: string, progress: (n: num
             after,
         }).then((data) => {
             const nodes = data.repository?.issues.nodes ?? [];
-            progress((read += nodes.length));
+            count.read((read += nodes.length));
             return nodes;
         });
         // Its failure is thrown where the pages are gathered, below; until then it's no unhandled one.
@@ -273,7 +300,8 @@ async function readIssues(gh: Gh, owner: string, name: string, progress: (n: num
             after,
         });
         if (data.repository === null) throw new Failed(`No repository ${owner}/${name}, or gh can't see it.`);
-        const { edges, pageInfo } = data.repository.issues;
+        const { edges, pageInfo, totalCount } = data.repository.issues;
+        count.total(totalCount);
         edges.forEach(({ cursor, node }, k) => {
             listed.push(node.id);
             const more = k < edges.length - 1 || pageInfo.hasNextPage;
@@ -284,7 +312,7 @@ async function readIssues(gh: Gh, owner: string, name: string, progress: (n: num
     }
     const issues = new Map((await Promise.all(pages)).flat().map((i) => [i.id, i]));
     if (listed.every((id) => issues.has(id))) return [...issues.values()];
-    return paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, progress);
+    return paged<IssueNode>(gh, ISSUES_QUERY, "issues", owner, name, count.read);
 }
 
 /** The repository gh sees from the current folder. */
@@ -352,12 +380,12 @@ function checkComplete(issue: IssueNode, what: string, c: Connection<unknown>): 
 
 // --- The fetch ------------------------------------------------------------------------------------
 
-/** Reads the repository and its issues, and builds the input. `now` is the snapshot's `asOf`. */
+/** Reads the repository and its issues, and builds the input. `now` is the snapshot's `asOf`; `progress` hears the count of issues as they're read. */
 export async function fetchInput(
     run: Gh,
     options: Pick<Options, "repo">,
     now: Date,
-    progress: (line: string) => void = () => {},
+    progress: (at: Progress) => void = () => {},
 ): Promise<{ input: Input; counts: Counts }> {
     const gh = atMost(GH_AT_ONCE, run);
     const repoName = options.repo ?? (await currentRepo(gh));
@@ -371,7 +399,7 @@ export async function fetchInput(
         paged<LabelNode>(gh, LABELS_QUERY, "labels", owner, name),
         paged<UserNode>(gh, USERS_QUERY, "assignableUsers", owner, name),
         paged<MilestoneNode>(gh, MILESTONES_QUERY, "milestones", owner, name),
-        readIssues(gh, owner, name, (n) => progress(`Read ${n} issues…`)),
+        readIssues(gh, owner, name, progress),
     ]);
     const repo = repoData.repository;
     if (repo === null) throw new Failed(`No repository ${repoName}, or gh can't see it.`);
@@ -641,7 +669,9 @@ export async function main(argv: readonly string[], gh: Gh = realGh, now = new D
             console.log(USAGE);
             return 0;
         }
-        const { input, counts } = await fetchInput(gh, options, now, (line) => console.error(line));
+        const { input, counts } = await fetchInput(gh, options, now, ({ read, total }) =>
+            console.error(`Read ${read} of ${total} issues…`),
+        );
         const result = validateInput(input);
         if (!result.ok) {
             console.error(`The input built isn't valid, so nothing was written:`);

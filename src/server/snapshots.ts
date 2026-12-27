@@ -7,7 +7,7 @@ import type { Input } from "../../schema/input.ts";
 import { formatProblem } from "../core/problems.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
 import { folderOf, parseProject, partOf, projectName, projectOf, type Project } from "./project.ts";
-import { SourceError, type Listed, type Source } from "./source.ts";
+import { SourceError, type Listed, type Progress, type Source } from "./source.ts";
 import { writeAtomic } from "./write.ts";
 
 /** A snapshot younger than this is reused: a reload just after another fetches nothing. */
@@ -24,17 +24,24 @@ export interface Opened {
 export interface Snapshots {
     /** The project's saved snapshot, as JSON text, or null if there's none that can be read. */
     saved(project: Project): Promise<string | null>;
-    /** An up-to-date snapshot, as JSON text: the saved one if it's fresh, else a new one, saved. Rejects with a `SourceError`. */
-    refresh(project: Project): Promise<string>;
+    /** An up-to-date snapshot, as JSON text: the saved one if it's fresh, else a new one, saved. Rejects with a `SourceError`. `progress` hears how far the fetch has got, at once if it's one already under way. */
+    refresh(project: Project, progress?: (at: Progress) => void): Promise<string>;
     /** The projects with a snapshot, the latest first. Reads the saved files only. */
     opened(): Promise<Opened[]>;
     /** The projects the person can reach, read from the source. Rejects with a `SourceError`. */
     mine(): Promise<Listed[]>;
 }
 
+/** A fetch under way: whoever shares it hears its counts, the last one first. */
+interface Run {
+    readonly done: Promise<string>;
+    readonly heard: Set<(at: Progress) => void>;
+    at: Progress | null;
+}
+
 export function createSnapshots(folder: string, source: Source, now: () => number = Date.now): Snapshots {
     const root = resolve(folder, source.kind);
-    const running = new Map<string, Promise<string>>();
+    const running = new Map<string, Run>();
     let listing: Promise<Listed[]> | null = null;
 
     const fileOf = (project: Project): string => {
@@ -58,13 +65,14 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
         const result = validateInput(parsed.value);
         return result.ok ? { text, input: result.doc } : null;
     };
-    const fetchNew = async (project: Project): Promise<string> => {
+    const fetchNew = async (project: Project, progress: (at: Progress) => void): Promise<string> => {
         const last = await read(project);
         if (last !== null) {
             const age = now() - Date.parse(last.input.source.asOf);
-            if (age >= 0 && age < FRESH_MS) return last.text;
+            // On one line, however the file has it: it's a line of the refresh's answer (http.ts).
+            if (age >= 0 && age < FRESH_MS) return JSON.stringify(last.input) + "\n";
         }
-        const input = await source.snapshot(project);
+        const input = await source.snapshot(project, progress);
         const result = validateInput(input);
         if (!result.ok) {
             const first = result.problems[0];
@@ -86,13 +94,24 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
         async saved(project) {
             return (await read(project))?.text ?? null;
         },
-        refresh(project) {
+        refresh(project, progress) {
             const key = projectName(project).toLowerCase();
             const shared = running.get(key);
-            if (shared !== undefined) return shared;
-            const run = fetchNew(project).finally(() => running.delete(key));
+            if (shared !== undefined) {
+                if (progress !== undefined) {
+                    shared.heard.add(progress);
+                    if (shared.at !== null) progress(shared.at);
+                }
+                return shared.done;
+            }
+            const heard = new Set(progress === undefined ? [] : [progress]);
+            const tell = (at: Progress) => {
+                run.at = at;
+                for (const hear of heard) hear(at);
+            };
+            const run: Run = { done: fetchNew(project, tell).finally(() => running.delete(key)), heard, at: null };
             running.set(key, run);
-            return run;
+            return run.done;
         },
         mine() {
             listing ??= list().finally(() => (listing = null));

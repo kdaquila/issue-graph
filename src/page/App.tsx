@@ -21,6 +21,7 @@ import { FilterChips, FilterNote, Filters } from "./Filters.tsx";
 import { Home } from "./Home.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import type { Loaded } from "./load.ts";
+import { barOf, countOf, RefreshLine } from "./RefreshLine.tsx";
 import { createGraphStore, GraphStoreContext, useGraph, type GraphState } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -109,6 +110,7 @@ interface BodyProps {
 }
 
 function Body({ loaded, name, engine, now, retry }: BodyProps) {
+    const progress = useGraph((s) => s.progress);
     switch (loaded.state) {
         case "loading":
             return <Message>Loading…</Message>;
@@ -128,10 +130,14 @@ function Body({ loaded, name, engine, now, retry }: BodyProps) {
                         <Typography variant="h6" component="h2">
                             Reading {name}
                         </Typography>
-                        <LinearProgress className="reading" aria-label={`Reading ${name}`} />
+                        <LinearProgress className="reading" aria-label={`Reading ${name}`} {...barOf(progress)} />
+                        {/* Out of the live region: each count would be read out. */}
+                        <Typography className="reading-count" aria-live="off">
+                            {progress === null ? "Counting the issues…" : `Read ${countOf(progress)}`}
+                        </Typography>
                         <Typography className="muted">
-                            It's the first visit, so there's no graph to show yet. A few hundred issues take up to half
-                            a minute.
+                            It's the first visit, so there's no graph to show yet. A few hundred issues take about five
+                            seconds.
                         </Typography>
                     </div>
                 </main>
@@ -167,6 +173,7 @@ function Body({ loaded, name, engine, now, retry }: BodyProps) {
                         <FilterChips />
                         <FilterNote />
                     </Toolbar>
+                    <RefreshLine />
                     <Main engine={engine} now={now} retry={retry} />
                 </>
             );

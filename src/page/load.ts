@@ -7,7 +7,7 @@ import { formatProblem } from "../core/problems.ts";
 import { parseJson, validateInput } from "../core/validate.ts";
 import { projectName, type Project } from "../server/project.ts";
 import type { Opened } from "../server/snapshots.ts";
-import type { Listed } from "../server/source.ts";
+import type { Listed, Progress } from "../server/source.ts";
 
 /** Where the server offers the file ISSUE_GRAPH_INPUT names, and the repositories. */
 export const INPUT_URL = "/-/input.json";
@@ -49,13 +49,15 @@ export async function loadInput(fetcher: typeof fetch = fetch): Promise<Loaded> 
 
 const urlOf = (project: Project) => `${PROJECTS_URL}/${projectName(project)}`;
 
+const NO_ANSWER = "The app's own server doesn't answer. Is `npm run start` still running?";
+
 /** Asks the server; a server that doesn't answer is said as such, not in the browser's words. */
 async function ask(fetcher: typeof fetch, url: string, init?: RequestInit): Promise<Response> {
     let response: Response;
     try {
         response = await fetcher(url, { cache: "no-store", ...init });
     } catch {
-        throw new Error("The app's own server doesn't answer. Is `npm run start` still running?");
+        throw new Error(NO_ANSWER);
     }
     if (response.ok) return response;
     const said = (await response.json().catch(() => null)) as { message?: unknown } | null;
@@ -70,13 +72,57 @@ export async function loadSaved(fetcher: typeof fetch, project: Project): Promis
     return got.state === "ready" ? got.input : null;
 }
 
-/** An up-to-date snapshot, once the server has it: one request, answered when it's done. */
-export async function refresh(fetcher: typeof fetch, project: Project): Promise<Input> {
+/** A body's lines, each as soon as it's whole; one cut short by the server stopping is said as such. */
+async function* linesOf(response: Response): AsyncGenerator<string> {
+    const reader = response.body?.getReader();
+    if (reader === undefined) return;
+    const decoder = new TextDecoder();
+    // The snapshot is one long line: its pieces are joined once, at its end.
+    let pieces: string[] = [];
+    for (;;) {
+        let chunk: { done: boolean; value?: Uint8Array | undefined };
+        try {
+            // oxlint-disable-next-line no-await-in-loop
+            chunk = await reader.read();
+        } catch {
+            throw new Error(NO_ANSWER);
+        }
+        const [first, ...rest] = decoder.decode(chunk.value, { stream: !chunk.done }).split("\n");
+        pieces.push(first!);
+        for (const next of rest) {
+            yield pieces.join("");
+            pieces = [next];
+        }
+        if (chunk.done) break;
+    }
+    const last = pieces.join("");
+    if (last !== "") yield last;
+}
+
+/**
+ * An up-to-date snapshot, once the server has it: one request, its answer a line for each count of
+ * the issues read so far, which `progress` hears (#163), then the snapshot, or why there's none.
+ */
+export async function refresh(
+    fetcher: typeof fetch,
+    project: Project,
+    progress: (at: Progress) => void = () => {},
+): Promise<Input> {
     const response = await ask(fetcher, `${urlOf(project)}/refresh`, { method: "POST" });
-    const got = readInput(await response.text());
-    if (got.state === "ready") return got.input;
-    const first = got.state === "refused" ? got.problems[0] : undefined;
-    throw new Error(`The snapshot was refused${first === undefined ? "" : ` (${formatProblem(first)})`}.`);
+    for await (const line of linesOf(response)) {
+        const parsed = parseJson(line);
+        const said = (parsed.ok ? parsed.value : null) as { read?: unknown; total?: unknown; message?: unknown } | null;
+        if (typeof said?.read === "number" && typeof said.total === "number") {
+            progress({ read: said.read, total: said.total });
+            continue;
+        }
+        if (typeof said?.message === "string") throw new Error(said.message);
+        const result = parsed.ok ? validateInput(parsed.value) : parsed;
+        if (result.ok) return result.doc;
+        const first = result.problems[0];
+        throw new Error(`The snapshot was refused${first === undefined ? "" : ` (${formatProblem(first)})`}.`);
+    }
+    throw new Error("The app's own server stopped before the snapshot was read.");
 }
 
 /** The repositories opened before, the latest first. */

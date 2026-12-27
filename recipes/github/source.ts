@@ -7,8 +7,8 @@ import { Failed, fetchInput, fetchProjects, realGh, type Gh } from "./fetch.ts";
 export function githubSource(gh: Gh = realGh, now: () => number = Date.now): Source {
     return {
         kind: "github",
-        async snapshot(project) {
-            const read = fetchInput(gh, { repo: projectName(project) }, new Date(now()));
+        async snapshot(project, progress) {
+            const read = fetchInput(gh, { repo: projectName(project) }, new Date(now()), progress);
             return (await read.catch(inPlainWords)).input;
         },
         async projects() {

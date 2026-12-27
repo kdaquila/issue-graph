@@ -5,7 +5,10 @@
 //   GET  /-/projects                         the projects opened before
 //   GET  /-/mine                             the projects the person can reach; 502 with why not
 //   GET  /-/projects/<owner>/<name>          its saved snapshot; 204 if there's none
-//   POST /-/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there; 502 with why not
+//   POST /-/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there, as lines of JSON:
+//                                            how far it has got (`{"read":25,"total":60}`) as it goes,
+//                                            then the snapshot, or `{"message":…}` with why not; 502
+//                                            with why not if it fails before the first line
 //   GET  /<owner>/<name>                     the app's page
 //
 // `-` can't be an owner's name, so these hide no repository's page. A refresh and the
@@ -14,7 +17,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { projectAt, projectOf } from "./project.ts";
 import type { Snapshots } from "./snapshots.ts";
-import { SourceError } from "./source.ts";
+import { SourceError, type Progress } from "./source.ts";
 
 export type Handler = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 
@@ -38,6 +41,14 @@ function send(res: ServerResponse, status: number, body?: string): void {
     res.setHeader("Cache-Control", "no-store");
     if (body !== undefined) res.setHeader("Content-Type", "application/json");
     res.end(body);
+}
+
+/** Starts a refresh's answer, if it hasn't: lines of JSON, sent as they come. */
+function startLines(res: ServerResponse): void {
+    if (res.headersSent) return;
+    res.statusCode = 200;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Content-Type", "application/x-ndjson");
 }
 
 const refuse = (res: ServerResponse, status: number, message: string) => send(res, status, JSON.stringify({ message }));
@@ -71,7 +82,17 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
             return refuse(res, 404, "There's nothing here.");
         const project = projectOf(owner, name);
         if (project === null) return refuse(res, 400, "That isn't an owner/name.");
-        if (refresh) return send(res, 200, await snapshots.refresh(project));
+        if (refresh) {
+            const text = await snapshots.refresh(project, (at: Progress) => {
+                // A page that has gone hears no more; the fetch goes on, to be saved.
+                if (res.destroyed) return;
+                startLines(res);
+                res.write(JSON.stringify(at) + "\n");
+            });
+            startLines(res);
+            res.end(text);
+            return;
+        }
         const text = await snapshots.saved(project);
         return text === null ? send(res, 204) : send(res, 200, text);
     };
@@ -79,8 +100,13 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
         const path = (req.url ?? "").split("?")[0]!;
         if (path === "/-" || path.startsWith("/-/")) {
             answer(req, res, path).catch((e: unknown) => {
-                if (e instanceof SourceError) refuse(res, 502, e.message);
-                else refuse(res, 500, `The app's server failed: ${e instanceof Error ? e.message : String(e)}`);
+                const known = e instanceof SourceError;
+                const why = known
+                    ? e.message
+                    : `The app's server failed: ${e instanceof Error ? e.message : String(e)}`;
+                // Under way, its 200 is sent already: why is the last line instead.
+                if (res.headersSent) res.end(JSON.stringify({ message: why }) + "\n");
+                else refuse(res, known ? 502 : 500, why);
             });
             return;
         }

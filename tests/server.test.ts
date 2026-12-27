@@ -65,8 +65,29 @@ function ask(method: string, path: string, headers: Record<string, string> = {})
         req.end();
     });
 }
+/** Asks, and gives the first line, which comes while the fetch still runs, and the whole answer. */
+const watch = () => {
+    const first = Promise.withResolvers<string>();
+    const whole = new Promise<string>((done, fail) => {
+        const req = request({ host: "127.0.0.1", port: port(), method: "POST", path: `${REPO}/refresh` }, (res) => {
+            let text = "";
+            res.setEncoding("utf8");
+            res.on("data", (d: string) => {
+                text += d;
+                if (text.includes("\n")) first.resolve(text.slice(0, text.indexOf("\n")));
+            });
+            res.on("end", () => done(text));
+        });
+        req.on("error", fail);
+        req.end();
+    });
+    return { first: first.promise, whole };
+};
 const refresh = () => ask("POST", `${REPO}/refresh`);
-const asOf = (a: Answer) => (JSON.parse(a.text) as Input).source.asOf;
+/** A refresh's answer is lines of JSON (#163): the counts, then the snapshot or why there's none. */
+const lines = (a: Answer) => a.text.trimEnd().split("\n");
+const last = (a: Answer) => lines(a).at(-1)! + "\n";
+const asOf = (a: Answer) => (JSON.parse(last(a)) as Input).source.asOf;
 const message = (a: Answer) => (JSON.parse(a.text) as { message: string }).message;
 
 /** Saves a file as a repository's snapshot, by its folders. */
@@ -98,10 +119,10 @@ describe("a repository's snapshot", () => {
         expect(fresh.status).toBe(200);
         expect(fresh.headers["cache-control"]).toBe("no-store");
         expect(asOf(fresh)).toBe("2026-12-19T10:00:00Z");
-        expect(readFileSync(join(data, ...SAVED), "utf8")).toBe(fresh.text);
+        expect(readFileSync(join(data, ...SAVED), "utf8")).toBe(last(fresh));
         // No temporary file is left beside it.
         expect(readdirSync(join(data, ...SAVED.slice(0, 3)))).toEqual(["input.json"]);
-        expect(await ask("GET", REPO)).toMatchObject({ status: 200, text: fresh.text });
+        expect(await ask("GET", REPO)).toMatchObject({ status: 200, text: last(fresh) });
     });
 
     it("reads again once it's 30 seconds old, and reuses a younger one, whatever the name's case", async () => {
@@ -139,7 +160,7 @@ describe("a repository's snapshot", () => {
         open.resolve();
         const [a, b] = await Promise.all(both);
         expect(a!.status).toBe(200);
-        expect(b!.text).toBe(a!.text);
+        expect(last(b!)).toBe(last(a!));
         expect(answers.calls.filter((op) => op === "Repo")).toHaveLength(1);
     });
 
@@ -156,9 +177,69 @@ describe("a repository's snapshot", () => {
         const failed = await refresh();
         expect(failed.status).toBe(502);
         expect(message(failed)).toMatch(words);
-        expect((await ask("GET", REPO)).text).toBe(saved.text);
+        expect((await ask("GET", REPO)).text).toBe(last(saved));
         gh = works;
         expect((await refresh()).status).toBe(200);
+    });
+
+    it("sends its counts as they come, a later request the latest at once, then the snapshot (#163)", async () => {
+        const answers = fakeGh();
+        const open = Promise.withResolvers<void>();
+        gh = async (args, input) => {
+            // The issues' pages wait; the list, with the total, doesn't.
+            if (input?.includes("query Issues(") === true) await open.promise;
+            return answers(args, input);
+        };
+        const one = watch();
+        const { read, total } = JSON.parse(await one.first) as { read: number; total: number };
+        expect(read).toBe(0);
+        const two = watch();
+        expect(JSON.parse(await two.first)).toEqual({ read: 0, total });
+        open.resolve();
+        for (const text of await Promise.all([one.whole, two.whole])) {
+            const said = text.trimEnd().split("\n");
+            expect(JSON.parse(said.at(-2)!)).toEqual({ read: total, total });
+            expect((JSON.parse(said.at(-1)!) as Input).items).toHaveLength(total);
+        }
+        expect(answers.calls.filter((op) => op === "Repo")).toHaveLength(1);
+    });
+
+    it("says why on the last line when it fails after a count, and can be asked again", async () => {
+        const works = gh;
+        gh = async (args, input) => {
+            if (input?.includes("query Issues(") !== true) return works(args, input);
+            await new Promise((done) => setTimeout(done, 20));
+            throw new Failed("GitHub can't be reached.");
+        };
+        const failed = await refresh();
+        expect(failed.status).toBe(200);
+        expect(lines(failed).length).toBeGreaterThan(1);
+        expect(JSON.parse(last(failed))).toEqual({ message: "GitHub can't be reached." });
+        expect((await ask("GET", REPO)).status).toBe(204);
+        gh = works;
+        expect(asOf(await refresh())).toBe("2026-12-19T10:00:00Z");
+    });
+
+    it("saves a snapshot whose page has gone", async () => {
+        const answers = fakeGh();
+        const open = Promise.withResolvers<void>();
+        gh = async (args, input) => {
+            if (input?.includes("query Issues(") === true) await open.promise;
+            return answers(args, input);
+        };
+        await new Promise<void>((gone) => {
+            const req = request({ host: "127.0.0.1", port: port(), method: "POST", path: `${REPO}/refresh` }, (res) => {
+                res.on("error", () => {});
+                res.once("data", () => {
+                    req.destroy();
+                    gone();
+                });
+            });
+            req.on("error", () => {});
+            req.end();
+        });
+        open.resolve();
+        await expect.poll(async () => (await ask("GET", REPO)).status).toBe(200);
     });
 
     it("writes nothing on a first visit that fails", async () => {
