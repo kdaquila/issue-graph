@@ -15,6 +15,7 @@ export interface Connection<T> {
 
 /** One page of `ISSUE_LIST_QUERY`. */
 export interface IssueListPage {
+    totalCount: number;
     pageInfo: PageInfo;
     edges: { cursor: string; node: { id: string } }[];
 }
@@ -190,11 +191,12 @@ query Repositories($after: String) {
 
 const ISSUES_ORDER = "states: [OPEN, CLOSED], orderBy: { field: CREATED_AT, direction: ASC }";
 
-/** The issues' ids and cursors alone: quick to read, and where each page of the issues themselves starts. */
+/** The issues' ids and cursors alone, and how many there are: quick to read, and where each page of the issues themselves starts. */
 export const ISSUE_LIST_QUERY = `
 query IssueList($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(first: 100, after: $after, ${ISSUES_ORDER}) {
+      totalCount
       pageInfo { hasNextPage endCursor }
       edges { cursor node { id } }
     }

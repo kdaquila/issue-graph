@@ -29,7 +29,7 @@ function pageOf(issues: readonly RecordedIssue[], query: string, after: unknown)
     return {
         pageInfo: { hasNextPage: from + first < issues.length, endCursor: last === undefined ? null : cursorOf(last) },
         ...(query.includes("edges {")
-            ? { edges: nodes.map((i) => ({ cursor: cursorOf(i), node: { id: i.id } })) }
+            ? { totalCount: issues.length, edges: nodes.map((i) => ({ cursor: cursorOf(i), node: { id: i.id } })) }
             : { nodes: structuredClone(nodes) }),
     };
 }

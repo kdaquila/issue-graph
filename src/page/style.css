@@ -89,6 +89,21 @@ code {
     color: var(--mut);
     font-size: inherit;
 }
+/* "Updated" beside the age, for a moment (#163). */
+.status-bar .updated {
+    margin-left: auto;
+    padding-left: 16px;
+    color: var(--ink);
+    font-weight: 600;
+}
+.status-bar .updated + .source {
+    margin-left: 0;
+    padding-left: 8px;
+}
+.status-bar .source,
+.reading-count {
+    font-variant-numeric: tabular-nums;
+}
 .source-text {
     min-width: 0;
     overflow: hidden;
@@ -112,6 +127,53 @@ code {
     padding: 12px var(--inset) 10px;
     border-top: 1px solid var(--rule);
     border-bottom: 1px solid var(--rule);
+}
+/*
+ * A refresh's progress over the bar's bottom rule (#163, RefreshLine.tsx): it takes no room, so nothing
+ * moves. The line reaches a count in the time MUI's own transition gives it, never past it.
+ */
+.refresh-line {
+    position: relative;
+    height: 0;
+    z-index: 6;
+    pointer-events: none;
+}
+.refresh-line .MuiLinearProgress-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    border-radius: 0;
+    background: var(--rule);
+}
+/* Filled, then faded: together FADE_MS. */
+.refresh-line .done {
+    animation: refresh-done 300ms 400ms ease-out both;
+}
+@keyframes refresh-done {
+    to {
+        opacity: 0;
+    }
+}
+/* Calm where motion is unwelcome: a still, half-strength line until the count is known, then steps. */
+@media (prefers-reduced-motion: reduce) {
+    .refresh-line .MuiLinearProgress-bar,
+    .message .reading .MuiLinearProgress-bar {
+        animation: none;
+        transition: none;
+    }
+    .MuiLinearProgress-indeterminate .MuiLinearProgress-bar1 {
+        left: 0;
+        width: 100%;
+        opacity: 0.5;
+    }
+    .MuiLinearProgress-indeterminate .MuiLinearProgress-bar2 {
+        display: none;
+    }
+    .refresh-line .done {
+        animation: none;
+    }
 }
 /*
  * The bar's buttons, in File Explorer's command-bar pattern (#72): borderless, one height, a quiet

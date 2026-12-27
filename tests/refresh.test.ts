@@ -13,6 +13,7 @@ import { STATUS } from "../src/page/filters.ts";
 import { choices } from "../src/page/home-list.ts";
 import { analyse } from "../src/core/analyse.ts";
 import { CARD, holdView, type Layout, type LayoutEngine } from "../src/page/layout.ts";
+import { UPDATED_MS } from "../src/page/StatusBar.tsx";
 import { createGraphStore, type SelectedArrow } from "../src/page/store.ts";
 import { buildView } from "../src/page/view.ts";
 import type { Opened } from "../src/server/snapshots.ts";
@@ -88,8 +89,21 @@ function fakeServer(saved: Input | null) {
         fetcher,
         asked,
         refreshes,
+        answer,
         succeed: (doc: Input) => answer(Response.json(doc)),
         fail: (message: string) => answer(Response.json({ message }, { status: 502 })),
+    };
+}
+
+/** A refresh's answer sent a piece at a time (#163). */
+function streamed() {
+    let out!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) });
+    return {
+        response: new Response(body),
+        send: (text: string) => act(async () => out.enqueue(new TextEncoder().encode(text))),
+        end: () => act(async () => out.close()),
+        cut: () => act(async () => out.error(new TypeError("network error"))),
     };
 }
 
@@ -199,6 +213,89 @@ describe("a repository's page", () => {
         // To a twentieth of a pixel: jsdom keeps six digits of a transform.
         expect(onScreen("PLAT-2").x).toBeCloseTo(before.at.x, 1);
         expect(onScreen("PLAT-2").y).toBeCloseTo(before.at.y, 1);
+    });
+
+    it("fills a line and counts the issues as they're read, then says Updated for a moment (#163)", async () => {
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        const answer = streamed();
+        await server.answer(answer.response);
+        // Not at once: a refresh soon over would only flash it.
+        expect(screen.queryByRole("progressbar")).toBeNull();
+        const line = await screen.findByRole("progressbar", { name: "Refreshing" });
+        expect(line.getAttribute("aria-valuenow")).toBeNull();
+        expect(status()).toBe("As of 3 h ago, refreshing…");
+
+        await answer.send('{"read":25,"to');
+        await answer.send('tal":50}\n');
+        await waitFor(() => expect(status()).toBe("As of 3 h ago, refreshing, 25 of 50 issues…"));
+        const filling = screen.getByRole("progressbar", { name: "Refreshing" });
+        expect(filling.getAttribute("aria-valuenow")).toBe("50");
+        expect(filling.getAttribute("aria-valuetext")).toBe("25 of 50 issues");
+
+        await answer.send('{"read":50,"total":50}\n' + JSON.stringify(snapshot(NEW)) + "\n");
+        await answer.end();
+        await waitFor(() => expect(status()).toBe("As of just now"));
+        const bar = screen.getByRole("status", { name: "Status" });
+        expect(within(bar).getByText("Updated").closest("[aria-live=off]")).toBeNull();
+        // Complete, then gone.
+        expect(document.querySelector(".refresh-line .done")).toBeTruthy();
+        await waitFor(() => expect(document.querySelector(".refresh-line")).toBeNull(), { timeout: 2000 });
+        await waitFor(() => expect(within(bar).queryByText("Updated")).toBeNull(), { timeout: UPDATED_MS + 1000 });
+    }, 15_000);
+
+    it("shows no line for a refresh soon over, and no Updated for the same graph again (#163)", async () => {
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        await server.succeed(snapshot(OLD));
+        await waitFor(() => expect(status()).toBe("As of 3 h ago"));
+        await settled();
+        expect(document.querySelector(".refresh-line")).toBeNull();
+        expect(screen.queryByText("Updated")).toBeNull();
+    });
+
+    it("says why when a refresh fails after a count, or its server stops, and takes the line away (#163)", async () => {
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        const answer = streamed();
+        await server.answer(answer.response);
+        await answer.send('{"read":25,"total":50}\n');
+        await screen.findByRole("progressbar");
+        await answer.send('{"message":"GitHub can\'t be reached."}\n');
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toMatch(/Not refreshed.*GitHub can't be reached\./);
+        expect(status()).toBe("As of 3 h ago");
+        expect(screen.queryByRole("progressbar")).toBeNull();
+
+        for (const stop of ["end", "cut"] as const) {
+            fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+            // The last try's count is gone.
+            // oxlint-disable-next-line no-await-in-loop
+            await waitFor(() => expect(status()).toBe("As of 3 h ago, refreshing…"));
+            const stopped = streamed();
+            // oxlint-disable-next-line no-await-in-loop
+            await server.answer(stopped.response);
+            // oxlint-disable-next-line no-await-in-loop
+            await stopped.send('{"read":25,"total":50}\n');
+            // oxlint-disable-next-line no-await-in-loop
+            await stopped[stop]();
+            // oxlint-disable-next-line no-await-in-loop
+            expect((await screen.findByRole("alert")).textContent).toMatch(/The app's own server/);
+        }
+    });
+
+    it("counts the issues on a first visit too (#163)", async () => {
+        const server = fakeServer(null);
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        const answer = streamed();
+        await server.answer(answer.response);
+        await answer.send('{"read":10,"total":40}\n');
+        expect(await screen.findByText("Read 10 of 40 issues")).toBeTruthy();
+        expect(screen.getByRole("progressbar", { name: "Reading acme/app" }).getAttribute("aria-valuenow")).toBe("25");
+        await answer.send(JSON.stringify(snapshot(NEW)));
+        await answer.end();
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        expect(screen.queryByText("Updated")).toBeNull();
     });
 
     it("clears a selection that's gone, and keeps the rest", async () => {

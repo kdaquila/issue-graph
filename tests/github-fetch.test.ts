@@ -283,6 +283,51 @@ describe("reading the issues' pages side by side", () => {
     });
 });
 
+/** Reads the issues, and gives each count said, as `[read, total]`. */
+const counts = async (gh: Gh) => {
+    const said: [number, number][] = [];
+    await fetchInput(gh, {}, NOW, (at) => said.push([at.read, at.total]));
+    return said;
+};
+
+describe("how far the reading has got (#163)", () => {
+    it("says each page's count against the total, up to it", async () => {
+        const said = await counts(fakeGh(undefined, many(60)));
+        expect(said.every(([, total]) => total === 60)).toBe(true);
+        const reads = said.map(([n]) => n);
+        expect(reads).toEqual([...new Set(reads)].toSorted((a, b) => a - b));
+        expect(reads.at(-1)).toBe(60);
+    });
+
+    it("waits for the total before it says anything", async () => {
+        const answers = fakeGh(undefined, many(20));
+        const gh: Gh = async (args, input) => {
+            if (input?.includes("query IssueList(") === true) await new Promise((done) => setTimeout(done, 20));
+            return answers(args, input);
+        };
+        expect(await counts(gh)).toEqual([[20, 20]]);
+    });
+
+    it("never goes back while issues are read again, nor past the total", async () => {
+        let missed = false;
+        const gh = fakeGh((op, data) => {
+            const { issues } = data["repository"] as { issues?: { nodes: unknown[]; totalCount: number } };
+            // Added since the count was taken.
+            if (op === "IssueList") issues!.totalCount = 110;
+            if (op !== "Issues" || missed) return;
+            missed = true;
+            issues!.nodes.pop();
+        }, many(120));
+        const reads = (await counts(gh)).map(([n]) => n);
+        expect(reads).toEqual([...new Set(reads)].toSorted((a, b) => a - b));
+        expect(reads.at(-1)).toBe(110);
+    });
+
+    it("says nothing of a repository with no issues", async () => {
+        expect(await counts(fakeGh(undefined, []))).toEqual([]);
+    });
+});
+
 describe("two failures at once", () => {
     it("gives the first one's reason, without waiting for the calls still running", async () => {
         const answers = fakeGh();
