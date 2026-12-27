@@ -4,6 +4,7 @@
 import Tooltip from "@mui/material/Tooltip";
 import {
     Background,
+    ControlButton,
     Controls,
     EdgeLabelRenderer,
     Handle,
@@ -50,7 +51,7 @@ import { BoxMenu, mainOf, menuPoint, openFromKey, type BoxMenuAt } from "./BoxMe
 import { cardChipsOf, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
 import { filterView } from "./filter-store.ts";
 import { STATUS, type Facet } from "./filters.ts";
-import { CHEVRON_DOWN, CHEVRON_UP, Glyph } from "./glyph.tsx";
+import { CHEVRON_DOWN, CHEVRON_UP, COLLAPSE, EXPAND, Glyph } from "./glyph.tsx";
 import { buildView, selectedNode, type View, type ViewEdge } from "./view.ts";
 
 /**
@@ -206,7 +207,9 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 aria-label="The issues' graph"
             >
                 <Background gap={24} size={1} />
-                <Controls showInteractive={false} position="top-left" />
+                <Controls showInteractive={false} position="top-left">
+                    <ToggleAll view={view} />
+                </Controls>
                 <Markers />
                 <ZoomVariable />
                 <FocusOnRequest laid={pending ? null : laid} />
@@ -224,6 +227,30 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 </p>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * Expand all and Collapse all as one button under Fit view (#159): it collapses while any box is
+ * drawn open, else expands. Read from the view, so a box the filters hide doesn't count, and with
+ * nothing shown that can open it's disabled.
+ */
+function ToggleAll({ view }: { view: View | null }) {
+    const expandAll = useGraph((s) => s.expandAll);
+    const collapseAll = useGraph((s) => s.collapseAll);
+    const open = view?.nodes.some((n) => n.kind === "box") ?? false;
+    const canOpen = view?.nodes.some((n) => n.children.length > 0) ?? false;
+    const name = open ? "Collapse all" : "Expand all";
+    return (
+        <ControlButton
+            className="toggle-all"
+            title={name}
+            aria-label={name}
+            disabled={!canOpen}
+            onClick={open ? collapseAll : expandAll}
+        >
+            <Glyph d={open ? COLLAPSE : EXPAND} />
+        </ControlButton>
     );
 }
 

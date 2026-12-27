@@ -1,4 +1,4 @@
-// The bar over the graph (#62): the View menu (Expand all, Collapse all, Reset view, Card chip), the
+// The bar over the graph (#62): the View menu (Reset view, Card chip, Manage fields), the
 // Filters menu, then the filters' chips and note, passed in as children by App.tsx. MUI's (#394).
 //
 // Its buttons take the pattern of File Explorer's command bar (#72): borderless text buttons, an

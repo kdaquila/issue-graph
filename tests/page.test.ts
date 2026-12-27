@@ -13,7 +13,7 @@ import { textOn } from "../src/page/card-chip.ts";
 import { DOCK_COLLAPSED, DOCK_KEY, DOCK_MIN, DOCK_WIDTH } from "../src/page/dock-slice.ts";
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
-import { CHEVRON_DOWN, CHEVRON_UP } from "../src/page/glyph.tsx";
+import { CHEVRON_DOWN, CHEVRON_UP, COLLAPSE, EXPAND } from "../src/page/glyph.tsx";
 import { sideFor } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
@@ -65,7 +65,12 @@ afterEach(() => {
     localStorage.clear();
 });
 
-/** Runs an item of the bar's View menu (#62): Expand all, Collapse all or Reset view. */
+/** Presses the canvas's one button for the whole graph (#159), which must be saying `name`. */
+function toggleAll(name: "Expand all" | "Collapse all") {
+    fireEvent.click(screen.getByRole("button", { name }));
+}
+
+/** Runs an item of the bar's View menu (#62): Reset view. */
 async function viewItem(name: string) {
     fireEvent.click(screen.getByRole("button", { name: "View" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "View" })).getByRole("menuitem", { name }));
@@ -229,9 +234,9 @@ describe("the graph", () => {
 
         fireEvent.click(screen.getByRole("button", { name: /^Close PLAT-1 / }));
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-9"));
-        await viewItem("Collapse all");
+        toggleAll("Collapse all");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-14"]')).toBeNull());
     });
 
@@ -576,7 +581,7 @@ describe("the graph", () => {
     it("opens and closes a box without moving the view under it, or the toggle under the pointer", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         const before = viewport();
@@ -631,7 +636,7 @@ describe("the graph", () => {
     it("doesn't move the view when a press focuses a wide box's ▾", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         const close = screen.getByRole("button", { name: /^Close PLAT-1 / });
@@ -655,7 +660,7 @@ describe("the graph", () => {
     it("brings a box's ▾, at its header's left end, into view on keyboard focus (#64, #95)", async () => {
         render(createElement(App, { engine, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-9"));
         await settled();
         act(() => {
@@ -1042,7 +1047,7 @@ describe("the filters", () => {
         render(createElement(App, { engine, store: createGraphStore(localStorage), fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         expect(screen.queryByRole("checkbox", { name: "Done" })).toBeNull();
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-4"));
         expect(document.querySelector('[data-item="PLAT-5"]')).toBeNull();
         expect(screen.getByText("11 of 14 match")).toBeTruthy();
@@ -1542,8 +1547,10 @@ describe("the bar and the header (#62)", () => {
         const bar = screen.getByRole("toolbar", { name: "The view" });
         const groups = [...bar.querySelectorAll("[role='group']")].map((g) => g.getAttribute("aria-label"));
         expect(groups).toEqual(["View", "The filters"]);
-        for (const name of ["Undo", "Redo", "Expand all", "Collapse all", "Open file…", "Paste…"])
+        for (const name of ["Undo", "Redo", "Open file…", "Paste…"])
             expect(screen.queryByRole("button", { name })).toBeNull();
+        // Expand all and Collapse all are the canvas's (#159).
+        expect(within(bar).queryByRole("button", { name: /all$/ })).toBeNull();
         // The header row is gone (#103): the address row is the page's first.
         expect(document.querySelector("header.top")).toBeNull();
         expect(screen.queryByRole("button", { name: /Changes|More/ })).toBeNull();
@@ -1678,8 +1685,6 @@ describe("the bar and the header (#62)", () => {
         const menu = screen.getByRole("dialog", { name: "View" });
         const items = within(menu).getAllByRole("menuitem");
         expect(items.map((i) => i.querySelector(".MuiListItemText-primary")?.textContent)).toEqual([
-            "Expand all",
-            "Collapse all",
             "Reset view",
             "Card chip",
             "Manage fields",
@@ -1688,12 +1693,42 @@ describe("the bar and the header (#62)", () => {
         expect(document.activeElement).toBe(items[0]);
         expect(store.getState().expanded).toBe(before);
         // Card chip says what it's set to: Status by default (#110).
-        expect(items[3]!.querySelector(".fm-set")?.textContent).toBe("Status");
+        expect(items[1]!.querySelector(".fm-set")?.textContent).toBe("Status");
         await closeView();
         // An item runs and closes the menu.
-        await viewItem("Expand all");
-        await waitFor(() => card("PLAT-9"));
+        await viewItem("Reset view");
         expect(document.querySelector(".vm")).toBeNull();
+    });
+
+    it("expands or collapses the whole graph by one button under Fit view (#159)", async () => {
+        const store = createGraphStore();
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        const button = document.querySelector<HTMLButtonElement>(".toggle-all")!;
+        const says = () => [
+            button.getAttribute("aria-label"),
+            button.title,
+            button.querySelector("path")!.getAttribute("d"),
+        ];
+        expect(button.previousElementSibling?.classList.contains("react-flow__controls-fitview")).toBe(true);
+        expect(says()).toEqual(["Expand all", "Expand all", EXPAND]);
+        // One box open by hand: it collapses.
+        fireEvent.click(screen.getByRole("button", { name: /^Open PLAT-1 / }));
+        await waitFor(() => card("PLAT-2"));
+        expect(says()).toEqual(["Collapse all", "Collapse all", COLLAPSE]);
+        fireEvent.click(button);
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-2"]')).toBeNull());
+        // None open: it expands everything, then collapses it.
+        expect(says()[0]).toBe("Expand all");
+        fireEvent.click(button);
+        await waitFor(() => card("PLAT-9"));
+        expect(says()[0]).toBe("Collapse all");
+
+        // Open boxes a filter hides don't count: with nothing shown there's nothing to open.
+        act(() => store.getState().setPicks("labels", ["no such label"]));
+        expect(store.getState().expanded.size).toBeGreaterThan(0);
+        expect(says()[0]).toBe("Expand all");
+        expect(button.disabled).toBe(true);
     });
 
     it("opens Card chip beside the menu by → and goes back by ←, or in its place on a narrow window", async () => {
@@ -1719,9 +1754,9 @@ describe("the bar and the header (#62)", () => {
             fireEvent.click(screen.getByRole("button", { name: "View" }));
             fireEvent.click(screen.getByRole("menuitem", { name: /^Card chip/ }));
             // In the menu's place: the rows are gone, ‹ goes back to them.
-            expect(screen.queryByRole("menuitem", { name: "Expand all" })).toBeNull();
+            expect(screen.queryByRole("menuitem", { name: "Reset view" })).toBeNull();
             fireEvent.click(screen.getByRole("button", { name: "Back to the View menu" }));
-            expect(screen.getByRole("menuitem", { name: "Expand all" })).toBeTruthy();
+            expect(screen.getByRole("menuitem", { name: "Reset view" })).toBeTruthy();
             await waitFor(() =>
                 expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /^Card chip/ })),
             );
@@ -1775,7 +1810,7 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
     it("shows the field picked as chips in its options' colours, None shows none, and the choice is saved", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-6"));
         fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Team" }));
         await waitFor(() => expect(chipNames("PLAT-6")).toEqual(["Core"]));
@@ -1805,7 +1840,7 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
     it("shows each value of a multi-value field in the options' order, then +n past what fits", async () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
-        await viewItem("Expand all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-7"));
         // jsdom lays nothing out, so everything fits: PLAT-7 is iOS and Android, in the options' order.
         fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: "Platforms" }));
@@ -2230,11 +2265,13 @@ describe("Only under (#130), the box menu (#131) and the filter chips (#132)", (
         render(createElement(App, { engine, store, fetcher: serve(other) }));
         await waitFor(() => card("PLAT-12"));
         act(() => store.getState().setUnder("PLAT-6"));
-        await viewItem("Expand all");
+        // Under opens its item, so the one button (#159) collapses first.
+        toggleAll("Collapse all");
+        toggleAll("Expand all");
         await waitFor(() => card("PLAT-9"));
         expect(document.querySelector('[data-item="PLAT-4"], [data-item="PLAT-2"], [data-item="PLAT-1"]')).toBeNull();
         expect(document.querySelectorAll(".react-flow__node")).toHaveLength(2); // PLAT-6 and PLAT-9 (PLAT-8 is Done)
-        await viewItem("Collapse all");
+        toggleAll("Collapse all");
         await waitFor(() => expect(document.querySelector('[data-item="PLAT-9"]')).toBeNull());
         expect([...document.querySelectorAll("[data-item]")].map((n) => n.getAttribute("data-item"))).toEqual([
             "PLAT-6",
