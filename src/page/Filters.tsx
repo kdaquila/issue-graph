@@ -574,11 +574,13 @@ export interface ChoiceOption {
 }
 
 interface ChoiceListProps {
-    readonly choice: Choice;
+    readonly choice: Pick<Choice, "name" | "options" | "picked" | "single">;
     /** It took the menu's place, so its heading offers ‹ back. */
     readonly inPlace: boolean;
     readonly onBack: () => void;
     readonly onPick: (ids: string[]) => void;
+    /** ‹'s accessible name, where it goes back to something else than the filters (Card chip, #161). */
+    readonly backLabel?: string;
 }
 
 /**
@@ -588,7 +590,7 @@ interface ChoiceListProps {
  * first match; ↓ from the search goes to the options, where the arrows move; ← on an option, or in
  * the search with the caret at its start, goes back to the rows.
  */
-export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps) {
+export function ChoiceList({ choice, inPlace, onBack, onPick, backLabel = "Back to the filters" }: ChoiceListProps) {
     const { name, options, picked, single = false } = choice;
     const [query, setQuery] = useState("");
     const list = useRef<HTMLUListElement>(null);
@@ -653,7 +655,7 @@ export function ChoiceList({ choice, inPlace, onBack, onPick }: ChoiceListProps)
     }
     return (
         <>
-            <Head name={name} onBack={inPlace ? onBack : undefined} backLabel="Back to the filters" />
+            <Head name={name} onBack={inPlace ? onBack : undefined} backLabel={backLabel} />
             <Box className="fm-search">
                 <TextField
                     autoFocus

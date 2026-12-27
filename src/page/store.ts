@@ -19,7 +19,7 @@ import {
     type FilterState,
 } from "./filter-store.ts";
 import { CORE_FIELDS } from "./fields.ts";
-import { clearOne, STATUS, type Filters } from "./filters.ts";
+import { clearOne, LABELS, STATUS, type Filters } from "./filters.ts";
 import type { Loaded } from "./load.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
@@ -74,6 +74,11 @@ export interface GraphState extends FilterState, DockState {
      * its id, Status by default, or null for none; saved with the view.
      */
     readonly cardChip: string | null;
+    /**
+     * The labels the cards show while Card chip is on Labels (#161), or null for every one, the
+     * default, a label the tracker adds later included; saved with the view. It hides no card.
+     */
+    readonly chipLabels: ReadonlySet<string> | null;
     readonly focus: Focus;
     /** Whether the panel below the graph, under 900px, is open (it collapses to its title bar); the docked one's collapse is the dock's (#55, #73). */
     readonly panelOpen: boolean;
@@ -107,6 +112,8 @@ export interface GraphState extends FilterState, DockState {
     jump(id: string): void;
     /** Shows a facet (its id) as the cards' chips, or with null no chip. */
     setCardChip(id: string | null): void;
+    /** Picks the labels the cards show (#161); every one of them is the default again. */
+    setChipLabels(ids: readonly string[]): void;
     setPanelOpen(open: boolean): void;
 }
 
@@ -121,6 +128,8 @@ interface Saved {
      * A `colorBy` saved by Color by (#39) is ignored: it meant a tint, and its default was none.
      */
     cardChip?: string | null;
+    /** The labels picked for the cards (#161); left out while it's every one. */
+    chipLabels?: string[];
 }
 
 const VIEW_KEY = "issue-graph:view:1:";
@@ -138,6 +147,7 @@ function readSaved(storage: Storage | undefined, input: Input): Saved | null {
         return {
             expanded: Array.isArray(v.expanded) ? v.expanded.filter((x) => typeof x === "string") : [],
             ...(typeof v.cardChip === "string" || v.cardChip === null ? { cardChip: v.cardChip } : {}),
+            ...(Array.isArray(v.chipLabels) ? { chipLabels: v.chipLabels.filter((x) => typeof x === "string") } : {}),
         };
     } catch {
         return null;
@@ -165,8 +175,13 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
         let seq = 0;
         const focus = (id: string | null, mode: Focus["mode"] = "centre"): Focus => ({ id, seq: ++seq, mode });
         const save = () => {
-            const { input, expanded, cardChip } = get();
-            if (input !== null) writeSaved(storage, input, { expanded: [...expanded], cardChip });
+            const { input, expanded, cardChip, chipLabels } = get();
+            if (input === null) return;
+            writeSaved(storage, input, {
+                expanded: [...expanded],
+                cardChip,
+                ...(chipLabels === null ? {} : { chipLabels: [...chipLabels] }),
+            });
         };
         const saveF = () => {
             const { input, filters, defaultFilters } = get();
@@ -182,6 +197,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             selected: null,
             arrow: null,
             cardChip: STATUS,
+            chipLabels: null,
             focus: { id: null, seq: 0, mode: "fit" },
             panelOpen: true,
             ...NO_FILTER_STATE,
@@ -213,6 +229,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     // A saved facet the input no longer offers, or whose field Manage fields turned off
                     // (#107), goes back to Status; None stays None.
                     cardChip: chipFacet(analysis.model.input, restored.hiddenFields, saved?.cardChip),
+                    chipLabels: labelsShown(input, saved?.chipLabels ?? null),
                     selected: null,
                     arrow: null,
                     focus: focus(null, "fit"),
@@ -239,6 +256,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     freshness: { state: "current" },
                     expanded: new Set([...s.expanded].filter((id) => items.has(id))),
                     cardChip: chipFacet(fresh, carried.hiddenFields, s.cardChip),
+                    chipLabels: labelsShown(fresh, s.chipLabels),
                     selected: s.selected !== null && items.has(s.selected) ? s.selected : null,
                     arrow: s.arrow === null || links.length === 0 ? null : { ...s.arrow, links },
                     ...carried,
@@ -276,6 +294,7 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
                     selected: null,
                     arrow: null,
                     cardChip: STATUS,
+                    chipLabels: null,
                     focus: focus(null, "fit"),
                     filters: get().defaultFilters,
                     filterNote: null,
@@ -339,6 +358,14 @@ export function createGraphStore(storage: Storage | undefined = defaultStorage()
             setCardChip(id) {
                 const { input, hiddenFields } = get();
                 set({ cardChip: input === null ? STATUS : chipFacet(input, hiddenFields, id) });
+                save();
+            },
+            setChipLabels(ids) {
+                const { input } = get();
+                if (input === null) return;
+                const picked = labelsShown(input, ids);
+                const every = picked?.size === (input.meta.labels?.length ?? 0);
+                set({ chipLabels: every ? null : picked });
                 save();
             },
             setPanelOpen(panelOpen) {
@@ -432,19 +459,39 @@ function chipFacet(input: Input, hidden: ReadonlySet<string>, id: string | null 
     return id !== undefined && !hidden.has(id) && facetsOf(input).some((f) => f.id === id) ? id : STATUS;
 }
 
-const chipsMemo = new WeakMap<Analysis, { id: string | null; chips: CardChips | null }>();
+/**
+ * The labels picked for the cards (#161), less those the input no longer has: null, every one, where
+ * every pick is gone. A pick of none stays none, and one that covers every label left stays a pick, so
+ * a label added later still starts unticked: only ticking them all is the default (`setChipLabels`).
+ */
+function labelsShown(input: Input, ids: Iterable<string> | null): ReadonlySet<string> | null {
+    if (ids === null) return null;
+    const picked = new Set(ids);
+    const kept = (input.meta.labels ?? []).filter((l) => picked.has(l.id));
+    if (kept.length === 0 && picked.size > 0) return null;
+    return new Set(kept.map((l) => l.id));
+}
 
-/** The cards' chips for the input on screen (#110), memoised on the analysis and the facet. */
+interface ChipsMemo {
+    readonly id: string | null;
+    readonly only: ReadonlySet<string> | null;
+    readonly chips: CardChips | null;
+}
+const chipsMemo = new WeakMap<Analysis, ChipsMemo>();
+
+/** The cards' chips for the input on screen (#110), memoised on the analysis, the facet and the labels picked (#161). */
 export function cardChipsOf(s: {
     readonly analysis: Analysis | null;
     readonly cardChip: string | null;
+    readonly chipLabels: ReadonlySet<string> | null;
 }): CardChips | null {
     const { analysis, cardChip } = s;
+    const only = cardChip === LABELS ? s.chipLabels : null;
     if (analysis === null || cardChip === null) return null;
     const last = chipsMemo.get(analysis);
-    if (last !== undefined && last.id === cardChip) return last.chips;
-    const c = cardChips(analysis.model, facetsOf(analysis.model.input), cardChip);
-    chipsMemo.set(analysis, { id: cardChip, chips: c });
+    if (last !== undefined && last.id === cardChip && last.only === only) return last.chips;
+    const c = cardChips(analysis.model, facetsOf(analysis.model.input), cardChip, only);
+    chipsMemo.set(analysis, { id: cardChip, only, chips: c });
     return c;
 }
 

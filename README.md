@@ -55,7 +55,7 @@ Your snapshots are in the clone's `.data/` folder, which git ignores, so they st
 - **Click a card or an arrow** to see its details in the panel on the right: an issue's fields, blockers, what it blocks, children and text, with a link to it on GitHub. Escape clears the selection. A link to another repository's issue is listed there as text, not drawn.
 - **Closed issues are hidden at first:** the Status filter leaves them out. Tick their statuses in **Filters** to show them.
 - **Filters** also narrows by type, field, milestone, label and person, or to everything under one issue (right-click a card and pick **Show only under**). A parent of a match stays, drawn quieter.
-- **View** opens or closes every box, resets the view, picks which field the cards show as their chip (**Card chip**), and hides the fields you don't use (**Manage fields**).
+- **View** opens or closes every box, resets the view, picks which field the cards show as their chip (**Card chip**; under Labels, which labels), and hides the fields you don't use (**Manage fields**).
 - **The top row** shows where the selected issue sits, each step a click away, and **Search** finds an issue by number or title.
 - **The bar under the graph** counts the issues the filters keep, those inside closed boxes too, and says how old the snapshot is.
 

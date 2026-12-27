@@ -5,3 +5,5 @@ dist/
 schema/*.schema.json
 # Deliberately not JSON: a broken fixture
 fixtures/broken/not-json.json
+# A snapshot left in a clone by an earlier version
+.issue-graph/

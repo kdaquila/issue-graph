@@ -15,6 +15,8 @@ export type Side = "right" | "left" | "place";
 /** The submenu's width (`.fm-sub` in style.css), and the room kept between it and the window's edge. */
 const SUB_WIDTH = 320;
 const EDGE = 16;
+/** The gap between a menu and its submenu. */
+const GAP = 6;
 /** Under this window width an open row always takes the menu's place. */
 const NARROW = 600;
 
@@ -45,6 +47,30 @@ export function sideOf(inside: HTMLElement | null): Side {
     const paper = inside?.closest<HTMLElement>(".fm");
     const menu = paper == null ? undefined : { left: paper.offsetLeft, right: paper.offsetLeft + paper.offsetWidth };
     return sideFor(menu, window.innerWidth);
+}
+
+/**
+ * The submenu's edges beside its menu, for a row inside it, by layout sizes as `sideOf` has it: the menu
+ * scales what's in it while it grows open.
+ */
+export function submenuBox(row: HTMLElement, side: Side): MenuBox | undefined {
+    const menu = row.closest<HTMLElement>(".fm");
+    const sub = row.closest<HTMLElement>(".fm-sub");
+    if (menu === null || sub === null) return undefined;
+    const left = side === "left" ? menu.offsetLeft - GAP - sub.offsetWidth : menu.offsetLeft + menu.offsetWidth + GAP;
+    return { left, right: left + sub.offsetWidth };
+}
+
+/**
+ * Where a row inside a submenu opens its own list (#161): on past the submenu, on the side it's on, or
+ * in its place. Never back over the menu, whose rows it would hide.
+ */
+export function sideBeyond(sub: MenuBox | undefined, side: Side, windowWidth: number): Side {
+    if (side === "place") return "place";
+    // Not laid out (no width, as in jsdom): on past it.
+    if (sub === undefined || !(sub.right > sub.left)) return side;
+    const room = side === "right" ? windowWidth - sub.right : sub.left;
+    return room >= SUB_WIDTH + EDGE ? side : "place";
 }
 
 /** A menu takes Escape (MUI's Modal closes it) and it goes no further: not to the page's selection. */
@@ -107,7 +133,7 @@ export function Submenu({
             popperOptions={{ strategy: "fixed" }}
             modifiers={[
                 { name: "flip", enabled: false },
-                { name: "offset", options: { offset: [-6, 6] } },
+                { name: "offset", options: { offset: [-6, GAP] } },
                 // Kept in the window, sliding up or down only: the menu's scrolling paper, Popper's
                 // default boundary, would pull it back over the rows.
                 {

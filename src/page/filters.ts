@@ -115,6 +115,9 @@ export function sameFilters(a: Filters, b: Filters): boolean {
  */
 export const NO_VALUE = "";
 
+/** The Labels facet's id: the one Card chip lets the cards show part of (#161). */
+export const LABELS = "labels";
+
 const NONE: readonly string[] = [];
 const ONLY_NO_VALUE: readonly string[] = [NO_VALUE];
 
@@ -184,7 +187,7 @@ export function facets(input: Input): Facet[] {
     const labels = meta.labels ?? [];
     if (labels.length > 0)
         push(
-            "labels",
+            LABELS,
             "Labels",
             labels.map((l) => opt(l.id, l.name, l.color)),
             (i) => i.labels ?? NONE,

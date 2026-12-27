@@ -14,7 +14,7 @@ import { DOCK_COLLAPSED, DOCK_KEY, DOCK_MIN, DOCK_WIDTH } from "../src/page/dock
 import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP, COLLAPSE, EXPAND } from "../src/page/glyph.tsx";
-import { sideFor } from "../src/page/menus.tsx";
+import { sideBeyond, sideFor, submenuBox } from "../src/page/menus.tsx";
 import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
 import { loadInput } from "../src/page/load.ts";
@@ -1388,7 +1388,7 @@ async function closeView() {
 const cardChipChoices = (): (string | null)[] =>
     within(openCardChip())
         .getAllByRole("menuitemradio")
-        .map((r) => r.textContent);
+        .map((r) => r.querySelector(".nm")!.textContent);
 
 /** A card's or box's chips (#110), each its text and its colour, "+n" with none. */
 function cardChips(id: string): [string, string][] {
@@ -1782,11 +1782,17 @@ describe("Card chip (#110; Color by, #39, before it)", () => {
         render(createElement(App, { engine, fetcher: serve(fielded) }));
         await waitFor(() => card("PLAT-12"));
         const menu = openCardChip();
-        expect(
-            within(menu)
-                .getAllByRole("menuitemradio")
-                .map((r) => r.textContent),
-        ).toEqual(["None", "Type", "Status", "Team", "Platforms", "Milestone", "Labels", "Assignees", "Author"]);
+        expect(cardChipChoices()).toEqual([
+            "None",
+            "Type",
+            "Status",
+            "Team",
+            "Platforms",
+            "Milestone",
+            "Labels",
+            "Assignees",
+            "Author",
+        ]);
         expect(within(menu).getByRole("menuitemradio", { name: "Status" }).getAttribute("aria-checked")).toBe("true");
         // No legend: the chips say their names.
         expect(document.querySelector(".cbm-legend")).toBeNull();
@@ -2413,5 +2419,184 @@ describe("Only under (#130), the box menu (#131) and the filter chips (#132)", (
         // jsdom measures no room beside the menu, so it takes the menu's place, with ‹ back to the rows.
         expect(screen.getByRole("button", { name: "Back to the filters" })).toBeTruthy();
         await closeFilters();
+    });
+});
+
+/** `other` with three labels, PLAT-1 carrying all of them and PLAT-12 the last alone (#161). */
+function labelled(names = ["alpha", "beta", "gamma"]): string {
+    const input = JSON.parse(other) as Input;
+    input.meta.labels = names.map((n) => ({ id: n, name: n, color: "#1a7f37" }));
+    for (const i of input.items) {
+        delete i.labels;
+        if (i.id === "PLAT-1") i.labels = [...names];
+        if (i.id === "PLAT-12") i.labels = names.slice(-1);
+    }
+    return JSON.stringify(input);
+}
+
+const withLabels = (names: string[]) => JSON.parse(labelled(names)) as Input;
+
+/** Opens Card chip's list of labels from its Labels row (#161). */
+function openLabels(): void {
+    if (document.querySelector("[aria-label='Search Labels']") === null)
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: /^Labels/ }));
+}
+const labelsRow = () => screen.getByRole("menuitemradio", { name: /^Labels/ });
+const cardCount = () => document.querySelectorAll(".react-flow__node").length;
+const cardName = (id: string) => card(id).querySelector(":is(.card-main, .box-main)")!.getAttribute("aria-label");
+const labelBox = (name: string) => screen.getByRole("menuitemcheckbox", { name });
+const ticked = () =>
+    screen
+        .getAllByRole("menuitemcheckbox")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
+        .map((b) => b.textContent);
+
+/** An element with a layout size, which jsdom doesn't give. */
+function sized(className: string, left: number, width: number): HTMLElement {
+    const el = document.createElement("div");
+    el.className = className;
+    Object.defineProperties(el, { offsetLeft: { value: left }, offsetWidth: { value: width } });
+    return el;
+}
+
+describe("the labels the cards show (#161)", () => {
+    it("shows every label by default, then only those ticked, hiding no card, and keeps it over a reload", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(labelled()) }));
+        await waitFor(() => card("PLAT-12"));
+        const before = cardCount();
+        openLabels();
+        // Opening it picks Labels; no "No Labels", and every one ticked.
+        expect(chipNames("PLAT-1")).toEqual(["alpha", "beta", "gamma"]);
+        expect(ticked()).toEqual(["alpha", "beta", "gamma"]);
+        fireEvent.click(labelBox("gamma"));
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual(["alpha", "beta"]));
+        // None of the ticked ones: no chip, and none in the card's name.
+        expect(chipNames("PLAT-12")).toEqual([]);
+        expect(cardName("PLAT-1")).toMatch(/, Labels: alpha, beta$/);
+        expect(cardName("PLAT-12")).not.toMatch(/Labels/);
+        expect(cardCount()).toBe(before);
+        expect(store.getState().filters).toEqual(store.getState().defaultFilters);
+        cleanup();
+
+        // A reload keeps it, and the row says how many show.
+        render(createElement(App, { engine, fetcher: serve(labelled()) }));
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual(["alpha", "beta"]));
+        const row = within(openCardChip()).getByRole("menuitemradio", { name: /^Labels/ });
+        expect(row.querySelector("small")?.textContent).toBe("2 of 3");
+        // Reset view shows every label again.
+        await closeView();
+        await viewItem("Reset view");
+        fireEvent.click(within(openCardChip()).getByRole("menuitemradio", { name: /^Labels/ }));
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual(["alpha", "beta", "gamma"]));
+    });
+
+    it("ticks and unticks them all at once, none ticked showing no chip", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(labelled()) }));
+        await waitFor(() => card("PLAT-12"));
+        openLabels();
+        fireEvent.click(screen.getByRole("button", { name: "Untick all" }));
+        await waitFor(() => expect(document.querySelectorAll(".cchip")).toHaveLength(0));
+        fireEvent.click(labelBox("beta"));
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual(["beta"]));
+        fireEvent.click(screen.getByRole("button", { name: "Tick all" }));
+        await waitFor(() => expect(chipNames("PLAT-1")).toEqual(["alpha", "beta", "gamma"]));
+        // Every one ticked by hand is the default too.
+        fireEvent.click(labelBox("beta"));
+        fireEvent.click(labelBox("beta"));
+        expect(store.getState().chipLabels).toBeNull();
+        // None ticked is kept over a reload.
+        fireEvent.click(screen.getByRole("button", { name: "Untick all" }));
+        const again = createGraphStore(localStorage);
+        again.getState().setLoaded({ state: "ready", input: JSON.parse(labelled()) as Input });
+        expect(again.getState().chipLabels).toEqual(new Set());
+    });
+
+    it("follows a refresh: a new label unticked, one that's gone dropped, all gone the default", () => {
+        const store = createGraphStore(localStorage);
+        const s = store.getState;
+        s().setLoaded({ state: "ready", input: withLabels(["alpha", "beta", "gamma"]) });
+        // By default a new label shows.
+        s().refreshed(withLabels(["alpha", "beta", "gamma", "delta"]));
+        expect(s().chipLabels).toBeNull();
+        s().setChipLabels(["alpha", "beta"]);
+        s().refreshed(withLabels(["alpha", "beta", "gamma", "delta", "new"]));
+        expect(s().chipLabels).toEqual(new Set(["alpha", "beta"]));
+        s().refreshed(withLabels(["beta", "gamma"]));
+        expect(s().chipLabels).toEqual(new Set(["beta"]));
+        s().refreshed(withLabels(["gamma", "delta"]));
+        expect(s().chipLabels).toBeNull();
+        // The unticked ones gone, the pick stays one: a label added after it is unticked too.
+        s().setChipLabels(["gamma"]);
+        s().refreshed(withLabels(["gamma"]));
+        expect(s().chipLabels).toEqual(new Set(["gamma"]));
+        s().refreshed(withLabels(["gamma", "new"]));
+        expect(s().chipLabels).toEqual(new Set(["gamma"]));
+    });
+
+    it("opens beside Card chip by → and steps back one level by ← and Escape, or in its place", async () => {
+        render(createElement(App, { engine, fetcher: serve(labelled()) }));
+        await waitFor(() => card("PLAT-12"));
+        // Room for three: every element is 1200 wide here.
+        await withWindowWidth(2800, async () => {
+            openCardChip();
+            fireEvent.keyDown(labelsRow(), { key: "ArrowRight" });
+            const list = screen.getByRole("group", { name: "Labels" });
+            expect(labelsRow().getAttribute("aria-expanded")).toBe("true");
+            expect(document.activeElement).toBe(within(list).getByRole("textbox", { name: "Search Labels" }));
+            fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
+            expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+            expect(document.activeElement).toBe(labelsRow());
+            // Escape: the labels, then Card chip, then the menu.
+            fireEvent.click(labelsRow());
+            act(() => void fireEvent.keyDown(document.activeElement!, { key: "Escape" }));
+            expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+            expect(document.querySelector(".cbm")).not.toBeNull();
+            // Another choice closes it.
+            fireEvent.click(labelsRow());
+            fireEvent.click(screen.getByRole("menuitemradio", { name: "Status" }));
+            expect(screen.queryByRole("group", { name: "Labels" })).toBeNull();
+            await closeView();
+        });
+        await withWindowWidth(500, async () => {
+            openLabels();
+            expect(document.querySelector(".cbm")).toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "Back to Card chip" }));
+            await waitFor(() => expect(document.activeElement).toBe(labelsRow()));
+        });
+    });
+
+    it("goes back to Card chip when a refresh takes every label while the list is open", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(labelled()) }));
+        await waitFor(() => card("PLAT-12"));
+        await withWindowWidth(500, async () => {
+            openLabels();
+            act(() => store.getState().refreshed(withLabels([])));
+            await waitFor(() => expect(document.querySelector(".cbm")).not.toBeNull());
+            expect(screen.queryByRole("textbox", { name: "Search Labels" })).toBeNull();
+            expect(cardChipChoices()).not.toContain("Labels");
+        });
+    });
+
+    it("places the submenu by layout sizes, whatever the menu's scale as it opens", () => {
+        const menu = sized("fm", 400, 320);
+        const sub = sized("fm-sub", 0, 320);
+        const row = sized("fm-opt", 0, 320);
+        menu.append(sub);
+        sub.append(row);
+        expect(submenuBox(row, "right")).toEqual({ left: 726, right: 1046 });
+        expect(submenuBox(row, "left")).toEqual({ left: 74, right: 394 });
+        expect(submenuBox(menu, "place")).toBeUndefined();
+    });
+
+    it("goes on past the submenu on its own side, else in its place, never back over the menu", () => {
+        expect(sideBeyond({ left: 364, right: 684 }, "right", 1154)).toBe("right");
+        expect(sideBeyond({ left: 364, right: 684 }, "right", 1000)).toBe("place");
+        expect(sideBeyond({ left: 400, right: 720 }, "left", 1100)).toBe("left");
+        expect(sideBeyond({ left: 300, right: 620 }, "left", 1100)).toBe("place");
+        expect(sideBeyond({ left: 0, right: 320 }, "place", 1100)).toBe("place");
+        expect(sideBeyond(undefined, "right", 1100)).toBe("right");
     });
 });
