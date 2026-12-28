@@ -141,6 +141,13 @@ describe("a repository's snapshot", () => {
         expect(calls.calls).toHaveLength(2 * first);
     });
 
+    it("reads again when asked for anew, however young the saved one (#165)", async () => {
+        await refresh();
+        clock += 1000;
+        expect(asOf(await ask("POST", `${REPO}/refresh?anew`))).toBe("2026-12-19T10:00:01Z");
+        expect(asOf(await ask("GET", REPO))).toBe("2026-12-19T10:00:01Z");
+    });
+
     it("reads again a snapshot from the future, a clock put back since", async () => {
         await refresh();
         clock -= 3600_000;

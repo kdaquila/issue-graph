@@ -703,7 +703,7 @@ type Laid = { view: View; layout: Layout; input: Input | null };
  * Moves the view as the latest focus request asks, once the layout that answers it is up: keeps
  * the toggled item still on screen (`keep`, #26), centres one node (`centre`), or fits the graph.
  * With no request waiting, a fresh snapshot (#140) holds what's on screen where it is (`holdView`):
- * no one asked for the view to move.
+ * no one asked for the view to move. The first picture is simply there, not moved to (#165).
  */
 function FocusOnRequest({ laid }: { laid: Laid | null }) {
     const focus = useGraph((s) => s.focus);
@@ -714,6 +714,8 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
     const done = useRef(-1);
     /** When the last animated move ends, in `performance.now()`'s time. */
     const moving = useRef(0);
+    /** Whether a view has been set: the page's first isn't animated. */
+    const opened = useRef(false);
     // The picture on screen when a request is made: a `keep` request is measured against it.
     const shown = useRef<Laid | null>(null);
     // Before the browser paints the new layout, so a kept item never shows a frame elsewhere.
@@ -742,10 +744,14 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
         const frame = requestAnimationFrame(() => {
             // Done only now: a new layout before this frame cancels it, and asks again.
             done.current = focus.seq;
-            moving.current = performance.now() + 250;
+            const first = !opened.current;
+            opened.current = true;
+            moving.current = first ? 0 : performance.now() + 250;
             const box = focus.id === null ? undefined : absolute(laid.layout, laid.view, focus.id);
             if (focus.mode === "fit" || box === undefined) {
-                void flow.setViewport(overview(laid.layout, laid.view, width, height), { duration: 200 });
+                void flow.setViewport(overview(laid.layout, laid.view, width, height), {
+                    duration: first ? 0 : 200,
+                });
                 return;
             }
             const zoom = Math.max(flow.getZoom(), 0.6);

@@ -73,7 +73,7 @@ export function SourceLine({ now }: { now: () => number }) {
             {/* A refresh under way or just failed says more than the age does. */}
             {a.stale && (state === "file" || state === "current") ? (
                 <span className="stale" role="note">
-                    ⚠ more than a day old{state === "current" ? ": reload the page" : ""}
+                    ⚠ more than a day old{state === "current" ? ": press Refresh" : ""}
                 </span>
             ) : null}
         </Typography>
