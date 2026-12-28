@@ -12,6 +12,7 @@ import { filterView } from "./filter-store.ts";
 import { ChoiceList } from "./Filters.tsx";
 import { LABELS, NO_VALUE } from "./filters.ts";
 import { Head } from "./menus.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { cardChipsOf, useGraph } from "./store.ts";
 
 /** The facet the cards' chips show, by name, or null with none. */
@@ -41,7 +42,7 @@ export function CardChipChoices({
     /** Another choice was picked: the list of labels closes. */
     readonly onOther: () => void;
 }) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const cardChip = useGraph((s) => s.cardChip);
     const setCardChip = useGraph((s) => s.setCardChip);
     const chipLabels = useGraph((s) => s.chipLabels);

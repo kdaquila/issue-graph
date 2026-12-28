@@ -19,7 +19,7 @@ import { menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
 import { loadInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
-import { otherWithFields } from "./helpers.ts";
+import { analysisOf, putSnapshot, otherWithFields, seen, showSnapshot } from "./helpers.ts";
 
 // jsdom gives this file a URL that isn't a path, so read from the folder the tests run in.
 const other = readFileSync(resolve("fixtures/other/input.json"), "utf8");
@@ -1625,7 +1625,7 @@ describe("the bar and the header (#62)", () => {
         const bar = screen.getByRole("toolbar", { name: "The view" });
         // At the default (Status's, #77) there's nothing to clear: no chip.
         expect(within(bar).queryByRole("group", { name: "Filters set" })).toBeNull();
-        const facet = filterView(store.getState()).facets[0];
+        const facet = filterView(seen(store)).facets[0];
         expect(facet).toBeTruthy();
         act(() => store.getState().setPicks(facet!.id, [facet!.options[0]!.id]));
         const filters = within(bar).getByRole("button", { name: "Filters" });
@@ -2024,7 +2024,7 @@ describe("the address row (#36)", () => {
         act(() => search.focus());
         const list = await screen.findByRole("listbox", { name: "Search by key or title: matches" });
         const first = within(list).getAllByRole("option")[0]!;
-        expect(first.getAttribute("aria-setsize")).toBe(String(store.getState().analysis!.model.items.size));
+        expect(first.getAttribute("aria-setsize")).toBe(String(analysisOf(store)!.model.items.size));
         fireEvent.change(search, { target: { value: "#335" } });
         await waitFor(() => expect(within(list).getAllByRole("option")[0]!.textContent).toMatch(/^#335/));
         fireEvent.keyDown(search, { key: "Enter" });
@@ -2068,7 +2068,7 @@ describe("the address row (#36)", () => {
         expect(screen.queryByRole("button", { name: "Items under #336" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Items under example-org/sample-app" }));
         const top = menuOptions("Under example-org/sample-app");
-        expect(top.length).toBe(store.getState().analysis!.model.roots.length);
+        expect(top.length).toBe(analysisOf(store)!.model.roots.length);
         expect(top.find((i) => i.hasAttribute("data-marked"))?.textContent).toMatch(/^#332/);
         // Escape closes the menu and goes no further: the selection stays.
         fireEvent.keyDown(narrowField("Under example-org/sample-app"), { key: "Escape" });
@@ -2509,29 +2509,29 @@ describe("the labels the cards show (#161)", () => {
         // None ticked is kept over a reload.
         fireEvent.click(screen.getByRole("button", { name: "Untick all" }));
         const again = createGraphStore(localStorage);
-        again.getState().setLoaded({ state: "ready", input: JSON.parse(labelled()) as Input });
+        showSnapshot(again, JSON.parse(labelled()) as Input);
         expect(again.getState().chipLabels).toEqual(new Set());
     });
 
     it("follows a refresh: a new label unticked, one that's gone dropped, all gone the default", () => {
         const store = createGraphStore(localStorage);
         const s = store.getState;
-        s().setLoaded({ state: "ready", input: withLabels(["alpha", "beta", "gamma"]) });
+        showSnapshot(store, withLabels(["alpha", "beta", "gamma"]));
         // By default a new label shows.
-        s().refreshed(withLabels(["alpha", "beta", "gamma", "delta"]));
+        showSnapshot(store, withLabels(["alpha", "beta", "gamma", "delta"]));
         expect(s().chipLabels).toBeNull();
         s().setChipLabels(["alpha", "beta"]);
-        s().refreshed(withLabels(["alpha", "beta", "gamma", "delta", "new"]));
+        showSnapshot(store, withLabels(["alpha", "beta", "gamma", "delta", "new"]));
         expect(s().chipLabels).toEqual(new Set(["alpha", "beta"]));
-        s().refreshed(withLabels(["beta", "gamma"]));
+        showSnapshot(store, withLabels(["beta", "gamma"]));
         expect(s().chipLabels).toEqual(new Set(["beta"]));
-        s().refreshed(withLabels(["gamma", "delta"]));
+        showSnapshot(store, withLabels(["gamma", "delta"]));
         expect(s().chipLabels).toBeNull();
         // The unticked ones gone, the pick stays one: a label added after it is unticked too.
         s().setChipLabels(["gamma"]);
-        s().refreshed(withLabels(["gamma"]));
+        showSnapshot(store, withLabels(["gamma"]));
         expect(s().chipLabels).toEqual(new Set(["gamma"]));
-        s().refreshed(withLabels(["gamma", "new"]));
+        showSnapshot(store, withLabels(["gamma", "new"]));
         expect(s().chipLabels).toEqual(new Set(["gamma"]));
     });
 
@@ -2573,7 +2573,7 @@ describe("the labels the cards show (#161)", () => {
         await waitFor(() => card("PLAT-12"));
         await withWindowWidth(500, async () => {
             openLabels();
-            act(() => store.getState().refreshed(withLabels([])));
+            act(() => putSnapshot(store, withLabels([])));
             await waitFor(() => expect(document.querySelector(".cbm")).not.toBeNull());
             expect(screen.queryByRole("textbox", { name: "Search Labels" })).toBeNull();
             expect(cardChipChoices()).not.toContain("Labels");

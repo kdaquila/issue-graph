@@ -28,8 +28,11 @@ export type Loaded =
     | { state: "failed"; reason: string }
     | { state: "ready"; input: Input };
 
+/** What the server can answer: `Loaded` less what's shown until it does. */
+export type Answer = Extract<Loaded, { state: "home" | "missing" | "refused" | "ready" }>;
+
 /** The input's text, validated. */
-export function readInput(text: string): Loaded {
+export function readInput(text: string): Answer {
     const parsed = parseJson(text);
     if (!parsed.ok) return { state: "refused", problems: parsed.problems };
     const result = validateInput(parsed.value);
@@ -37,7 +40,7 @@ export function readInput(text: string): Loaded {
 }
 
 /** Fetches and validates the developer's file, or finds there's none: the home page. */
-export async function loadInput(fetcher: typeof fetch = fetch): Promise<Loaded> {
+export async function loadInput(fetcher: typeof fetch = fetch): Promise<Answer> {
     const response = await fetcher(INPUT_URL, { cache: "no-store" });
     if (response.status === 204) return { state: "home" };
     if (response.status === 404) return { state: "missing" };

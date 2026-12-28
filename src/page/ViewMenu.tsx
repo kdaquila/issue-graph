@@ -17,6 +17,7 @@ import { CardChipChoices, ChipLabels, useCardChipName } from "./CardChip.tsx";
 import { DROP, EYE, Glyph, RESET, SWITCH } from "./glyph.tsx";
 import { ManageFields } from "./ManageFields.tsx";
 import { keepEscape, sideBeyond, sideOf, Submenu, submenuBox, type Side } from "./menus.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { useGraph } from "./store.ts";
 import { BarButton } from "./Toolbar.tsx";
 
@@ -24,7 +25,7 @@ import { BarButton } from "./Toolbar.tsx";
 type Open = null | { readonly row: HTMLElement; readonly side: Side };
 
 export function ViewMenu() {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const resetView = useGraph((s) => s.resetView);
     const cardChip = useCardChipName();
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);

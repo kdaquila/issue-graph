@@ -23,6 +23,7 @@ import { search } from "./describe.ts";
 import { Picker } from "./Picker.tsx";
 import { CHEVRON, Glyph, LENS, REFRESH } from "./glyph.tsx";
 import { Logo } from "./Logo.tsx";
+import { useAnalysis, useFreshness } from "./snapshot.ts";
 import { useGraph } from "./store.ts";
 
 /**
@@ -31,7 +32,7 @@ import { useGraph } from "./store.ts";
  * the name only.
  */
 export function AddressRow({ refresh }: { refresh: () => void }) {
-    const ready = useGraph((s) => s.analysis !== null);
+    const ready = useAnalysis() !== null;
     return (
         <Box className="address-row" component="header">
             <div className="brand">
@@ -62,7 +63,7 @@ export function AddressRow({ refresh }: { refresh: () => void }) {
  * A developer's file is never refreshed, so it has none.
  */
 function Refresh({ refresh }: { refresh: () => void }) {
-    const { state } = useGraph((s) => s.freshness);
+    const { state } = useFreshness();
     if (state === "file") return null;
     const busy = state === "refreshing";
     return (
@@ -86,7 +87,7 @@ function Refresh({ refresh }: { refresh: () => void }) {
  * after a drawn magnifying glass (#51); its accessible name and tooltip say what it searches.
  */
 function Search() {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const jump = useGraph((s) => s.jump);
     if (analysis === null) return null;
     return (
@@ -275,8 +276,8 @@ function NodeMenu({
 }
 
 function AddressBar() {
-    const analysis = useGraph((s) => s.analysis);
-    const input = useGraph((s) => s.input);
+    const analysis = useAnalysis();
+    const input = useAnalysis()?.model.input ?? null;
     const selected = useGraph((s) => s.selected);
     const select = useGraph((s) => s.select);
     const jump = useGraph((s) => s.jump);

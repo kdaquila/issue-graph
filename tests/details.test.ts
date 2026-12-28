@@ -7,13 +7,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import ELK from "elkjs/lib/elk.bundled.js";
 import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import type { StoreApi } from "zustand";
 import { App } from "../src/page/App.tsx";
 import { swatches } from "../src/page/card-chip.ts";
 import { facets } from "../src/page/filters.ts";
 import { ARROWHEAD, LINE_INSET, trimEnd } from "../src/page/Graph.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
-import { createGraphStore, type GraphState } from "../src/page/store.ts";
+import { createGraphStore, type GraphStore } from "../src/page/store.ts";
+import { analysisOf } from "./helpers.ts";
 
 const other = readFileSync(resolve("fixtures/other/input.json"), "utf8");
 const elk = new ELK();
@@ -81,7 +81,7 @@ function keys(name: string): (string | null)[] {
 }
 
 /** The page on the `other` fixture, with `id` selected (its ancestors opened). */
-async function open(id?: string, text = other): Promise<StoreApi<GraphState>> {
+async function open(id?: string, text = other): Promise<GraphStore> {
     const store = createGraphStore(localStorage);
     render(createElement(App, { engine, store, fetcher: serve(text) }));
     await waitFor(() => card("PLAT-12"));
@@ -246,7 +246,7 @@ describe("an item's details, read only (#141)", () => {
         });
         localStorage.setItem(key, saved);
         const store = await open("PLAT-3");
-        expect(store.getState().input).toEqual(JSON.parse(other));
+        expect(analysisOf(store)!.model.input).toEqual(JSON.parse(other));
         expect(document.body.textContent).not.toContain("Mine");
         // Nothing reads the key, or writes it.
         expect(localStorage.getItem(key)).toBe(saved);
@@ -489,11 +489,11 @@ describe("the graph is read only (#141)", () => {
         const store = await open();
         fireEvent.click(arrow("PLAT-1->PLAT-12"));
         await waitFor(() => expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12"));
-        const input = store.getState().input;
+        const input = analysisOf(store)!.model.input;
         pressKey("Delete");
         pressKey("Backspace");
         pressKey("z", { ctrlKey: true });
-        expect(store.getState().input).toBe(input);
+        expect(analysisOf(store)!.model.input).toBe(input);
         expect(store.getState().arrow?.id).toBe("PLAT-1->PLAT-12");
         expect(document.querySelector(".react-flow__edgeupdater")).toBeNull();
         expect(panel().querySelectorAll(".details button")).toHaveLength(0);
@@ -528,7 +528,7 @@ describe("the graph is read only (#141)", () => {
         fireEvent.mouseMove(document, { clientX: 40, clientY: 40 });
         expect(document.querySelector(".react-flow__connection")).toBeNull();
         fireEvent.mouseUp(document, { clientX: 40, clientY: 40 });
-        expect(store.getState().input).toEqual(JSON.parse(other));
+        expect(analysisOf(store)!.model.input).toEqual(JSON.parse(other));
     });
 });
 

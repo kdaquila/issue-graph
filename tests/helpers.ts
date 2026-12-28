@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { Input } from "../schema/input.ts";
+import { analysisAt, answerKey } from "../src/page/snapshot.ts";
+import type { GraphStore } from "../src/page/store.ts";
 
 /** A path in the app's folder, from a path relative to it. */
 export function here(path: string): string {
@@ -56,4 +59,21 @@ export function otherWithFields(source: unknown = readJson("fixtures/other/input
         if (v !== undefined) item.fields = v;
     }
     return doc;
+}
+
+/** The analysis of the snapshot in a store's cache, at an address. */
+export const analysisOf = (store: GraphStore, path = "/") => analysisAt(store.client, path);
+
+/** A store's view as the page's components read it. */
+export const seen = (store: GraphStore, path = "/") => store.seen(store.getState(), analysisOf(store, path), path);
+
+/** Puts a snapshot in the cache, as the server's answer; a page that's drawn shows it. */
+export function putSnapshot(store: GraphStore, input: Input, path = "/"): void {
+    store.client.setQueryData(answerKey(path), { state: "ready", input });
+}
+
+/** The same with no page drawn: the view is fitted to it as `App` does. */
+export function showSnapshot(store: GraphStore, input: Input, path = "/"): void {
+    putSnapshot(store, input, path);
+    store.adopt(analysisOf(store, path)!, path);
 }

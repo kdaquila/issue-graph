@@ -156,20 +156,21 @@ code {
         opacity: 0;
     }
 }
-/* Calm where motion is unwelcome: a still, half-strength line until the count is known, then steps. */
+/* Until the count is known, its start breathes in place: a bar running to and fro would then jump back. */
+.MuiLinearProgress-root[data-waiting] .MuiLinearProgress-bar {
+    animation: refresh-waiting 700ms ease-in-out infinite alternate;
+}
+@keyframes refresh-waiting {
+    to {
+        opacity: 0.3;
+    }
+}
+/* Calm where motion is unwelcome: a still start until the count is known, then steps. */
 @media (prefers-reduced-motion: reduce) {
     .refresh-line .MuiLinearProgress-bar,
     .message .reading .MuiLinearProgress-bar {
         animation: none;
         transition: none;
-    }
-    .MuiLinearProgress-indeterminate .MuiLinearProgress-bar1 {
-        left: 0;
-        width: 100%;
-        opacity: 0.5;
-    }
-    .MuiLinearProgress-indeterminate .MuiLinearProgress-bar2 {
-        display: none;
     }
     .refresh-line .done {
         animation: none;

@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-// The page: loads what its address names (useLoad.ts, #140), a repository or the home page, then
+// The page: loads what its address names (snapshot.ts, #140), a repository or the home page, then
 // shows the address row (#36; the mark and the name at its left since #103, which removed the header
 // row), the bar, the graph with its status bar (the graph's age at its right end, #103) and the side
 // panel; with no graph, what there is instead, under the address row.
@@ -10,8 +10,8 @@ import CssBaseline from "@mui/material/CssBaseline";
 import LinearProgress from "@mui/material/LinearProgress";
 import { StyledEngineProvider, ThemeProvider } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { StoreApi } from "zustand";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { formatProblem, type Problem } from "../core/problems.ts";
 import { projectAt, projectName } from "../server/project.ts";
 import { AddressRow } from "./AddressBar.tsx";
@@ -22,17 +22,17 @@ import { Home } from "./Home.tsx";
 import type { LayoutEngine } from "./layout.ts";
 import type { Loaded } from "./load.ts";
 import { barOf, countOf, RefreshLine } from "./RefreshLine.tsx";
-import { createGraphStore, GraphStoreContext, useGraph, type GraphState } from "./store.ts";
+import { AnswerContext, useAnswer, useReading } from "./snapshot.ts";
+import { createGraphStore, GraphStoreContext, useGraph, type GraphStore } from "./store.ts";
 import { theme } from "./theme.ts";
 import { Toolbar } from "./Toolbar.tsx";
-import { useLoad } from "./useLoad.ts";
 import { ViewMenu } from "./ViewMenu.tsx";
 
 export interface AppProps {
     /** The layout engine: a Web Worker unless a test passes its own. */
     engine?: LayoutEngine;
     /** The store: a fresh one unless a test passes its own. */
-    store?: StoreApi<GraphState>;
+    store?: GraphStore;
     /** How the server is asked (tests pass their own). */
     fetcher?: typeof fetch;
     /** The clock, for the data's age (tests pass their own). */
@@ -52,7 +52,9 @@ export function App({ engine, store, fetcher, now = Date.now, path = location.pa
             <ThemeProvider theme={theme}>
                 <CssBaseline />
                 <GraphStoreContext.Provider value={graphStore}>
-                    <Page engine={layout} fetcher={fetcher ?? fetch} now={now} path={path} go={go} />
+                    <QueryClientProvider client={graphStore.client}>
+                        <Page engine={layout} fetcher={fetcher ?? fetch} now={now} path={path} go={go} />
+                    </QueryClientProvider>
                 </GraphStoreContext.Provider>
             </ThemeProvider>
         </StyledEngineProvider>
@@ -68,9 +70,14 @@ interface PageProps {
 }
 
 function Page({ engine, fetcher, now, path, go }: PageProps) {
-    const loaded = useGraph((s) => s.loaded);
     const select = useGraph((s) => s.select);
-    const retry = useLoad(fetcher, path);
+    const { loaded, analysis, again } = useAnswer(fetcher, path);
+    const shown = useMemo(() => ({ path, analysis }), [path, analysis]);
+    // The graph is drawn fitted to its snapshot already (`seen`): this keeps it so.
+    const store = useContext(GraphStoreContext);
+    useLayoutEffect(() => {
+        if (analysis !== null) store?.adopt(analysis, path);
+    }, [store, analysis, path]);
 
     // The tab says which repository it shows: several can be open at once.
     const project = projectAt(path);
@@ -89,14 +96,16 @@ function Page({ engine, fetcher, now, path, go }: PageProps) {
     }, [select]);
 
     return (
-        <div className="page">
-            <AddressRow refresh={retry} />
-            {loaded.state === "home" ? (
-                <Home fetcher={fetcher} now={now} go={go} lost={loaded.lost === true} />
-            ) : (
-                <Body loaded={loaded} name={name ?? ""} engine={engine} now={now} retry={retry} />
-            )}
-        </div>
+        <AnswerContext value={shown}>
+            <div className="page">
+                <AddressRow refresh={again} />
+                {loaded.state === "home" ? (
+                    <Home fetcher={fetcher} now={now} go={go} lost={loaded.lost === true} />
+                ) : (
+                    <Body loaded={loaded} name={name ?? ""} engine={engine} now={now} retry={again} />
+                )}
+            </div>
+        </AnswerContext>
     );
 }
 
@@ -110,7 +119,7 @@ interface BodyProps {
 }
 
 function Body({ loaded, name, engine, now, retry }: BodyProps) {
-    const progress = useGraph((s) => s.progress);
+    const progress = useReading()?.progress ?? null;
     switch (loaded.state) {
         case "loading":
             return <Message>Loading…</Message>;

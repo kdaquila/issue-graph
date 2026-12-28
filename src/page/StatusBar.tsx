@@ -12,10 +12,10 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { age } from "./describe.ts";
 import { MatchCount } from "./Filters.tsx";
 import { countOf } from "./RefreshLine.tsx";
-import { useGraph } from "./store.ts";
+import { useAnalysis, useFreshness, useReading } from "./snapshot.ts";
 
 export function StatusBar({ now }: { now: () => number }) {
-    const ready = useGraph((s) => s.analysis !== null);
+    const ready = useAnalysis() !== null;
     if (!ready) return null;
     return (
         <Box className="status-bar" role="status" aria-label="Status" tabIndex={-1}>
@@ -31,14 +31,16 @@ export const UPDATED_MS = 4000;
 
 /** Says for a moment that a fresh graph has taken the old one's place (#163). In the live region: it's news. */
 function Updated() {
-    const freshness = useGraph((s) => s.freshness);
-    // The swap it has been said for, until another.
-    const [said, setSaid] = useState<typeof freshness | null>(null);
+    const { state } = useFreshness();
+    const reading = useReading();
+    const swapped = state === "current" && reading?.updated === true ? reading.run : null;
+    // The reading whose swap it has been said for, until another.
+    const [said, setSaid] = useState<number | null>(null);
     useEffect(() => {
-        const timer = setTimeout(() => setSaid(freshness), UPDATED_MS);
+        const timer = setTimeout(() => setSaid(swapped), UPDATED_MS);
         return () => clearTimeout(timer);
-    }, [freshness]);
-    if (freshness.state !== "current" || freshness.updated !== true || said === freshness) return null;
+    }, [swapped]);
+    if (swapped === null || said === swapped) return null;
     return <span className="updated">Updated</span>;
 }
 
@@ -50,9 +52,9 @@ const TICK_MS = 30_000;
  * (#140). Left out of the bar's live region (`aria-live="off"`): only the count is news.
  */
 export function SourceLine({ now }: { now: () => number }) {
-    const input = useGraph((s) => s.input);
-    const { state } = useGraph((s) => s.freshness);
-    const progress = useGraph((s) => s.progress);
+    const input = useAnalysis()?.model.input ?? null;
+    const { state } = useFreshness();
+    const progress = useReading()?.progress ?? null;
     // A page left open mustn't go on saying "just now".
     const [, tick] = useState(0);
     useEffect(() => {
@@ -87,7 +89,7 @@ export function SourceLine({ now }: { now: () => number }) {
  * "refreshing…".
  */
 export function RefreshFailed({ retry }: { retry: () => void }) {
-    const freshness = useGraph((s) => s.freshness);
+    const freshness = useFreshness();
     if (freshness.state !== "failed") return null;
     const again = (e: MouseEvent<HTMLElement>) => {
         e.currentTarget.closest(".refresh-failed")?.parentElement?.querySelector<HTMLElement>(".status-bar")?.focus();

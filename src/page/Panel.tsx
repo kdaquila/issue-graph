@@ -13,6 +13,7 @@ import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import { ArrowDetails, ItemDetails } from "./Details.tsx";
 import { Glyph } from "./glyph.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { useGraph, type SelectedArrow } from "./store.ts";
 
 /** The dock's glyphs (#55): the chevrons that collapse and expand it. */
@@ -30,7 +31,7 @@ interface Shown {
 
 /** What's selected; null with nothing selected, or a selection the input no longer holds. */
 function useSelection(): Shown | null {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const selected = useGraph((s) => s.selected);
     const select = useGraph((s) => s.select);
     const arrow = useGraph((s) => s.arrow);
@@ -86,7 +87,7 @@ function PanelBody({ shown }: { shown: Shown | null }) {
 
 /** The panel under 900px, always below the graph, folding to its title bar (▾, the store's `panelOpen`). */
 export function Panel() {
-    const ready = useGraph((s) => s.analysis !== null);
+    const ready = useAnalysis() !== null;
     const open = useGraph((s) => s.panelOpen);
     const setOpen = useGraph((s) => s.setPanelOpen);
     const shown = useSelection();
