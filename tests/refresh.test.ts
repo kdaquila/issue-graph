@@ -108,6 +108,8 @@ function streamed() {
 }
 
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-item="${id}"]`);
+/** The graph, while a newer picture of it is being laid out. */
+const pending = () => document.querySelector(".graph[data-pending]");
 const status = () => screen.getByRole("status", { name: "Status" }).querySelector(".source")!.textContent;
 /** The page hidden as the person goes elsewhere, then shown again, `whole` from the browser's cache or not. */
 const leave = () => void window.dispatchEvent(new Event("pagehide"));
@@ -332,6 +334,31 @@ describe("a repository's page", () => {
         expect([...seen].filter((t) => t !== before)).toEqual([]);
         expect(pane.style.transform).toBe(before);
         expect(status()).toBe("As of just now");
+    });
+
+    it("says nothing on the canvas while a refresh is laid out, unlike a box opened (#165)", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        let hold: Promise<void> | null = null;
+        const slow: LayoutEngine = async (g) => {
+            await hold;
+            return engine(g);
+        };
+        render(createElement(App, { engine: slow, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        const gate = Promise.withResolvers<void>();
+        hold = gate.promise;
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(pending()).toBeTruthy());
+        expect(screen.queryByText("Laying out…")).toBeNull();
+        await act(async () => gate.resolve());
+        await waitFor(() => expect(pending()).toBeNull());
+        const next = Promise.withResolvers<void>();
+        hold = next.promise;
+        act(() => store.getState().toggle("PLAT-1"));
+        expect(screen.getByText("Laying out…")).toBeTruthy();
+        await act(async () => next.resolve());
+        await waitFor(() => expect(pending()).toBeNull());
     });
 
     it("opens on its first view at once, not moving to it (#165)", async () => {

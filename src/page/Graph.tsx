@@ -216,7 +216,8 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
                 <PanToFocused laid={laid} />
             </ReactFlow>
             <BoxMenu at={boxMenu} onClose={() => setBoxMenu(null)} />
-            {pending ? (
+            {/* Not for a refresh (#165): no one asked for a new picture, so it comes unannounced. */}
+            {pending && (laid === null || laid.input === input) ? (
                 <p className="graph-status" role="status">
                     Laying out…
                 </p>
@@ -746,7 +747,8 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
             done.current = focus.seq;
             const first = !opened.current;
             opened.current = true;
-            moving.current = first ? 0 : performance.now() + 250;
+            const ms = first ? 0 : 250;
+            moving.current = performance.now() + ms;
             const box = focus.id === null ? undefined : absolute(laid.layout, laid.view, focus.id);
             if (focus.mode === "fit" || box === undefined) {
                 void flow.setViewport(overview(laid.layout, laid.view, width, height), {
@@ -756,11 +758,11 @@ function FocusOnRequest({ laid }: { laid: Laid | null }) {
             }
             const zoom = Math.max(flow.getZoom(), 0.6);
             const tall = box.height > 400 || box.width > 900;
-            if (tall) void flow.fitBounds(box, { padding: 0.1, duration: 250 });
+            if (tall) void flow.fitBounds(box, { padding: 0.1, duration: ms });
             else
                 void flow.setCenter(box.x + box.width / 2 + panelShift(zoom), box.y + box.height / 2, {
                     zoom,
-                    duration: 250,
+                    duration: ms,
                 });
         });
         return () => cancelAnimationFrame(frame);
