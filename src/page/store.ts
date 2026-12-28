@@ -174,8 +174,16 @@ export function createGraphStore(
         if (path !== place) return { ...s, ...opened(s, analysis, storage) };
         return adopted.has(analysis) ? s : { ...s, ...carried(s, analysis) };
     };
-    // Every component asks for the same one: worked out once.
-    let last: { s: GraphState; analysis: Analysis; path: string; seen: Seen } | null = null;
+    // Every component asks for the same one, and `adopt` keeps that very one: worked out once. Fitted
+    // again, its sets would be new objects, and the graph would be laid out twice.
+    let last: { s: GraphState; analysis: Analysis; path: string; fitted: GraphState; seen: Seen } | null = null;
+    const fittedTo = (s: GraphState, analysis: Analysis, path: string) => {
+        if (last === null || last.s !== s || last.analysis !== analysis || last.path !== path) {
+            const fitted = fit(s, analysis, path);
+            last = { s, analysis, path, fitted, seen: { ...fitted, analysis } };
+        }
+        return last;
+    };
 
     const store = createStore<GraphState>()((set, get) => {
         // The snapshot on screen, read from the cache as an action needs it.
@@ -403,18 +411,11 @@ export function createGraphStore(
         seen(s: GraphState, analysis: Analysis | null, path: string): Seen {
             // Not kept: a component outside the graph would drop the one the graph shares.
             if (analysis === null) return { ...s, analysis };
-            if (last === null || last.s !== s || last.analysis !== analysis || last.path !== path)
-                last = {
-                    s,
-                    analysis,
-                    path,
-                    seen: { ...fit(s, analysis, path), analysis },
-                };
-            return last.seen;
+            return fittedTo(s, analysis, path).seen;
         },
         adopt(analysis: Analysis, path: string) {
             const before = store.getState();
-            const after = fit(before, analysis, path);
+            const after = fittedTo(before, analysis, path).fitted;
             // Picks that were dropped stay dropped, so the note is said once.
             const dropped = after.filterNote !== null && (path !== place || after.filterNote !== before.filterNote);
             if (path !== place) adopted = new WeakSet();

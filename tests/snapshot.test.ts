@@ -13,7 +13,7 @@ import { App } from "../src/page/App.tsx";
 import type { LayoutEngine } from "../src/page/layout.ts";
 import { barOf } from "../src/page/RefreshLine.tsx";
 import { createGraphStore } from "../src/page/store.ts";
-import { analysisOf } from "./helpers.ts";
+import { analysisOf, putSnapshot } from "./helpers.ts";
 
 vi.mock("../src/core/analyse.ts", async (original) => {
     const real = await original<typeof import("../src/core/analyse.ts")>();
@@ -71,6 +71,24 @@ describe("the server's answers (#167)", () => {
             NEW.source.asOf,
         ]);
         expect(asked).toEqual(["GET /-/projects/acme/app", "POST /-/projects/acme/app/refresh"]);
+    });
+
+    it("lays each snapshot out once", async () => {
+        const { fetcher } = serve(NEW);
+        const store = createGraphStore();
+        const layOut = vi.fn<LayoutEngine>(engine);
+        render(createElement(App, { engine: layOut, store, fetcher, path: PATH }));
+        await waitFor(() => expect(analysisOf(store, PATH)?.model.input.source.asOf).toBe(NEW.source.asOf));
+        await idle();
+        // The saved one and the fresh one.
+        expect(layOut).toHaveBeenCalledTimes(2);
+        // Another refresh's, with a box open: the view carried over is the one drawn.
+        act(() => store.getState().toggle("PLAT-1"));
+        await idle();
+        layOut.mockClear();
+        act(() => putSnapshot(store, taken("2026-12-20T14:00:00Z"), PATH));
+        await idle();
+        expect(layOut).toHaveBeenCalledTimes(1);
     });
 
     it("asks nothing on coming back to the tab or the network", async () => {
