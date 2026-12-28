@@ -23,7 +23,7 @@ npm install
 npm run start
 ```
 
-It builds the page, then serves it until you stop it (Ctrl+C). One server shows every repository your `gh` login can read:
+It builds the page, opens it in your browser, and serves it until you stop it (Ctrl+C). To start it without opening the browser: `npm run start -- --no-open`. One server shows every repository your `gh` login can read:
 
 - `http://127.0.0.1:5181/` lists your repositories that have issues, the ones you've opened before first. The box above searches all of those your login can reach, and takes any other as `owner/name`.
 - `http://127.0.0.1:5181/<owner>/<name>` is a repository's graph, to bookmark or link to.
