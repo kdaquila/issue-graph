@@ -90,7 +90,7 @@ function Page({ engine, fetcher, now, path, go }: PageProps) {
 
     return (
         <div className="page">
-            <AddressRow />
+            <AddressRow refresh={retry} />
             {loaded.state === "home" ? (
                 <Home fetcher={fetcher} now={now} go={go} lost={loaded.lost === true} />
             ) : (

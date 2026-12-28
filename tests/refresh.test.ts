@@ -108,6 +108,8 @@ function streamed() {
 }
 
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-item="${id}"]`);
+/** The graph, while a newer picture of it is being laid out. */
+const pending = () => document.querySelector(".graph[data-pending]");
 const status = () => screen.getByRole("status", { name: "Status" }).querySelector(".source")!.textContent;
 /** The page hidden as the person goes elsewhere, then shown again, `whole` from the browser's cache or not. */
 const leave = () => void window.dispatchEvent(new Event("pagehide"));
@@ -296,6 +298,83 @@ describe("a repository's page", () => {
         await answer.end();
         await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
         expect(screen.queryByText("Updated")).toBeNull();
+    });
+
+    it("refreshes from the button left of the address bar, the view not moving at any moment (#165)", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        const button = screen.getByRole("button", { name: "Refresh" });
+        expect(button.nextElementSibling).toBe(screen.getByRole("group", { name: "Address" }));
+        // The page's own refresh is still running: a press starts no second one.
+        expect(button.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(button);
+        await server.succeed(snapshot(OLD));
+        await waitFor(() => expect(button.getAttribute("aria-disabled")).toBe("false"));
+        expect(server.asked).toEqual(["GET /-/projects/acme/app", "POST /-/projects/acme/app/refresh"]);
+
+        // Off the fitted view, where a fit would show.
+        fireEvent.click(document.querySelector(".react-flow__controls-zoomin")!);
+        await settled();
+        const pane = document.querySelector<HTMLElement>(".react-flow__viewport")!;
+        const before = pane.style.transform;
+        const seen = new Set<string>();
+        const watch = new MutationObserver(() => seen.add(pane.style.transform));
+        watch.observe(pane, { attributes: true, attributeFilter: ["style"] });
+        button.focus();
+        fireEvent.click(button);
+        expect(document.activeElement).toBe(button);
+        // It asks for a new one, however young the last.
+        expect(server.asked.at(-1)).toBe("POST /-/projects/acme/app/refresh?anew");
+        await server.answer(named("Changed at the source", NEW));
+        await waitFor(() => expect(store.getState().input!.source.asOf).toBe(NEW));
+        await settled();
+        watch.disconnect();
+        expect([...seen].filter((t) => t !== before)).toEqual([]);
+        expect(pane.style.transform).toBe(before);
+        expect(status()).toBe("As of just now");
+    });
+
+    it("says nothing on the canvas while a refresh is laid out, unlike a box opened (#165)", async () => {
+        const store = createGraphStore();
+        const server = fakeServer(snapshot(OLD));
+        let hold: Promise<void> | null = null;
+        const slow: LayoutEngine = async (g) => {
+            await hold;
+            return engine(g);
+        };
+        render(createElement(App, { engine: slow, store, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        const gate = Promise.withResolvers<void>();
+        hold = gate.promise;
+        await server.succeed(snapshot(NEW));
+        await waitFor(() => expect(pending()).toBeTruthy());
+        expect(screen.queryByText("Laying out…")).toBeNull();
+        await act(async () => gate.resolve());
+        await waitFor(() => expect(pending()).toBeNull());
+        const next = Promise.withResolvers<void>();
+        hold = next.promise;
+        act(() => store.getState().toggle("PLAT-1"));
+        expect(screen.getByText("Laying out…")).toBeTruthy();
+        await act(async () => next.resolve());
+        await waitFor(() => expect(pending()).toBeNull());
+    });
+
+    it("opens on its first view at once, not moving to it (#165)", async () => {
+        const server = fakeServer(snapshot(OLD));
+        const seen = new Set<string>();
+        const watch = new MutationObserver(() => {
+            const at = document.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform;
+            if (at !== undefined && card("PLAT-1") !== null) seen.add(at);
+        });
+        watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+        render(createElement(App, { engine, fetcher: server.fetcher, path: PATH, now }));
+        await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
+        await settled();
+        watch.disconnect();
+        // Where React Flow starts, and the view: nothing between.
+        expect(seen.size).toBeLessThanOrEqual(2);
     });
 
     it("clears a selection that's gone, and keeps the rest", async () => {

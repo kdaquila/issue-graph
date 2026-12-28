@@ -37,6 +37,8 @@ export const CHEVRON = "M6 3.5 10.5 8 6 12.5";
 export const CHEVRON_DOWN = "M4 6 8 10 12 6";
 /** An open box's collapse button (#116): a chevron pointing up. */
 export const CHEVRON_UP = "M4 10 8 6 12 10";
+/** Refresh (#165): an arc turning clockwise, its head at the top right. */
+export const REFRESH = "M13.5 8A5.5 5.5 0 1 1 11.9 4.1M12.2 1.2V4.4H9";
 /** Search's magnifying glass (#51): a lens and its handle, their ink box centred in the 16 px box. */
 export const LENS = "M11 6.75A4.25 4.25 0 1 1 2.5 6.75A4.25 4.25 0 1 1 11 6.75ZM10 10 13.5 13.5";
 

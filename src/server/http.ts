@@ -8,7 +8,8 @@
 //   POST /-/projects/<owner>/<name>/refresh  an up-to-date snapshot, once it's there, as lines of JSON:
 //                                            how far it has got (`{"read":25,"total":60}`) as it goes,
 //                                            then the snapshot, or `{"message":…}` with why not; 502
-//                                            with why not if it fails before the first line
+//                                            with why not if it fails before the first line; with
+//                                            `?anew`, never the saved one, however young
 //   GET  /<owner>/<name>                     the app's page
 //
 // `-` can't be an owner's name, so these hide no repository's page. A refresh and the
@@ -55,7 +56,12 @@ const refuse = (res: ServerResponse, status: number, message: string) => send(re
 
 /** `inputFile`: the file ISSUE_GRAPH_INPUT names, or null. */
 export function createHandler(snapshots: Snapshots, inputFile: string | null): Handler {
-    const answer = async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
+    const answer = async (
+        req: IncomingMessage,
+        res: ServerResponse,
+        path: string,
+        query: string | undefined,
+    ): Promise<void> => {
         if (!fromHere(req)) return refuse(res, 403, "Only the app's own page may ask this.");
         const [, , what, owner, name, action, extra] = path.split("/");
         const refresh = action === "refresh";
@@ -83,12 +89,16 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
         const project = projectOf(owner, name);
         if (project === null) return refuse(res, 400, "That isn't an owner/name.");
         if (refresh) {
-            const text = await snapshots.refresh(project, (at: Progress) => {
-                // A page that has gone hears no more; the fetch goes on, to be saved.
-                if (res.destroyed) return;
-                startLines(res);
-                res.write(JSON.stringify(at) + "\n");
-            });
+            const text = await snapshots.refresh(
+                project,
+                (at: Progress) => {
+                    // A page that has gone hears no more; the fetch goes on, to be saved.
+                    if (res.destroyed) return;
+                    startLines(res);
+                    res.write(JSON.stringify(at) + "\n");
+                },
+                query === "anew",
+            );
             startLines(res);
             res.end(text);
             return;
@@ -97,9 +107,9 @@ export function createHandler(snapshots: Snapshots, inputFile: string | null): H
         return text === null ? send(res, 204) : send(res, 200, text);
     };
     return (req, res, next) => {
-        const path = (req.url ?? "").split("?")[0]!;
+        const [path = "", query] = (req.url ?? "").split("?");
         if (path === "/-" || path.startsWith("/-/")) {
-            answer(req, res, path).catch((e: unknown) => {
+            answer(req, res, path, query).catch((e: unknown) => {
                 const known = e instanceof SourceError;
                 const why = known
                     ? e.message

@@ -256,8 +256,31 @@ code {
     border-width: 1px;
     border-color: var(--rule);
 }
-.address {
+/* The address bar and Refresh at its left (#165), which wrap as one. */
+.address-field {
     flex: 1 1 300px;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.refresh {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+}
+.refresh:focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: -2px;
+}
+.refresh[aria-disabled="true"] {
+    background: none;
+    opacity: 0.4;
+    cursor: default;
+}
+.address {
+    flex: 1 1 0;
     min-width: 0;
     height: var(--addr-h);
     display: flex;

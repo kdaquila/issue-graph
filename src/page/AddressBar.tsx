@@ -1,6 +1,6 @@
 // The address row (#36), the page's first row since #103 folded the header into it: the mark and
 // the name at its left, then an address bar in the manner of a file
-// explorer's (the selection's path: the source, each ancestor and the
+// explorer's (Refresh at its left, #165; the selection's path: the source, each ancestor and the
 // selected item, with a › after each node that lists its children), and Search at its right end.
 // Picking anything here selects it as search does (`jump`: its ancestors open, it's centred, and a
 // filter that hides it is cleared with a note); the source's button clears the selection. When the
@@ -21,15 +21,16 @@ import { ancestors, label } from "../core/model.ts";
 import { StatusChip } from "./chips.tsx";
 import { search } from "./describe.ts";
 import { Picker } from "./Picker.tsx";
-import { CHEVRON, Glyph, LENS } from "./glyph.tsx";
+import { CHEVRON, Glyph, LENS, REFRESH } from "./glyph.tsx";
 import { Logo } from "./Logo.tsx";
 import { useGraph } from "./store.ts";
 
 /**
  * The page's top row (#103): the mark and "Issue Graph", then, once a graph is on screen, the
- * address bar and Search. Without a graph (loading, missing, refused) it holds the name only.
+ * address bar, Refresh at its left, and Search. Without a graph (loading, missing, refused) it holds
+ * the name only.
  */
-export function AddressRow() {
+export function AddressRow({ refresh }: { refresh: () => void }) {
     const ready = useGraph((s) => s.analysis !== null);
     return (
         <Box className="address-row" component="header">
@@ -44,11 +45,39 @@ export function AddressRow() {
             </div>
             {ready ? (
                 <>
-                    <AddressBar />
+                    <div className="address-field">
+                        <Refresh refresh={refresh} />
+                        <AddressBar />
+                    </div>
                     <Search />
                 </>
             ) : null}
         </Box>
+    );
+}
+
+/**
+ * Brings in fresh data under the view (#165), which a reload would lose: nothing on the canvas moves
+ * for it. Not disabled while a refresh runs, which would drop the keyboard's focus: it does nothing.
+ * A developer's file is never refreshed, so it has none.
+ */
+function Refresh({ refresh }: { refresh: () => void }) {
+    const { state } = useGraph((s) => s.freshness);
+    if (state === "file") return null;
+    const busy = state === "refreshing";
+    return (
+        <IconButton
+            className="refresh"
+            disableFocusRipple
+            aria-label="Refresh"
+            aria-disabled={busy}
+            title={busy ? "Refreshing…" : "Refresh the data"}
+            onClick={() => {
+                if (!busy) refresh();
+            }}
+        >
+            <Glyph d={REFRESH} />
+        </IconButton>
     );
 }
 

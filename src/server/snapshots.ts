@@ -1,6 +1,6 @@
 // The saved snapshots, one file per project (`<folder>/<source>/<owner>/<name>/input.json`), and
 // refreshing them from the source: one fetch at a time per project, shared by whoever asks meanwhile,
-// and none for a snapshot under 30 seconds old. The person's own projects are asked for alike, never saved (.claude/rules/stack.md).
+// and none for a snapshot under 30 seconds old, unless it's asked for anew. The person's own projects are asked for alike, never saved (.claude/rules/stack.md).
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { Input } from "../../schema/input.ts";
@@ -24,8 +24,8 @@ export interface Opened {
 export interface Snapshots {
     /** The project's saved snapshot, as JSON text, or null if there's none that can be read. */
     saved(project: Project): Promise<string | null>;
-    /** An up-to-date snapshot, as JSON text: the saved one if it's fresh, else a new one, saved. Rejects with a `SourceError`. `progress` hears how far the fetch has got, at once if it's one already under way. */
-    refresh(project: Project, progress?: (at: Progress) => void): Promise<string>;
+    /** An up-to-date snapshot, as JSON text: the saved one if it's fresh, else a new one, saved. Rejects with a `SourceError`. `progress` hears how far the fetch has got, at once if it's one already under way. `anew` takes no saved one, however fresh (#165). */
+    refresh(project: Project, progress?: (at: Progress) => void, anew?: boolean): Promise<string>;
     /** The projects with a snapshot, the latest first. Reads the saved files only. */
     opened(): Promise<Opened[]>;
     /** The projects the person can reach, read from the source. Rejects with a `SourceError`. */
@@ -65,8 +65,8 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
         const result = validateInput(parsed.value);
         return result.ok ? { text, input: result.doc } : null;
     };
-    const fetchNew = async (project: Project, progress: (at: Progress) => void): Promise<string> => {
-        const last = await read(project);
+    const fetchNew = async (project: Project, progress: (at: Progress) => void, anew: boolean): Promise<string> => {
+        const last = anew ? null : await read(project);
         if (last !== null) {
             const age = now() - Date.parse(last.input.source.asOf);
             // On one line, however the file has it: it's a line of the refresh's answer (http.ts).
@@ -94,7 +94,7 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
         async saved(project) {
             return (await read(project))?.text ?? null;
         },
-        refresh(project, progress) {
+        refresh(project, progress, anew = false) {
             const key = projectName(project).toLowerCase();
             const shared = running.get(key);
             if (shared !== undefined) {
@@ -109,7 +109,11 @@ export function createSnapshots(folder: string, source: Source, now: () => numbe
                 run.at = at;
                 for (const hear of heard) hear(at);
             };
-            const run: Run = { done: fetchNew(project, tell).finally(() => running.delete(key)), heard, at: null };
+            const run: Run = {
+                done: fetchNew(project, tell, anew).finally(() => running.delete(key)),
+                heard,
+                at: null,
+            };
             running.set(key, run);
             return run.done;
         },

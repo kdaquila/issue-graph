@@ -102,13 +102,15 @@ async function* linesOf(response: Response): AsyncGenerator<string> {
 /**
  * An up-to-date snapshot, once the server has it: one request, its answer a line for each count of
  * the issues read so far, which `progress` hears (#163), then the snapshot, or why there's none.
+ * `anew` takes no saved one, however young (#165).
  */
 export async function refresh(
     fetcher: typeof fetch,
     project: Project,
     progress: (at: Progress) => void = () => {},
+    anew = false,
 ): Promise<Input> {
-    const response = await ask(fetcher, `${urlOf(project)}/refresh`, { method: "POST" });
+    const response = await ask(fetcher, `${urlOf(project)}/refresh${anew ? "?anew" : ""}`, { method: "POST" });
     for await (const line of linesOf(response)) {
         const parsed = parseJson(line);
         const said = (parsed.ok ? parsed.value : null) as { read?: unknown; total?: unknown; message?: unknown } | null;
