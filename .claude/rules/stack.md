@@ -53,6 +53,7 @@ paths:
 - MIT, and a git tag for a release over npm: the owner, 2026-12-19 (open-grand-piano #365).
 - The stack, the folder and the local server: #354, sections 1 and 2 (the owner, 2026-12-19): no HTML artifact, no single-file build.
 - Versions, read from the npm registry on 2026-12-19, the newest of each published by 2026-12-05: Vite 8.4.1, React 19.3.1, TypeScript 7.0.2, Vitest 5.1.2, typebox 1.4.8, @vitejs/plugin-react 6.3.1, Prettier 3.10.2, oxlint 1.95.0, @types/node 26.6.11. #354 named Vite 8.4.4, TypeScript 7.1.2 and typebox 1.4.10, all published after 2026-12-05, so the two-week rule (#356) picked their predecessors.
+- Added by #167 (read 2026-12-28, the same rule): @tanstack/react-query 5.108.7 (2026-12-08), with its own @tanstack/query-core, for the server's answers ([page.md](page.md)).
 - Added by #359 (read 2026-12-19, the same rule): @xyflow/react 13.0.3, elkjs 0.12.2 and zustand 5.0.16 for the page; jsdom 31.0.1, @testing-library/react 16.3.3 and @testing-library/dom 10.4.2 for its component tests ([page.md](page.md)).
 - Added by #361 (read 2026-12-19, the same rule): react-markdown 10.1.0 for the rendered body, its dependencies resolved with `npm install --before 2026-12-05`.
 - Added by #394 (read 2026-12-19, the same rule, installed with `--before 2026-12-05`): @mui/material 9.6.0 (2026-11-23), @emotion/react 11.14.0 and @emotion/styled 11.14.1, the interface ([mui.md](mui.md)).

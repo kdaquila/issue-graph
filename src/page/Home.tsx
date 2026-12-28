@@ -9,11 +9,11 @@ import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { age } from "./describe.ts";
 import { choices, noteOf, rowsOf, type Choice } from "./home-list.ts";
-import { loadMine, loadOpened, reasonOf } from "./load.ts";
-import { useRestored } from "./useLoad.ts";
+import { loadMine, loadOpened } from "./load.ts";
+import { useList } from "./snapshot.ts";
 
 interface HomeProps {
     readonly fetcher: typeof fetch;
@@ -25,8 +25,8 @@ interface HomeProps {
 }
 
 export function Home({ fetcher, now, go, lost }: HomeProps) {
-    const opened = useList(fetcher, loadOpened);
-    const mine = useList(fetcher, loadMine);
+    const opened = useList("opened", fetcher, loadOpened);
+    const mine = useList("mine", fetcher, loadMine);
     const rows = rowsOf(opened.list ?? [], mine.list ?? []);
     const reading = opened.list === null || (mine.list === null && mine.reason === null);
     return (
@@ -201,32 +201,3 @@ const NO_PASSWORDS = {
     "data-bwignore": "",
     "data-form-type": "other",
 };
-
-/** A list from the server, read as the page loads and as the browser's Back brings it back; a failed read keeps the last. */
-function useList<T>(fetcher: typeof fetch, load: (fetcher: typeof fetch) => Promise<T[]>) {
-    const [got, setGot] = useState<{ list: T[] | null; reason: string | null }>({ list: null, reason: null });
-    // The latest reading: an earlier one's answer is dropped.
-    const run = useRef(0);
-    const read = useCallback(() => {
-        const mine = ++run.current;
-        const live = () => run.current === mine;
-        load(fetcher).then(
-            (list) => live() && setGot({ list, reason: null }),
-            (e: unknown) => live() && setGot(({ list }) => ({ list, reason: reasonOf(e) })),
-        );
-    }, [fetcher, load]);
-    const stop = useCallback(() => {
-        run.current++;
-    }, []);
-    useEffect(() => {
-        read();
-        // Leaving cuts off a request under way: its failure is no news to a page that may be restored.
-        addEventListener("pagehide", stop);
-        return () => {
-            removeEventListener("pagehide", stop);
-            stop();
-        };
-    }, [read, stop]);
-    useRestored(read);
-    return got;
-}

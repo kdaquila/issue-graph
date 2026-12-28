@@ -58,6 +58,7 @@ import {
 } from "./filters.ts";
 import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { GraphStoreContext, useGraph } from "./store.ts";
 
 /**
@@ -113,7 +114,7 @@ function useMenuLimit(anchor: HTMLElement | null): number | undefined {
 }
 
 export function Filters() {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const filters = useGraph((s) => s.filters);
     const byDefault = useGraph((s) => s.defaultFilters);
     const hidden = useGraph((s) => s.hiddenFields);
@@ -386,7 +387,7 @@ function useWindowWidth(): number {
  * again as they or the window's width change; "+n" names the rest and opens the menu.
  */
 export function FilterChips() {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const filters = useGraph((s) => s.filters);
     const byDefault = useGraph((s) => s.defaultFilters);
     const { facets, ranges } = useGraph(filterView);
@@ -500,7 +501,7 @@ export function FilterNote() {
  * the items counted ("14 items"), as File Explorer counts a folder's.
  */
 export function MatchCount() {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const filters = useGraph((s) => s.filters);
     const { matches } = useGraph(filterView);
     const model = analysis?.model ?? null;

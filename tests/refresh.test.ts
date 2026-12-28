@@ -18,6 +18,7 @@ import { createGraphStore, type SelectedArrow } from "../src/page/store.ts";
 import { buildView } from "../src/page/view.ts";
 import type { Opened } from "../src/server/snapshots.ts";
 import type { Listed } from "../src/server/source.ts";
+import { analysisOf, putSnapshot, showSnapshot } from "./helpers.ts";
 
 const other = JSON.parse(readFileSync(resolve("fixtures/other/input.json"), "utf8")) as Input;
 const elk = new ELK();
@@ -166,10 +167,10 @@ describe("a repository's page", () => {
         render(createElement(App, { engine, store, fetcher: server.fetcher, path: PATH, now }));
         await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
         expect(status()).toBe("As of 3 h ago, refreshing…");
-        const { analysis } = store.getState();
+        const analysis = analysisOf(store, PATH);
         await server.succeed(snapshot(OLD));
         expect(status()).toBe("As of 3 h ago");
-        expect(store.getState().analysis).toBe(analysis);
+        expect(analysisOf(store, PATH)).toBe(analysis);
     });
 
     it("keeps the selection, zoom, position, open boxes, filters and card chip as fresh data arrives", async () => {
@@ -328,7 +329,7 @@ describe("a repository's page", () => {
         // It asks for a new one, however young the last.
         expect(server.asked.at(-1)).toBe("POST /-/projects/acme/app/refresh?anew");
         await server.answer(named("Changed at the source", NEW));
-        await waitFor(() => expect(store.getState().input!.source.asOf).toBe(NEW));
+        await waitFor(() => expect(analysisOf(store, PATH)!.model.input.source.asOf).toBe(NEW));
         await settled();
         watch.disconnect();
         expect([...seen].filter((t) => t !== before)).toEqual([]);
@@ -447,7 +448,7 @@ describe("a repository's page", () => {
         await waitFor(() => expect(card("PLAT-1")).toBeTruthy());
         await act(async () => early!.resolve(named("The earlier", OLD)));
         await settled();
-        expect(store.getState().input!.items[0]!.title).toBe("The latest");
+        expect(analysisOf(store, "/acme/docs")!.model.input.items[0]!.title).toBe("The latest");
     });
 
     it("lands on what a jump asked for when the swap comes while the view is still moving", async () => {
@@ -465,7 +466,7 @@ describe("a repository's page", () => {
             doc.items.unshift({ ...structuredClone(item), id: "NEW-1", key: "NEW-1", blockedBy: [] });
             doc.items.find((i) => i.id === "PLAT-1")!.blockedBy.push("NEW-1");
         });
-        act(() => store.getState().refreshed(fresh));
+        act(() => putSnapshot(store, fresh, PATH));
         await waitFor(() => expect(card("NEW-1")).toBeTruthy());
         await settled();
         const { x, y } = onScreen("PLAT-12");
@@ -529,7 +530,7 @@ describe("a repository's page", () => {
 /** A store with a repository's saved snapshot on screen. */
 const loaded = (input: Input, storage?: Storage) => {
     const store = createGraphStore(storage);
-    store.getState().setLoaded({ state: "ready", input }, { state: "refreshing" });
+    showSnapshot(store, input);
     return store;
 };
 const viewOf = (expanded: string[]) =>
@@ -568,7 +569,7 @@ describe("what a fresh snapshot takes from the view", () => {
     ])("%s", (_, kept, links) => {
         const store = loaded(linked(OLD));
         store.getState().selectArrow(ARROW);
-        store.getState().refreshed(linked(NEW, kept));
+        showSnapshot(store, linked(NEW, kept));
         expect(store.getState().arrow?.links).toEqual(links);
     });
 
@@ -588,7 +589,8 @@ describe("what a fresh snapshot takes from the view", () => {
     it("drops picks that are gone, with a note, and keeps the rest, saved so too", () => {
         const store = loaded(snapshot(OLD), localStorage);
         store.getState().setPicks("labels", ["backend", "ux"]);
-        store.getState().refreshed(
+        showSnapshot(
+            store,
             snapshot(NEW, (doc) => {
                 doc.meta.labels = doc.meta.labels!.filter((l) => l.id !== "backend");
                 for (const i of doc.items) if (i.labels) i.labels = i.labels.filter((l) => l !== "backend");
@@ -598,11 +600,11 @@ describe("what a fresh snapshot takes from the view", () => {
         expect(after.filters.picks["labels"]).toEqual(["ux"]);
         expect(after.filterNote).toMatch(/^1 saved filter pick no longer exists/);
         // The note is said once: a reload has nothing left to drop.
-        const again = loaded(after.input!, localStorage);
+        const again = loaded(analysisOf(store)!.model.input, localStorage);
         expect(again.getState().filters.picks["labels"]).toEqual(["ux"]);
         expect(again.getState().filterNote).toBeNull();
         // Another swap, dropping nothing, leaves the note up.
-        store.getState().refreshed(structuredClone(after.input!));
+        showSnapshot(store, structuredClone(analysisOf(store)!.model.input));
         expect(store.getState().filterNote).toBe(after.filterNote);
     });
 

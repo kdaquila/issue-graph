@@ -13,10 +13,11 @@ import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import { managedFields } from "./fields.ts";
 import { keepEscape } from "./menus.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { useGraph } from "./store.ts";
 
 export function ManageFields({ onClose }: { readonly onClose: () => void }) {
-    const input = useGraph((s) => s.input);
+    const input = useAnalysis()?.model.input ?? null;
     const filters = useGraph((s) => s.filters);
     const hidden = useGraph((s) => s.hiddenFields);
     const setShown = useGraph((s) => s.setFieldShown);

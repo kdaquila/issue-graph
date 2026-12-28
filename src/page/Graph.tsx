@@ -48,7 +48,8 @@ import {
     type Point,
 } from "./layout.ts";
 import { BoxMenu, mainOf, menuPoint, openFromKey, type BoxMenuAt } from "./BoxMenu.tsx";
-import { cardChipsOf, useGraph, type GraphState, type SelectedArrow } from "./store.ts";
+import { useAnalysis } from "./snapshot.ts";
+import { cardChipsOf, useGraph, type Seen, type SelectedArrow } from "./store.ts";
 import { filterView } from "./filter-store.ts";
 import { STATUS, type Facet } from "./filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP, COLLAPSE, EXPAND, Glyph } from "./glyph.tsx";
@@ -91,7 +92,7 @@ export function Graph({ engine }: { engine: LayoutEngine }) {
 }
 
 function GraphInner({ engine }: { engine: LayoutEngine }) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const expanded = useGraph((s) => s.expanded);
     const { matches, showDone, under } = useGraph(filterView);
     const selected = useGraph((s) => s.selected);
@@ -106,7 +107,7 @@ function GraphInner({ engine }: { engine: LayoutEngine }) {
         () => (analysis === null ? null : buildView(analysis, { expanded, showDone, matches, under })),
         [analysis, expanded, showDone, matches, under],
     );
-    const input = useGraph((s) => s.input);
+    const input = useAnalysis()?.model.input ?? null;
     const [laid, setLaid] = useState<Laid | null>(null);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
@@ -337,7 +338,7 @@ function sameArrow(a: SelectedArrow, b: SelectedArrow): boolean {
  * needs to draw an edge: hidden, and taking no pointer (style.css).
  */
 function Card({ id, data, width }: NodeProps<CardNode>) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
@@ -391,7 +392,7 @@ function Card({ id, data, width }: NodeProps<CardNode>) {
 const NO_CHIPS: readonly Swatch[] = [];
 
 /** An item's chips under the card chip's field (#110); none with None. */
-function chipsFor(s: GraphState, id: string): readonly Swatch[] {
+function chipsFor(s: Seen, id: string): readonly Swatch[] {
     return cardChipsOf(s)?.chips(id) ?? NO_CHIPS;
 }
 
@@ -512,7 +513,7 @@ export function isCut(el: HTMLElement): boolean {
 
 /** An open box: its two-line header (title; key and the card chip's chips, #110) with an up chevron to close it at its left end (#64, #95, #116), carrying its child count; React Flow draws what's in it. */
 function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const select = useGraph((s) => s.select);
     const selected = useGraph((s) => s.selected === id);
     const toggle = useGraph((s) => s.toggle);
@@ -565,7 +566,7 @@ function BoxHeader({ id, data, width }: NodeProps<BoxNode>) {
 
 /** A link (or several merged) along ELK's route, dashed where it crosses parents, with its count. */
 function Link({ id, data }: EdgeProps<LinkEdge>) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     // Hovered, the line and its head take the accent together (#63): the head is a marker, which
     // CSS can't recolour from the line's hover, so the hover is state, and picks the hover marker.
     const [hover, setHover] = useState(false);

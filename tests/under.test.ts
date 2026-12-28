@@ -29,9 +29,9 @@ import {
     UNDER,
     type Filters,
 } from "../src/page/filters.ts";
-import { createGraphStore, type GraphState } from "../src/page/store.ts";
+import { createGraphStore, type GraphState, type Seen } from "../src/page/store.ts";
 import { buildView, openable, shownItems } from "../src/page/view.ts";
-import { otherWithFields, readJson } from "./helpers.ts";
+import { otherWithFields, readJson, seen, showSnapshot } from "./helpers.ts";
 
 function valid(doc: unknown): Input {
     const r = validateInput(doc);
@@ -57,12 +57,12 @@ function memory(): Storage & { readonly map: Map<string, string> } {
 /** A store with `input` loaded from `storage`. */
 function loaded(input: Input, storage: Storage = memory()) {
     const store = createGraphStore(storage);
-    store.getState().setLoaded({ state: "ready", input });
+    showSnapshot(store, input);
     return store;
 }
 
 /** What the page draws for the store's state: the view the graph builds (Graph.tsx). */
-function drawn(s: GraphState) {
+function drawn(s: Seen) {
     const { matches, showDone, under } = filterView(s);
     return buildView(s.analysis!, { expanded: s.expanded, showDone, matches, under });
 }
@@ -185,7 +185,7 @@ describe("Expand all and Collapse all never show what the filters hide (#130)", 
     const model = analyse(other).model;
 
     /** Every node drawn is shown under the filters: kept, or holding a kept item inside Under's subtree. */
-    function check(s: GraphState) {
+    function check(s: Seen) {
         const { matches, showDone, under } = filterView(s);
         const shown = shownItems(model, showDone, matches, under);
         const inside = under === null ? null : subtree(model, under);
@@ -222,13 +222,13 @@ describe("Expand all and Collapse all never show what the filters hide (#130)", 
             c.set(store.getState());
             // Everything opened by hand first, ancestors included: still nothing hidden is drawn.
             store.setState({ expanded: new Set(model.items.keys()) });
-            check(store.getState());
+            check(seen(store));
             store.getState().expandAll();
-            const open = check(store.getState());
-            const { matches, showDone, under } = filterView(store.getState());
+            const open = check(seen(store));
+            const { matches, showDone, under } = filterView(seen(store));
             expect(sorted(store.getState().expanded)).toEqual(sorted(openable(model, showDone, matches, under)));
             store.getState().collapseAll();
-            const closed = check(store.getState());
+            const closed = check(seen(store));
             expect(closed.nodes.every((n) => n.parent === null)).toBe(true);
             expect(closed.nodes.length).toBeLessThanOrEqual(open.nodes.length);
         });
@@ -239,9 +239,9 @@ describe("Expand all and Collapse all never show what the filters hide (#130)", 
         store.getState().setUnder("PLAT-6");
         store.getState().expandAll();
         for (const id of ancestors(model, "PLAT-6")) expect(store.getState().expanded.has(id)).toBe(false);
-        expect(drawn(store.getState()).nodes.map((n) => n.id)).toEqual(["PLAT-6", "PLAT-9"]);
+        expect(drawn(seen(store)).nodes.map((n) => n.id)).toEqual(["PLAT-6", "PLAT-9"]);
         store.getState().collapseAll();
-        expect(drawn(store.getState()).nodes.map((n) => [n.id, n.parent, n.kind])).toEqual([["PLAT-6", null, "card"]]);
+        expect(drawn(seen(store)).nodes.map((n) => [n.id, n.parent, n.kind])).toEqual([["PLAT-6", null, "card"]]);
     });
 });
 
@@ -255,7 +255,7 @@ describe("Under in the store (#130)", () => {
         expect(store.getState().filters.under).toBe("PLAT-2");
         expect(store.getState().expanded.has("PLAT-2")).toBe(true);
         expect(store.getState().expanded.has("PLAT-1")).toBe(false);
-        expect(drawn(store.getState()).nodes[0]).toMatchObject({ id: "PLAT-2", parent: null, kind: "box" });
+        expect(drawn(seen(store)).nodes[0]).toMatchObject({ id: "PLAT-2", parent: null, kind: "box" });
         store.getState().setUnder(null);
         expect(store.getState().filters.under ?? null).toBeNull();
     });
@@ -312,7 +312,7 @@ describe("Under in the store (#130)", () => {
         store.getState().jump("PLAT-13");
         expect(store.getState().filters.under ?? null).toBeNull();
         expect(store.getState().filterNote).toBe("Filters cleared to show PLAT-13.");
-        expect(drawn(store.getState()).byId.has("PLAT-13")).toBe(true);
+        expect(drawn(seen(store)).byId.has("PLAT-13")).toBe(true);
     });
 
     it("leaves Status's default as it was: the default filters have no Under", () => {

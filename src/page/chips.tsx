@@ -12,6 +12,7 @@ import type { Analysis } from "../core/analyse.ts";
 import { label } from "../core/model.ts";
 import type { Swatch } from "./card-chip.ts";
 import { STATUS } from "./filters.ts";
+import { useAnalysis } from "./snapshot.ts";
 import { swatchesOf, useGraph } from "./store.ts";
 
 /** The CSS class of an item's status's category (style.css): c-open, c-active, c-closed. A card's. */
@@ -134,7 +135,7 @@ const MORE_WIDTH = 30;
  * inherited waits; no colour of its own since #120 (the panel's rows are `ItemLine`s).
  */
 export function ItemChip({ id, onClick, title }: { id: string; onClick?: () => void; title?: string }) {
-    const analysis = useGraph((s) => s.analysis);
+    const analysis = useAnalysis();
     const jump = useGraph((s) => s.jump);
     if (analysis === null) return null;
     const key = label(analysis.model, id);

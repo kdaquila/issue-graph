@@ -152,12 +152,12 @@ export function ArrowDetails({ analysis, arrow }: { analysis: Analysis; arrow: S
  * Its link at the source opens them, above the title (#120).
  */
 export function ItemDetails({ analysis, id }: { analysis: Analysis; id: string }) {
-    const input = useGraph((s) => s.input);
+    const { input } = analysis.model;
     // The fields Manage fields turned off (#92): left out here as in the Filters menu.
     const hidden = useGraph((s) => s.hiddenFields);
     const { model } = analysis;
     const item = model.items.get(id);
-    if (item === undefined || input === null) return null;
+    if (item === undefined) return null;
     const inherited = waitingOn(model, id).filter((w) => w.who !== id);
     const shown = (field: string, values: string[]) => (hidden.has(field) ? [] : values);
     const milestone = shown("milestone", names(input.meta.milestones, one(item.milestone)));

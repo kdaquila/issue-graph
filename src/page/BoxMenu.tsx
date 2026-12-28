@@ -13,6 +13,7 @@ import type { KeyboardEvent } from "react";
 import { label } from "../core/model.ts";
 import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
 import { keepEscape } from "./menus.tsx";
+import { useAnalysis } from "./snapshot.ts";
 import { useGraph } from "./store.ts";
 
 /** An open box menu: the item it's for, and where it opens, in the window's coordinates. */
@@ -62,7 +63,7 @@ export function mainOf(node: Element | null): HTMLElement | null {
 }
 
 export function BoxMenu({ at, onClose }: { readonly at: BoxMenuAt | null; readonly onClose: () => void }) {
-    const model = useGraph((s) => s.analysis?.model ?? null);
+    const model = useAnalysis()?.model ?? null;
     const under = useGraph((s) => s.filters.under ?? null);
     const setUnder = useGraph((s) => s.setUnder);
     if (model === null || at === null) return null;

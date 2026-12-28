@@ -15,6 +15,9 @@ Under the MIT License:
 - @xyflow/react 13.0.3, @xyflow/system 1.0.1
   Copyright (c) 2019-2025 webkid GmbH
   https://github.com/xyflow/xyflow
+- @tanstack/react-query 5.108.7, @tanstack/query-core 5.108.7
+  Copyright (c) 2021-present Tanner Linsley
+  https://github.com/TanStack/query
 - zustand 5.0.16
   Copyright (c) 2019 Paul Henschel
   https://github.com/pmndrs/zustand
