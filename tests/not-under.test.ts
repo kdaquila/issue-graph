@@ -1,5 +1,5 @@
 // Not under #n (#171), headless: it hides the items picked, their descendants and all that depends
-// on them, down the chain, over links whose two ends are open; it and-s with Under and the other
+// on them, down the chain, over the links the graph draws (#173); it and-s with Under and the other
 // filters; it's counted, cleared, saved, restored and sanitised as they are.
 //
 // The `other` fixture's tree: PLAT-1 › PLAT-2 › PLAT-4 › PLAT-6 › {PLAT-8 (Done), PLAT-9}, PLAT-4 ›
@@ -79,9 +79,9 @@ function changed(id: string, patch: Partial<Input["items"][number]>): Input {
 describe("what Not under hides (#171)", () => {
     it("is the item, its descendants, what any of them block, and those items' descendants", () => {
         // PLAT-7 blocks PLAT-10 alone.
-        expect(sorted(setAside(model, ["PLAT-7"]))).toEqual(["PLAT-10", "PLAT-7"]);
+        expect(sorted(setAside(model, ["PLAT-7"], false))).toEqual(["PLAT-10", "PLAT-7"]);
         // PLAT-2's subtree; PLAT-3, which waits on it, with its children.
-        expect(sorted(setAside(model, ["PLAT-2"]))).toEqual(
+        expect(sorted(setAside(model, ["PLAT-2"], false))).toEqual(
             sorted([
                 "PLAT-2",
                 "PLAT-4",
@@ -96,31 +96,44 @@ describe("what Not under hides (#171)", () => {
             ]),
         );
         // A descendant's dependents too: PLAT-7, under PLAT-4, blocks PLAT-10.
-        expect(setAside(model, ["PLAT-4"]).has("PLAT-10")).toBe(true);
+        expect(setAside(model, ["PLAT-4"], false).has("PLAT-10")).toBe(true);
         // PLAT-1 holds or blocks everything.
-        expect(setAside(model, ["PLAT-1"]).size).toBe(model.items.size);
+        expect(setAside(model, ["PLAT-1"], false).size).toBe(model.items.size);
     });
 
     it("never what blocks the item, nor its parent", () => {
-        expect(sorted(setAside(model, ["PLAT-10"]))).toEqual(["PLAT-10"]);
-        expect(sorted(setAside(model, ["PLAT-12"]))).toEqual(["PLAT-12", "PLAT-13"]);
+        expect(sorted(setAside(model, ["PLAT-10"], false))).toEqual(["PLAT-10"]);
+        expect(sorted(setAside(model, ["PLAT-12"], false))).toEqual(["PLAT-12", "PLAT-13"]);
     });
 
     it("follows a chain, and a loop once", () => {
         const chain = analyse(changed("PLAT-14", { blockedBy: ["PLAT-10"] })).model;
-        expect(sorted(setAside(chain, ["PLAT-7"]))).toEqual(["PLAT-10", "PLAT-14", "PLAT-7"]);
+        expect(sorted(setAside(chain, ["PLAT-7"], false))).toEqual(["PLAT-10", "PLAT-14", "PLAT-7"]);
         const loop = analyse(changed("PLAT-7", { blockedBy: ["PLAT-10"] })).model;
-        expect(sorted(setAside(loop, ["PLAT-7"]))).toEqual(["PLAT-10", "PLAT-7"]);
+        expect(sorted(setAside(loop, ["PLAT-7"], false))).toEqual(["PLAT-10", "PLAT-7"]);
     });
 
-    it("stops at a link with a closed end, but still takes a closed item's descendants", () => {
+    it("stops at a link with a closed end while closed items are hidden, but still takes a closed item's descendants", () => {
         const closed = other.meta.statuses.find((s) => s.category === "closed")!.id;
         const done = analyse(changed("PLAT-7", { status: closed })).model;
-        expect(sorted(setAside(done, ["PLAT-7"]))).toEqual(["PLAT-7"]);
+        expect(sorted(setAside(done, ["PLAT-7"], false))).toEqual(["PLAT-7"]);
         const waiter = analyse(changed("PLAT-10", { status: closed })).model;
-        expect(sorted(setAside(waiter, ["PLAT-7"]))).toEqual(["PLAT-7"]);
+        expect(sorted(setAside(waiter, ["PLAT-7"], false))).toEqual(["PLAT-7"]);
         const parent = analyse(changed("PLAT-12", { status: closed })).model;
-        expect(sorted(setAside(parent, ["PLAT-12"]))).toEqual(["PLAT-12", "PLAT-13"]);
+        expect(sorted(setAside(parent, ["PLAT-12"], false))).toEqual(["PLAT-12", "PLAT-13"]);
+    });
+
+    it("follows links through closed items while they show, as the graph draws them (#173)", () => {
+        const input = structuredClone(other);
+        const closed = input.meta.statuses.find((s) => s.category === "closed")!.id;
+        for (const i of input.items) if (["PLAT-7", "PLAT-10"].includes(i.id)) i.status = closed;
+        input.items.find((i) => i.id === "PLAT-14")!.blockedBy = ["PLAT-10"];
+        const done = analyse(input).model;
+        expect(sorted(setAside(done, ["PLAT-7"], true))).toEqual(["PLAT-10", "PLAT-14", "PLAT-7"]);
+        // By the Status filter: Any shows closed items, the default hides them.
+        const kept = (f: Filters) => matching(done, facets(input), { ...f, notUnder: ["PLAT-7"] })!;
+        expect(kept({ ...none, picks: { status: [] } }).has("PLAT-14")).toBe(false);
+        expect(kept(defaultFilters(input)).has("PLAT-14")).toBe(true);
     });
 
     it("takes several, and-ed with Under and the other filters", () => {
