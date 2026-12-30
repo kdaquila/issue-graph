@@ -21,7 +21,7 @@ import {
     type FilterState,
 } from "./filter-store.ts";
 import { CORE_FIELDS } from "./fields.ts";
-import { clearOne, LABELS, STATUS, type Filters } from "./filters.ts";
+import { clearOne, LABELS, STATUS, type Filters, withNotUnder } from "./filters.ts";
 import { analysisAt, AnswerContext, createClient } from "./snapshot.ts";
 import { openable, shownItems, type Link } from "./view.ts";
 
@@ -363,6 +363,13 @@ export function createGraphStore(
                     set({ filters: { ...filters, under: id }, filterNote: null, expanded, focus: focus(null, "fit") });
                     save();
                 }
+                saveF();
+            },
+            setNotUnder(ids) {
+                const { analysis, filters } = now();
+                if (analysis === null) return;
+                const known = [...new Set(ids)].filter((id) => analysis.model.items.has(id));
+                set({ filters: withNotUnder(filters, known), filterNote: null, focus: focus(null, "fit") });
                 saveF();
             },
             clearFilter(id) {
