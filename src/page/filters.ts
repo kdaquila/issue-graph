@@ -413,17 +413,19 @@ export function subtree(model: Model, id: string): Set<string> {
 
 /**
  * What Not under hides for these items (#171): each with its descendants, whatever any of those
- * block, those items' descendants, and so on down the chain. A link carries it on only while both
- * its ends are open: a closed blocker holds nothing up. A loop is walked once.
+ * block, those items' descendants, and so on down the chain. It follows the links the graph
+ * draws (#173): every one while closed items show (`showDone`), else those between open items. A loop
+ * is walked once.
  */
-export function setAside(model: Model, ids: readonly string[]): Set<string> {
+export function setAside(model: Model, ids: readonly string[], showDone: boolean): Set<string> {
     const out = new Set<string>();
     const stack = ids.filter((id) => model.items.has(id));
     for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
         if (out.has(v)) continue;
         out.add(v);
         stack.push(...(model.children.get(v) ?? NONE));
-        if (!isClosed(model, v)) stack.push(...(model.blocks.get(v) ?? NONE).filter((b) => !isClosed(model, b)));
+        const drawn = (id: string) => showDone || !isClosed(model, id);
+        if (drawn(v)) stack.push(...(model.blocks.get(v) ?? NONE).filter(drawn));
     }
     return out;
 }
@@ -483,7 +485,7 @@ export function matching(
     if (!active(filters)) return null;
     const id = underOf(filters);
     const under = id === null ? null : subtree(model, id);
-    const aside = setAside(model, notUnderOf(filters));
+    const aside = setAside(model, notUnderOf(filters), showsClosed(model.input, filters));
     const checks = list
         .map((f) => ({ f, picked: new Set(filters.picks[f.id] ?? NONE) }))
         .filter((c) => c.picked.size > 0);
