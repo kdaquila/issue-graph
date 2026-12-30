@@ -51,8 +51,13 @@ export interface FilterState {
      */
     setUnder(id: string | null): void;
     /**
-     * Puts one filter back to the source's default (#132, a chip's ×): Under (`UNDER`) to unset, a
-     * facet to the default's picks (Status to its open and active ones, the rest to none), a range to open.
+     * Sets aside these items (#171), each hidden with its descendants and all that depends on them;
+     * none clears it. An item that's gone is left out.
+     */
+    setNotUnder(ids: readonly string[]): void;
+    /**
+     * Puts one filter back to the source's default (#132, a chip's ×): Under (`UNDER`) and
+     * Not under (`NOT_UNDER`) to unset, a facet to the default's picks (Status to its open and active ones, the rest to none), a range to open.
      */
     clearFilter(id: string): void;
     /** Back to the source's default (#77): for an input, Status's open and active statuses. */

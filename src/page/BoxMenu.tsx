@@ -1,7 +1,8 @@
 // A box's right-click menu (#131): opened on a card or an open box by a right-click, or from the
 // keyboard (Shift+F10 or the context-menu key on its focused main button), at the pointer (or under
 // the button, from the keyboard). It holds Show only under #n, setting the Under filter (#130) in
-// place, and Stop showing only under while Under is set; the same filter state as the Filters menu,
+// place, Stop showing only under while Under is set, and Hide #n and what depends on it, adding to
+// the Not under filter (#171); the same filter state as the Filters menu,
 // so its row, its chip (#132) and Clear filters all show and dismiss it. Built as a list of items so
 // later ones (other in-context filters) slot in. Right-click on the empty canvas keeps the browser's
 // menu. MUI's `Menu`, at a position (`anchorReference="anchorPosition"`, mui.md).
@@ -11,7 +12,8 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import type { KeyboardEvent } from "react";
 import { label } from "../core/model.ts";
-import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
+import { CROSS, EYE_OFF, FUNNEL, Glyph } from "./glyph.tsx";
+import { notUnderOf } from "./filters.ts";
 import { keepEscape } from "./menus.tsx";
 import { useAnalysis } from "./snapshot.ts";
 import { useGraph } from "./store.ts";
@@ -66,6 +68,8 @@ export function BoxMenu({ at, onClose }: { readonly at: BoxMenuAt | null; readon
     const model = useAnalysis()?.model ?? null;
     const under = useGraph((s) => s.filters.under ?? null);
     const setUnder = useGraph((s) => s.setUnder);
+    const aside = useGraph((s) => notUnderOf(s.filters));
+    const setNotUnder = useGraph((s) => s.setNotUnder);
     if (model === null || at === null) return null;
     const key = label(model, at.id);
     const parent = (model.children.get(at.id)?.length ?? 0) > 0;
@@ -91,6 +95,23 @@ export function BoxMenu({ at, onClose }: { readonly at: BoxMenuAt | null; readon
                     <Glyph d={CROSS} />
                 </ListItemIcon>
                 <ListItemText primary={`Stop showing only under ${label(model, under)}`} />
+            </MenuItem>,
+        );
+    // Not on Under's own item (#171): it would leave nothing on screen.
+    if (under !== at.id)
+        items.push(
+            <MenuItem
+                key="hide"
+                onClick={run(() => {
+                    setNotUnder([...aside, at.id]);
+                    // The box goes, and the focus the menu gives back to it would go to the page.
+                    requestAnimationFrame(() => document.querySelector<HTMLElement>(".filters-btn")?.focus());
+                })}
+            >
+                <ListItemIcon>
+                    <Glyph d={EYE_OFF} />
+                </ListItemIcon>
+                <ListItemText primary={`Hide ${key} and what depends on it`} />
             </MenuItem>,
         );
     return (

@@ -1,5 +1,6 @@
 // The filters in the bar (#360, #21): one Filters button, opening a
-// menu of rows: Under first (#130, one item's subtree, its ancestors hidden too), then one per filter
+// menu of rows: Under first (#130, one item's subtree, its ancestors hidden too), Not under (#171,
+// items hidden with all that depends on them), then one per filter
 // the input's metadata offers (each facet, each date and number range, filters.ts) whose field Manage
 // fields, in the View menu, hasn't turned off (#92; Manage filters, #77, before it), each saying what
 // it's set to; a row opens that filter in a submenu beside the menu, which stays open (#30), or in the
@@ -38,13 +39,17 @@ import {
     type KeyboardEvent,
     type ReactNode,
 } from "react";
+import { label } from "../core/model.ts";
 import { filterView } from "./filter-store.ts";
 import { BarButton } from "./Toolbar.tsx";
 import {
     active,
+    asideOptions,
     changedFilters,
     counts,
     cssColor,
+    NOT_UNDER,
+    notUnderOf,
     parents,
     pickSummary,
     rangeSummary,
@@ -60,6 +65,7 @@ import { CROSS, FUNNEL, Glyph } from "./glyph.tsx";
 import { Head, keepEscape, sideOf, Submenu, type Side } from "./menus.tsx";
 import { useAnalysis } from "./snapshot.ts";
 import { GraphStoreContext, useGraph } from "./store.ts";
+import { shownItems } from "./view.ts";
 
 /**
  * The filter open, if any: one facet's options, or a range; the row it was opened from, and where it
@@ -72,7 +78,7 @@ type View = null | {
     readonly side: Side;
 };
 
-/** A filter picked from a list: Under (one pick, #130) or a facet (several). */
+/** A filter picked from a list: Under (one pick, #130), or Not under (#171) or a facet (several). */
 interface Choice {
     readonly id: string;
     readonly name: string;
@@ -80,11 +86,20 @@ interface Choice {
     readonly picked: readonly string[];
     /** One pick, a radio list (Under). */
     readonly single?: boolean;
+    /** The most options drawn at once: Not under's can be every item (#171). */
+    readonly most?: number;
+    /** Its row's summary, where it isn't its picks' names. */
+    readonly summary?: string;
+    /** The attribute its row is found by, holding its id; a facet's is `data-facet`. */
+    readonly attr?: string;
     readonly set: (ids: string[]) => void;
 }
 
 /** Under's "Any" option (#130): no item, so every item shows. Never an item's id (ids are never empty). */
 const ANY = "";
+
+/** The most of Not under's options drawn at once (#171): thousands of rows would open slowly. */
+const ASIDE_MOST = 200;
 
 /** The menu's tallest (#77), and the least it's held to on a very short window. */
 const MENU_MAX = 640;
@@ -121,6 +136,7 @@ export function Filters() {
     const setPicks = useGraph((s) => s.setPicks);
     const setRange = useGraph((s) => s.setRange);
     const setUnder = useGraph((s) => s.setUnder);
+    const setNotUnder = useGraph((s) => s.setNotUnder);
     const clearFilters = useGraph((s) => s.clearFilters);
     const { facets, ranges: allRanges, showDone } = useGraph(filterView);
     // The button the menu hangs from, while it is open.
@@ -166,18 +182,37 @@ export function Filters() {
             model === null ? [] : [{ id: ANY, name: "Any" }, ...parents(model).map((p) => ({ ...p }))],
         [model],
     );
+    // Not under's options (#171): every item Status's closed rule shows, and those picked.
+    const aside = notUnderOf(filters);
+    const asides = useMemo(
+        (): ChoiceOption[] => (model === null ? [] : asideOptions(model, shownItems(model, showDone), aside)),
+        [model, showDone, aside],
+    );
     if (model === null) return null;
     const under = filters.under ?? null;
 
     // Under first (#130, as before #77: it narrows the whole graph to one subtree, and the others
-    // filter inside it), then the rows of the fields Manage fields leaves on (#92).
+    // filter inside it), then Not under (#171), then the rows of the fields Manage fields leaves on (#92).
     const underChoice: Choice = {
         id: UNDER,
         name: "Under",
         options: unders,
         picked: [under ?? ANY],
         single: true,
+        summary: under === null ? "Any" : underName(model, under),
+        attr: "data-under",
         set: (ids) => setUnder(ids[0] === undefined || ids[0] === ANY ? null : ids[0]),
+    };
+    const asideChoice: Choice = {
+        id: NOT_UNDER,
+        name: "Not under",
+        options: asides,
+        picked: aside,
+        most: ASIDE_MOST,
+        // One reads "#n title"; several, their keys alone.
+        summary: pickSummary(aside.map((id) => (aside.length === 1 ? underName(model, id) : label(model, id)))),
+        attr: "data-not-under",
+        set: setNotUnder,
     };
     const facetChoices: Choice[] = facets.flatMap((f, i) =>
         hidden.has(f.id)
@@ -192,7 +227,7 @@ export function Filters() {
                   },
               ],
     );
-    const choices = [underChoice, ...facetChoices];
+    const choices = [underChoice, asideChoice, ...facetChoices];
     const ranges = allRanges.filter((r) => !hidden.has(r.id));
 
     const close = () => {
@@ -229,9 +264,8 @@ export function Filters() {
         wanted.current = null;
         if (id === null) return;
         const kind = ranges.some((r) => r.id === id) ? "range" : "choice";
-        const row = rowsRef.current?.querySelector<HTMLElement>(
-            id === UNDER ? "[data-under]" : `[data-${kind === "range" ? "range" : "facet"}="${CSS.escape(id)}"]`,
-        );
+        const attr = kind === "range" ? "data-range" : (choices.find((c) => c.id === id)?.attr ?? "data-facet");
+        const row = rowsRef.current?.querySelector<HTMLElement>(`[${attr}="${CSS.escape(id)}"]`);
         if (row != null) go(kind, id, row);
     };
 
@@ -280,16 +314,13 @@ export function Filters() {
                     {choices.map((c) => {
                         const byId = new Map(c.options.map((o) => [o.id, o.name] as const));
                         const names = c.picked.map((p) => byId.get(p) ?? p);
-                        const isUnder = c.id === UNDER;
                         return (
                             <Row
                                 key={c.id}
-                                data={isUnder ? { "data-under": "" } : { "data-facet": c.id }}
+                                data={{ [c.attr ?? "data-facet"]: c.id }}
                                 name={c.name}
-                                summary={
-                                    isUnder ? (under === null ? "Any" : underName(model, under)) : pickSummary(names)
-                                }
-                                on={isUnder ? under !== null : names.length > 0}
+                                summary={c.summary ?? pickSummary(names)}
+                                on={c.picked.some((id) => c.single !== true || id !== ANY)}
                                 open={isOpen(c.id)}
                                 autoFocus={autoFocus(c.id)}
                                 onOpen={(row) => go("choice", c.id, row)}
@@ -379,7 +410,7 @@ function useWindowWidth(): number {
 
 /**
  * One chip per filter set away from the source's default (#132, in place of #115's clear-filters
- * button), after Filters: "Name: summary", in the menu's order (Under, the facets, the ranges;
+ * button), after Filters: "Name: summary", in the menu's order (Under, Not under, the facets, the ranges;
  * `changedFilters`), so the default Status has none. Its × (or Delete or Backspace on it) puts that
  * filter alone back to its default, Status to its open and active statuses; its label opens the
  * Filters menu at that filter's submenu. The row never wraps: where the chips overflow it, as many as
@@ -575,7 +606,7 @@ export interface ChoiceOption {
 }
 
 interface ChoiceListProps {
-    readonly choice: Pick<Choice, "name" | "options" | "picked" | "single">;
+    readonly choice: Pick<Choice, "name" | "options" | "picked" | "single" | "most">;
     /** It took the menu's place, so its heading offers ‹ back. */
     readonly inPlace: boolean;
     readonly onBack: () => void;
@@ -592,11 +623,14 @@ interface ChoiceListProps {
  * the search with the caret at its start, goes back to the rows.
  */
 export function ChoiceList({ choice, inPlace, onBack, onPick, backLabel = "Back to the filters" }: ChoiceListProps) {
-    const { name, options, picked, single = false } = choice;
+    const { name, options, picked, single = false, most = Infinity } = choice;
     const [query, setQuery] = useState("");
     const list = useRef<HTMLUListElement>(null);
     const q = query.trim().toLowerCase();
-    const shown = q === "" ? options : options.filter((o) => o.name.toLowerCase().includes(q));
+    const found = q === "" ? options : options.filter((o) => o.name.toLowerCase().includes(q));
+    // The first `most`, and any picked past them, so a pick can always be unticked.
+    const shown = found.length <= most ? found : found.filter((o, i) => i < most || picked.includes(o.id));
+    const cut = found.length - shown.length;
     const toggle = (id: string) => {
         if (single) onPick([id]);
         else onPick(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
@@ -686,6 +720,7 @@ export function ChoiceList({ choice, inPlace, onBack, onPick, backLabel = "Back 
                     {items}
                 </MenuList>
             )}
+            {cut === 0 ? null : <Typography className="fm-cut">{`${cut} more: type to narrow`}</Typography>}
         </>
     );
 }

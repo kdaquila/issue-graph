@@ -15,7 +15,7 @@ import { filterView } from "../src/page/filter-store.ts";
 import { STATUS } from "../src/page/filters.ts";
 import { CHEVRON_DOWN, CHEVRON_UP, COLLAPSE, EXPAND } from "../src/page/glyph.tsx";
 import { sideBeyond, sideFor, submenuBox } from "../src/page/menus.tsx";
-import { menuLimit } from "../src/page/Filters.tsx";
+import { ChoiceList, menuLimit } from "../src/page/Filters.tsx";
 import { BOX_HEADER, CARD, type LayoutEngine } from "../src/page/layout.ts";
 import { loadInput } from "../src/page/load.ts";
 import { createGraphStore, viewKey } from "../src/page/store.ts";
@@ -751,7 +751,9 @@ function summary(facet: string): string {
 /** A filter's row in the open menu, by its id (`under` for Under, #130). */
 function filterRow(facet: string): HTMLElement | null {
     return document.querySelector<HTMLElement>(
-        facet === "under" ? ".fm [data-under]" : `.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`,
+        facet === "under" || facet === "not-under"
+            ? `.fm [data-${facet}]`
+            : `.fm [data-facet="${facet}"], .fm [data-range="${facet}"]`,
     );
 }
 
@@ -855,9 +857,9 @@ describe("the filters", () => {
         expect(within(document.querySelector<HTMLElement>(".filters")!).getAllByRole("button")).toEqual([button]);
         fireEvent.click(button);
         expect(screen.getByRole("dialog", { name: "Filters" })).toBeTruthy();
-        // A row per filter: no Closed items switch (#77); Under first again (#130), set to Any.
+        // A row per filter: no Closed items switch (#77); Under first again (#130), set to Any, then Not under (#171).
         const menu = screen.getByRole("menu", { name: "Filters" });
-        expect(within(menu).getAllByRole("menuitem")).toHaveLength(7);
+        expect(within(menu).getAllByRole("menuitem")).toHaveLength(8);
         expect(within(menu).queryByRole("menuitemcheckbox")).toBeNull();
         expect(menu.textContent).not.toMatch(/Closed items/);
         expect(within(menu).getAllByRole("menuitem")[0]).toBe(filterRow("under"));
@@ -2212,6 +2214,13 @@ function mainButton(id: string): HTMLElement {
     return card(id).querySelector<HTMLElement>(":scope .card-main, :scope > .box-hd .box-main")!;
 }
 
+function nothing(): void {}
+
+/** A checklist's options, as drawn. */
+function checkNames(): (string | null)[] {
+    return screen.getAllByRole("menuitemcheckbox").map((o) => o.textContent);
+}
+
 /** The open box menu (#131), for an item's key. */
 function boxMenu(key: string): HTMLElement {
     return screen.getByRole("menu", { name: `${key}'s menu` });
@@ -2299,7 +2308,7 @@ describe("Only under (#130), the box menu (#131) and the filter chips (#132)", (
             within(menu)
                 .getAllByRole("menuitem")
                 .map((i) => i.textContent),
-        ).toEqual(["Show only under PLAT-1"]);
+        ).toEqual(["Show only under PLAT-1", "Hide PLAT-1 and what depends on it"]);
         fireEvent.click(within(menu).getByRole("menuitem", { name: "Show only under PLAT-1" }));
         await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-1's menu" })).toBeNull());
         expect(store.getState().filters.under).toBe("PLAT-1");
@@ -2316,7 +2325,7 @@ describe("Only under (#130), the box menu (#131) and the filter chips (#132)", (
             within(boxMenu("PLAT-2"))
                 .getAllByRole("menuitem")
                 .map((i) => i.textContent),
-        ).toEqual(["Show only under PLAT-2", "Stop showing only under PLAT-1"]);
+        ).toEqual(["Show only under PLAT-2", "Stop showing only under PLAT-1", "Hide PLAT-2 and what depends on it"]);
         fireEvent.keyDown(boxMenu("PLAT-2"), { key: "Escape" });
         await waitFor(() => expect(screen.queryByRole("menu", { name: "PLAT-2's menu" })).toBeNull());
         fireEvent.contextMenu(mainButton("PLAT-1"));
@@ -2326,6 +2335,60 @@ describe("Only under (#130), the box menu (#131) and the filter chips (#132)", (
         await waitFor(() => card("PLAT-12"));
         expect(store.getState().filters.under ?? null).toBeNull();
         expect(chips()).toEqual([]);
+    });
+
+    it("hides an item and what depends on it from its box's menu, then more from the Filters menu's checklist (#171)", async () => {
+        const store = createGraphStore(localStorage);
+        render(createElement(App, { engine, store, fetcher: serve(other) }));
+        await waitFor(() => card("PLAT-12"));
+        act(() => store.getState().expandAll());
+        await waitFor(() => card("PLAT-10"));
+        // A leaf can be hidden, and PLAT-10, waiting on it, goes too.
+        fireEvent.contextMenu(mainButton("PLAT-7"));
+        fireEvent.click(
+            within(boxMenu("PLAT-7")).getByRole("menuitem", { name: "Hide PLAT-7 and what depends on it" }),
+        );
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-7"], [data-item="PLAT-10"]')).toBeNull());
+        expect(chips()).toEqual(["Not under: PLAT-7"]);
+        // The box is gone, so the focus goes to Filters rather than to the page.
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filters" })));
+        expect(summary("not-under")).toMatch(/^PLAT-7 \S/);
+
+        // The checklist: open items, leaves too, the picked one ticked; it stays open for more.
+        openFilter("not-under");
+        const list = screen.getByRole("menu", { name: "Not under" });
+        const option = (key: string) => within(list).queryByRole("menuitemcheckbox", { name: new RegExp(`^${key} `) });
+        expect(option("PLAT-7")!.getAttribute("aria-checked")).toBe("true");
+        expect(option("PLAT-9")).not.toBeNull();
+        expect(option("PLAT-8")).toBeNull(); // Done, and Status hides it
+        fireEvent.click(option("PLAT-12")!);
+        expect(option("PLAT-12")!.getAttribute("aria-checked")).toBe("true");
+        expect(store.getState().filters.notUnder).toEqual(["PLAT-7", "PLAT-12"]);
+        await closeFilters();
+        await waitFor(() => expect(document.querySelector('[data-item="PLAT-12"]')).toBeNull());
+        expect(chips()).toEqual(["Not under: PLAT-7, PLAT-12"]);
+
+        // Its chip opens the menu at its list, and its × brings everything back.
+        fireEvent.click(within(filterChip("not-under")).getByText(/^Not under/));
+        await waitFor(() => expect(screen.getByRole("menu", { name: "Not under" })).toBeTruthy());
+        await closeFilters();
+        fireEvent.click(
+            within(filterChip("not-under")).getByRole("button", { name: "Clear Not under filter", hidden: true }),
+        );
+        await waitFor(() => card("PLAT-7"));
+        expect(chips()).toEqual([]);
+    });
+
+    it("draws a long list's first 200, any pick past them, and how many more there are (#171)", () => {
+        const options = Array.from({ length: 250 }, (_, i) => ({ id: `${i}`, name: `#${i} item` }));
+        const choice = { name: "Not under", options, picked: ["240"], most: 200 };
+        render(createElement(ChoiceList, { choice, inPlace: false, onBack: nothing, onPick: nothing }));
+        expect(checkNames()).toHaveLength(201);
+        expect(checkNames().at(-1)).toBe("#240 item");
+        expect(screen.getByText("49 more: type to narrow")).toBeTruthy();
+        fireEvent.change(screen.getByRole("textbox", { name: "Search Not under" }), { target: { value: "#249" } });
+        expect(checkNames()).toEqual(["#249 item"]);
+        expect(screen.queryByText(/type to narrow/)).toBeNull();
     });
 
     it("offers Show only under disabled on a leaf, and opens from the keyboard, Escape giving the focus back", async () => {

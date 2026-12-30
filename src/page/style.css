@@ -614,6 +614,13 @@ code {
     color: var(--mut);
     font-size: 14px;
 }
+/* How many options a long list leaves undrawn (#171), under it, in view as it scrolls. */
+.fm-cut {
+    padding: 6px 16px;
+    border-top: 1px solid var(--rule);
+    color: var(--mut);
+    font-size: 12px;
+}
 .fm-grp {
     padding: 6px 12px 2px;
     background: var(--panel);

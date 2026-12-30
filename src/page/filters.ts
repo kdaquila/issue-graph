@@ -1,8 +1,9 @@
 // The filters, discovered from the input's metadata (#354, section 7): type, status (open
 // ones first), every single- and multi-select field, milestone, labels, assignees and author, each a
 // facet of options in their defined order with a "No …" option for items lacking a value (#375);
-// a from-to range on every date and number field (#375); and Under (#130), one item's subtree. Picks
-// are or-ed within a facet and and-ed across them, and with the ranges and Under. Closed items are
+// a from-to range on every date and number field (#375); Under (#130), one item's subtree; and Not
+// under (#171), items set aside with all that depends on them. Picks are or-ed within a facet and
+// and-ed across them, and with the ranges, Under and Not under. Closed items are
 // hidden by the Status filter's default (#77): every open and active status picked, the closed ones not.
 // Pure: no DOM, no React. What's saved per source, and how a saved view is checked against a new
 // input, is here too (.claude/rules/filters.md).
@@ -45,13 +46,15 @@ export interface Range {
 }
 
 /**
- * What's picked: Under's item, each facet's option ids, and each range's ends. Status's picks are
+ * What's picked: Under's item, Not under's, each facet's option ids, and each range's ends. Status's picks are
  * kept even when empty (`[]`: "Any", every status, closed ones included); with no `status` key at
  * all, the source's default applies (`defaultFilters`). Under (#130) is absent (or null) when unset.
  */
 export interface Filters {
     /** The item whose subtree alone shows (#130): it and its descendants, its ancestors hidden. */
     readonly under?: string | null;
+    /** The items set aside (#171): each hidden with its descendants and all that depends on them. Absent when none. */
+    readonly notUnder?: readonly string[];
     readonly picks: Readonly<Record<string, readonly string[]>>;
     readonly ranges: Readonly<Record<string, Range>>;
 }
@@ -59,9 +62,23 @@ export interface Filters {
 /** Under's id, as a chip and the menu's row name it (#130, #132); never a facet's (`field:…` or a fixed name). */
 export const UNDER = "under";
 
+/** Not under's id (#171), as `UNDER` is Under's. */
+export const NOT_UNDER = "not-under";
+
 /** Under's item, or null when it's unset. */
 export function underOf(filters: Filters): string | null {
     return filters.under ?? null;
+}
+
+/** Not under's items (#171), none when it's unset. */
+export function notUnderOf(filters: Filters): readonly string[] {
+    return filters.notUnder ?? NONE;
+}
+
+/** The filters with Not under's items set to these; with none, it's left out. */
+export function withNotUnder(filters: Filters, ids: readonly string[]): Filters {
+    const { notUnder: _, ...rest } = filters;
+    return ids.length === 0 ? rest : { ...rest, notUnder: [...ids] };
 }
 
 export const NO_FILTERS: Filters = { picks: {}, ranges: {} };
@@ -89,11 +106,11 @@ function statusOrder(input: Input): (id: string) => number {
 }
 
 /**
- * Whether two filters pick the same: Under, each facet's picks as sets (an empty one as none), and
+ * Whether two filters pick the same: Under, Not under's items as a set, each facet's picks as sets (an empty one as none), and
  * the same ranges.
  */
 export function sameFilters(a: Filters, b: Filters): boolean {
-    if (underOf(a) !== underOf(b)) return false;
+    if (underOf(a) !== underOf(b) || !samePicks(a.notUnder, b.notUnder)) return false;
     const picks = (f: Filters) =>
         new Map(Object.entries(f.picks).flatMap(([k, v]) => (v.length === 0 ? [] : [[k, new Set(v)] as const])));
     const pa = picks(a);
@@ -264,6 +281,7 @@ function opt(id: string, name: string, color?: string): FacetOption {
 export function active(filters: Filters): boolean {
     return (
         underOf(filters) !== null ||
+        notUnderOf(filters).length > 0 ||
         Object.values(filters.picks).some((p) => p.length > 0) ||
         Object.values(filters.ranges).some(setRange)
     );
@@ -272,13 +290,14 @@ export function active(filters: Filters): boolean {
 /**
  * How many filters are set away from `from` (#115), the source's default, which Clear filters goes
  * back to: each facet whose picks differ from it (as sets: an empty one as none), each range whose
- * ends do, and Under where it differs (#130). So the default Status counts as nothing, and Status
+ * ends do, and Under (#130) and Not under (#171) where they differ. So the default Status counts as nothing, and Status
  * set to Any where the default picks open statuses counts as one. Against no filters (the default
  * `from`), it's Under, each facet with a pick and each range with an end (#21). The bar's chips
  * (#132, `changedFilters`) are one per filter it counts.
  */
 export function changedCount(filters: Filters, from: Filters = NO_FILTERS): number {
     let n = underOf(filters) === underOf(from) ? 0 : 1;
+    if (!samePicks(filters.notUnder, from.notUnder)) n++;
     for (const id of new Set([...Object.keys(filters.picks), ...Object.keys(from.picks)])) {
         const a = new Set(filters.picks[id] ?? NONE);
         const b = new Set(from.picks[id] ?? NONE);
@@ -304,16 +323,16 @@ function sameRange(a: Range | undefined, b: Range | undefined): boolean {
 
 /** One filter set away from the default, as the bar's chip says it (#132): "Status: 3 selected". */
 export interface FilterChip {
-    /** `UNDER`, a facet's id or a range's. */
+    /** `UNDER`, `NOT_UNDER`, a facet's id or a range's. */
     readonly id: string;
     readonly name: string;
-    /** What it's set to: the menu row's summary (`pickSummary`, `rangeSummary`; Under's "#n"). */
+    /** What it's set to: the menu row's summary (`pickSummary`, `rangeSummary`; "#n" for Under and Not under). */
     readonly summary: string;
 }
 
 /**
  * The filters set away from `from`, the source's default, one chip each (#132), in the menu's order:
- * Under, then the facets, then the ranges. Exactly what `changedCount` counts, for the facets and
+ * Under, Not under, then the facets, then the ranges. Exactly what `changedCount` counts, for the facets and
  * ranges the input has, so the default Status has none.
  */
 export function changedFilters(
@@ -327,6 +346,9 @@ export function changedFilters(
     const under = underOf(filters);
     if (under !== underOf(from))
         out.push({ id: UNDER, name: "Under", summary: under === null ? "Any" : label(model, under) });
+    const aside = notUnderOf(filters);
+    if (!samePicks(aside, from.notUnder))
+        out.push({ id: NOT_UNDER, name: "Not under", summary: pickSummary(aside.map((i) => label(model, i))) });
     for (const f of list) {
         if (samePicks(filters.picks[f.id], from.picks[f.id])) continue;
         const byId = new Map(f.options.map((o) => [o.id, o.name] as const));
@@ -342,7 +364,7 @@ export function changedFilters(
 
 /**
  * The filters with one put back as `from`, the source's default, has it (#132, a chip's ×): Under
- * (`UNDER`) unset, a facet's picks the default's (Status's open and active ones) or none, a range
+ * (`UNDER`) and Not under (`NOT_UNDER`) unset, a facet's picks the default's (Status's open and active ones) or none, a range
  * the default's or open. The others are left as they are.
  */
 export function clearOne(filters: Filters, id: string, from: Filters): Filters {
@@ -350,6 +372,7 @@ export function clearOne(filters: Filters, id: string, from: Filters): Filters {
         const { under: _, ...rest } = filters;
         return from.under == null ? rest : { ...rest, under: from.under };
     }
+    if (id === NOT_UNDER) return withNotUnder(filters, notUnderOf(from));
     const picks = { ...filters.picks };
     const ranges = { ...filters.ranges };
     const pick = from.picks[id];
@@ -389,6 +412,41 @@ export function subtree(model: Model, id: string): Set<string> {
 }
 
 /**
+ * What Not under hides for these items (#171): each with its descendants, whatever any of those
+ * block, those items' descendants, and so on down the chain. A link carries it on only while both
+ * its ends are open: a closed blocker holds nothing up. A loop is walked once.
+ */
+export function setAside(model: Model, ids: readonly string[]): Set<string> {
+    const out = new Set<string>();
+    const stack = ids.filter((id) => model.items.has(id));
+    for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
+        if (out.has(v)) continue;
+        out.add(v);
+        stack.push(...(model.children.get(v) ?? NONE));
+        if (!isClosed(model, v)) stack.push(...(model.blocks.get(v) ?? NONE).filter((b) => !isClosed(model, b)));
+    }
+    return out;
+}
+
+/**
+ * The items Not under offers (#171): every one in `among`, and those picked, depth first in the
+ * tree's order, each "#n title" with its depth for indenting.
+ */
+export function asideOptions(
+    model: Model,
+    among: ReadonlySet<string>,
+    picked: readonly string[],
+): { id: string; name: string; depth: number }[] {
+    const out: { id: string; name: string; depth: number }[] = [];
+    const visit = (id: string, depth: number) => {
+        if (among.has(id) || picked.includes(id)) out.push({ id, name: underName(model, id), depth });
+        for (const k of model.children.get(id) ?? NONE) visit(k, depth + 1);
+    };
+    for (const r of model.roots) visit(r, 0);
+    return out;
+}
+
+/**
  * The items Under offers (#130): those with children, depth first in the tree's order, each "#n
  * title" with its depth for indenting.
  */
@@ -406,14 +464,14 @@ export function parents(model: Model): { id: string; name: string; depth: number
     return out;
 }
 
-/** Under's item as its row says it: "#n title". */
+/** An item as Under's and Not under's rows and lists say it: "#n title". */
 export function underName(model: Model, id: string): string {
     return `${label(model, id)} ${model.items.get(id)?.title ?? ""}`.trim();
 }
 
 /**
  * The items the filters keep, or null when nothing is picked. An item matches when it's Under's item
- * or one of its descendants (#130), carries one of the picks of every facet with picks ("No …" for
+ * or one of its descendants (#130), isn't set aside by Not under (#171), carries one of the picks of every facet with picks ("No …" for
  * none), and has a value inside every range set.
  */
 export function matching(
@@ -425,6 +483,7 @@ export function matching(
     if (!active(filters)) return null;
     const id = underOf(filters);
     const under = id === null ? null : subtree(model, id);
+    const aside = setAside(model, notUnderOf(filters));
     const checks = list
         .map((f) => ({ f, picked: new Set(filters.picks[f.id] ?? NONE) }))
         .filter((c) => c.picked.size > 0);
@@ -435,6 +494,7 @@ export function matching(
     const out = new Set<string>();
     for (const item of model.items.values()) {
         if (under !== null && !under.has(item.id)) continue;
+        if (aside.has(item.id)) continue;
         if (!checks.every(({ f, picked }) => f.values(item).some((v) => picked.has(v)))) continue;
         if (spans.every(({ rf, r }) => inRange(rf.kind, rf.value(item), r))) out.add(item.id);
     }
@@ -471,7 +531,8 @@ export function counts(model: Model, facet: Facet, showDone: boolean): Map<strin
  * doesn't read as one too), each counted, so the page can say so once. Status's picks are kept when
  * empty (`[]`, "Any"), but a Status whose picks were all dropped is left out, so the source's
  * default applies. Under (#130) is kept while its item is there and still has children, else
- * dropped and counted; a view saved before #77 that held Under loads it the same way.
+ * dropped and counted; a view saved before #77 that held Under loads it the same way. Not under's
+ * items (#171) that are gone are dropped and counted, each one.
  */
 export function sanitize(
     saved: unknown,
@@ -480,13 +541,18 @@ export function sanitize(
     rangeList: readonly RangeFilter[] = rangeFilters(model.input),
 ): { filters: Filters; dropped: number } {
     if (typeof saved !== "object" || saved === null) return { filters: NO_FILTERS, dropped: 0 };
-    const raw = saved as { under?: unknown; picks?: unknown; ranges?: unknown };
+    const raw = saved as { under?: unknown; notUnder?: unknown; picks?: unknown; ranges?: unknown };
     let dropped = 0;
     let under: string | null = null;
     if (typeof raw.under === "string") {
         if ((model.children.get(raw.under)?.length ?? 0) > 0) under = raw.under;
         else dropped++;
     }
+    const aside = Array.isArray(raw.notUnder)
+        ? [...new Set(raw.notUnder.filter((v): v is string => typeof v === "string"))]
+        : [];
+    const notUnder = aside.filter((id) => model.items.has(id));
+    dropped += aside.length - notUnder.length;
     const picks: Record<string, string[]> = {};
     if (typeof raw.picks === "object" && raw.picks !== null) {
         const byId = new Map(list.map((f) => [f.id, new Set(f.options.map((o) => o.id))] as const));
@@ -512,7 +578,8 @@ export function sanitize(
             if (setRange(r)) ranges[id] = r;
         }
     }
-    return { filters: under === null ? { picks, ranges } : { under, picks, ranges }, dropped };
+    const filters: Filters = under === null ? { picks, ranges } : { under, picks, ranges };
+    return { filters: withNotUnder(filters, notUnder), dropped };
 }
 
 /** The note for picks a saved view lost. */

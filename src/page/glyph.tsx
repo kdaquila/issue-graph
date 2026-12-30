@@ -45,6 +45,8 @@ export const LENS = "M11 6.75A4.25 4.25 0 1 1 2.5 6.75A4.25 4.25 0 1 1 11 6.75ZM
 /** The View menu (#62): an eye. */
 export const EYE =
     "M1.5 8C3 5.2 5.3 3.5 8 3.5S13 5.2 14.5 8C13 10.8 10.7 12.5 8 12.5S3 10.8 1.5 8ZM10 8A2 2 0 1 1 6 8A2 2 0 1 1 10 8Z";
+/** Hide an item (#171): the eye, struck through. */
+export const EYE_OFF = `${EYE}M3 13.5 13 2.5`;
 /** Filters (#62): a funnel. */
 export const FUNNEL = "M2 3H14L9.5 8.5V13L6.5 11.5V8.5Z";
 /** Expand all: two chevrons pointing apart. */
